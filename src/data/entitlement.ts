@@ -19,7 +19,7 @@ import { compareVersions } from '../core/version';
 import { isTrialCode, parseLicense, verifyLicense } from './license';
 import type { LicenseFail } from './license';
 import { ensureLatestVersion } from './plugin-update';
-import { checkRevoked, revokedCheckedAt, revokedCode, revokedDeadAt, builtinRevokedHit } from './revoked';
+import { checkRevoked, revokedCheckedAt, revokedCode, revokedDeadAt, builtinRevokedHit, revokedLastFailure } from './revoked';
 import { trustedNow } from './trusted-clock';
 import { t } from '../i18n/strings';
 
@@ -474,7 +474,9 @@ export function currentLicenseCode(): string {
  * 但用户看到的说明完全不同——前者引导去购买，后者要告诉他码被叫停了。
  */
 export function licenseRevoked(): boolean {
-  return state.paid && revokedNow();
+  /* 停用是码的属性，不是「这一帧有没有解锁」的属性：重验失败（网络抖动 /
+     到期）后 paid 会变 false，但停用标记仍在，界面必须继续报「已停用」。 */
+  return revokedNow();
 }
 
 /**
@@ -498,8 +500,12 @@ export async function refreshLicense(code: string, commitFailure = true): Promis
   const r = await verifyLicense(code, now);
   if (!r.ok || !r.payload) {
     if (!commitFailure) return { paid: false, checkedAt: now, failReason: r.reason };
+    /* 同一枚码重验失败时**保留它的身份**（试用/到期/码号）：只把 paid
+       置 false。否则一次网络抖动或 WebCrypto 异常就让「试用已到期」
+       显示成「基础版」，被封的码也不再报停用（2026-11-28）。 */
+    const keep = code === cachedCode ? state : EMPTY;
     cachedCode = code;
-    state = { paid: false, checkedAt: now, failReason: r.reason };
+    state = { ...keep, paid: false, checkedAt: now, failReason: r.reason };
     return state;
   }
   cachedCode = code;
@@ -566,27 +572,31 @@ export async function activateLicense(
     return { ok: false, message: r.message, fail };
   }
 
-  /* 试用码的版本判定先算出来，但停用名单命中仍然优先：封掉的码无论版本多新都不放行。
-     这样离线但本地已有最新版缓存时，用户拿到的是「请更新」而不是笼统的「请联网」。 */
-  let trialIssue = '';
-  if (isTrialCode(r.payload)) {
-    const latest = await ensureLatestVersion();
-    if (latest) setLatestVersion(latest);
-    if (!latest) trialIssue = t('lic.needLatest');
-    else if (pluginVersion && compareVersions(pluginVersion, latest) < 0) {
-      trialIssue = t('lic.outdated', { now: pluginVersion, latest });
-    }
-  }
-
+  /* 顺序与 Reader 完全一致：先核名单，再判试用版本。
+     拉不到名单时先报「需要联网」——名单是放行前提，不能因为本地有
+     最新版缓存就跳过这一步（2026-11-28 对齐）。 */
   const verdict = await checkRevoked(clean);
   if (verdict === 'hit') {
     noteActivateFail('revoked');
     return { ok: false, message: t('lic.revoked'), revoked: true, fail: 'revoked' };
   }
-  if (trialIssue) return { ok: false, message: trialIssue };
   if (verdict === 'unknown') {
     noteActivateFail('offline');
-    return { ok: false, message: t('lic.needOnline'), fail: 'offline' };
+    return {
+      ok: false,
+      message:
+        revokedLastFailure() === 'offline' ? t('lic.needOnline') : t('lic.sourceUnreachable'),
+      fail: 'offline',
+    };
+  }
+
+  if (isTrialCode(r.payload)) {
+    const latest = await ensureLatestVersion();
+    if (latest) setLatestVersion(latest);
+    if (!latest) return { ok: false, message: t('lic.needLatest') };
+    if (pluginVersion && compareVersions(pluginVersion, latest) < 0) {
+      return { ok: false, message: t('lic.outdated', { now: pluginVersion, latest }) };
+    }
   }
 
   cachedCode = clean;

@@ -39,6 +39,13 @@ export default interface BzSettings {
   /** 高级版激活码（离线验签） */
   licenseKey: string;
   /**
+   * 停用名单的本地标记（码 / 版本 / 核对时刻，2026-11-28）。
+   *
+   * 与 localStorage 双写：只清浏览器存储不该让「已判死」消失。
+   * 形状由 data/revoked 解释，这里只负责原样存取。
+   */
+  revokedMark: unknown;
+  /**
    * 这枚码是否已被停用名单判死（2026-11-22）。
    *
    * 不参与任何本地判定（真相在 data/revoked 的本地标记里，每次启动重算），
@@ -214,6 +221,7 @@ export const DEFAULT_SETTINGS: BzSettings = {
   language: 'auto',
   accent: DEFAULT_ACCENT,
   licenseKey: '',
+  revokedMark: null,
 
   enableAutoNotify: true,
   forceQuizForReview: true,

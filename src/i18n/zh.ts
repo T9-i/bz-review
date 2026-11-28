@@ -76,6 +76,8 @@ export const ZH = {
   'notice.license.revoked': '这枚激活码已被停用，已切回基础版。',
   'notice.license.rechecked': '核对完成，授权正常。',
   'notice.license.recheckFailed': '核对失败：网络没通，稍后再试。',
+  'notice.license.recheckOffline': '核对失败：这台设备没连上网，检查网络后重试。',
+  'notice.license.recheckSource': '核对失败：下载源暂时不可达，稍后重试。',
 
   /* ── 原生设置页门牌（2026-11-26）─────────────────────────────
      Obsidian 自带设置里的 bz Review 页只有一行按钮，点了进复习面板的设置页。
@@ -107,6 +109,12 @@ export const ZH = {
   'settings.lic.benefits': '导出、统计、全库搜索、AI 与多格式等',
   'settings.lic.compare': '查看功能对照',
   'settings.lic.recheck': '核对',
+  'settings.lic.lastCheck': '上次核对',
+  'settings.lic.checkedAt': '成功于 {time}',
+  'settings.lic.checkedNever': '还没成功核对过',
+  'settings.lic.fail.offline': '这次没连上网',
+  'settings.lic.fail.source': '下载源暂时不可达',
+  'settings.lic.retry': '重试',
   'settings.lic.update': '下载新版',
   /* 状态行整句（与 bz Reader 的 tier.* 逐字同款） */
   'tier.base': '基础版',
@@ -997,6 +1005,7 @@ export const ZH = {
   'lic.expired': '激活码已于 {date} 过期。',
   'lic.revoked': '这枚激活码已被停用，不能再用来激活高级版。',
   'lic.needOnline': '首次激活需要联网核对一次；网络没通，请检查网络后重试。',
+  'lic.sourceUnreachable': '首次激活需要联网核对一次；下载源暂时不可达，请稍后重试。',
   'lic.needLatest': '这枚试用码需要联网确认最新版；网络没通，请连网后重试。',
   'lic.outdated': '这枚试用码要求最新版（v{latest}），当前是 v{now}。请先在 Obsidian 设置里更新插件。',
 

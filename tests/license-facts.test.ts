@@ -6,10 +6,14 @@ import { fileURLToPath } from 'node:url';
 import {
   activateLicense,
   licenseFacts,
+  licenseRevoked,
+  licenseTierText,
   refreshLicense,
   setLicenseFailHistory,
   setLicenseFactsHook,
+  setLicenseState,
 } from '../src/data/entitlement';
+import { t } from '../src/i18n';
 import {
   _resetRevokedForTests,
   _setRevokedHttpForTests,
@@ -162,6 +166,40 @@ describe('licenseFacts · 档位成因', () => {
     const code = issue({ v: 2, id: ID, plan: 'lifetime', exp: Date.now() - 86_400_000 });
     await refreshLicense(code);
     expect(licenseFacts().tierReason).toBe('expired');
+  });
+
+  it('试用到期后重验失败：状态行仍报试用到期，不退回基础版', async () => {
+    const exp = Date.now() - 86_400_000;
+    const code = issue({ v: 2, id: ID, plan: 'trial', exp });
+    setLicenseState(
+      {
+        paid: true,
+        trial: true,
+        licenseId: ID,
+        patron: false,
+        plan: 'trial',
+        exp,
+        checkedAt: Date.now(),
+      },
+      code,
+    );
+    await refreshLicense(code);
+    expect(licenseTierText()).toBe(
+      t('tier.trialExpired', { date: new Date(exp).toLocaleDateString() }),
+    );
+  });
+
+  it('重验失败后仍报停用：不因 paid=false 丢掉封禁状态', async () => {
+    const exp = Date.now() - 86_400_000;
+    const code = issue({ v: 2, id: ID, plan: 'lifetime', exp });
+    setLicenseState(
+      { paid: true, licenseId: ID, patron: false, exp, checkedAt: Date.now() },
+      code,
+    );
+    markRevoked(code, 1);
+    await refreshLicense(code);
+    expect(licenseRevoked()).toBe(true);
+    expect(licenseFacts().tierReason).toBe('revoked');
   });
 
   it('解不开的码 → invalid', async () => {

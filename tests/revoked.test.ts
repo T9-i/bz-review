@@ -14,8 +14,11 @@ import {
   parseRevoked,
   refreshRevoked,
   revokedCode,
+  revokedCheckedAt,
+  revokedLastFailure,
   revokedSeenAt,
   revokedSignText,
+  setRevokedBackend,
   verifyRevoked,
 } from '../src/data/revoked';
 
@@ -128,7 +131,9 @@ afterAll(() => {
   delete g.localStorage;
 });
 
-function setHttp(fn: (url: string) => string | null | Promise<string | null>): void {
+type HttpResult = string | { error: 'offline' | 'source' } | null;
+
+function setHttp(fn: (url: string) => HttpResult | Promise<HttpResult>): void {
   _setRevokedHttpForTests(async (url) => await fn(url));
 }
 
@@ -220,8 +225,18 @@ describe.runIf(hasKey && PUB.test(embeds))('验签', () => {
   it('改过码号的名单不通过', async () => {
     const doc = parseRevoked(signed([OWN_ID]));
     expect(doc).toBeTruthy();
+    doc!.signIds = ['REV-2026-0099'];
     doc!.ids = ['REV-2026-0099'];
     expect(await verifyRevoked(doc!)).toBe(false);
+  });
+
+  it('名单里一条写错不会拖垮整份：按原文验签', async () => {
+    /* 生产端签名脚本不过滤，运行时若先丢坏条目再验签，这条就会让
+       整份名单验不过——所有新激活被拒。 */
+    const doc = parseRevoked(signed([OWN_ID, '写错的码号']));
+    expect(doc).toBeTruthy();
+    expect(await verifyRevoked(doc!)).toBe(true);
+    expect(doc!.ids).not.toContain('写错的码号');
   });
 
   it('别的私钥签的名单不通过', async () => {
@@ -378,5 +393,58 @@ describe.runIf(hasKey)('后台刷新与持久化', () => {
 
     expect(await refreshRevoked(CODE)).toBe('clear');
     expect(n).toBe(2);
+  });
+});
+
+/* ------------------------------------------------------------
+ * 失败原因分得清（2026-11-28）：设置页要告诉用户「你的网络不通」
+ * 还是「下载源暂时不可达」——这两句的下一步完全不同。
+ * ---------------------------------------------------------- */
+describe('核对失败原因', () => {
+  it('两个源都明确断网 → offline', async () => {
+    setHttp(() => ({ error: 'offline' }));
+    expect(await checkRevoked('BZP2.e30.c2ln', 10)).toBe('unknown');
+    expect(revokedLastFailure()).toBe('offline');
+  });
+
+  it('源超时 / 返回坏数据 → source', async () => {
+    setHttp(() => ({ error: 'source' }));
+    expect(await checkRevoked('BZP2.e30.c2ln', 10)).toBe('unknown');
+    expect(revokedLastFailure()).toBe('source');
+  });
+
+  it.runIf(hasKey)('成功后清掉上次的失败原因', async () => {
+    setHttp(() => ({ error: 'offline' }));
+    await checkRevoked('BZP2.e30.c2ln', 10);
+    expect(revokedLastFailure()).toBe('offline');
+
+    setHttp(() => signed([], []));
+    await checkRevoked('BZP2.e30.c2ln', 10);
+    expect(revokedLastFailure()).toBeNull();
+    expect(revokedCheckedAt()).toBeGreaterThan(0);
+  });
+});
+
+/* ------------------------------------------------------------
+ * 数据文件双写（2026-11-28）：只清 localStorage 不该让「已判死」
+ * 这件事消失。正式数据里留一份，换机 / 清缓存后照样降级。
+ * ---------------------------------------------------------- */
+describe('停用标记双写', () => {
+  it('只清 localStorage 也保留停用标记', () => {
+    const data: { revoked: unknown } = { revoked: null };
+    setRevokedBackend({
+      read: () => data.revoked,
+      write: (raw) => {
+        data.revoked = raw;
+      },
+    });
+    markRevoked('BZP2.stale.mark.c2ln', 1_800_000_000_000);
+    expect(data.revoked).toMatchObject({ code: 'BZP2.stale.mark.c2ln' });
+
+    storage.clear();
+    _resetRevokedForTests();
+    expect(revokedCode()).toBe('BZP2.stale.mark.c2ln');
+
+    setRevokedBackend(null);
   });
 });

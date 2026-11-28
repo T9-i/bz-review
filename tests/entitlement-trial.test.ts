@@ -118,14 +118,14 @@ describe('试用码必须最新版', () => {
     expect(licenseSummary()).toContain('过期');
   });
 
-  it('激活入口：即使停用名单拉不到，版本落后也明确提示更新', async () => {
+  it('激活入口：名单拉不到时先要求联网，与 Reader 同序', async () => {
     setPluginVersion('1.0.1');
     seedLatest('1.0.2');
-    /* 名单在测试里拉不到，但本地有最新版缓存——要给的是「请更新」不是「请联网」 */
+    /* 2026-11-28 对齐 Reader：名单是放行前提，拉不到就先报「请联网」，
+       不能因为本地有最新版缓存就跳过核对。 */
     const res = await activateLicense(trial());
     expect(res.ok).toBe(false);
-    expect(res.message).toContain('v1.0.2');
-    expect(res.message).toContain('v1.0.1');
-    expect(res.message).not.toContain('网络没通');
+    expect(res.message).toContain('联网');
+    expect(res.message).not.toContain('v1.0.2');
   });
 });

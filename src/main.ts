@@ -47,7 +47,7 @@ import {
   setLatestVersion,
   setPluginVersion,
 } from './data/entitlement';
-import { refreshRevoked } from './data/revoked';
+import { refreshRevoked, setRevokedBackend } from './data/revoked';
 import { ensureLatestVersion, hasUpdate, readUpdateState, shouldNotify, writeUpdateState } from './data/plugin-update';
 import { openUpdateNote } from './core/update-note';
 import { readLicenseMirror, writeLicenseMirror, type CodeStorage } from './data/license-mirror';
@@ -227,6 +227,14 @@ export default class ReviewPlugin extends Plugin {
        一旦有代码走它（如 bootstrapStorageDir）就会把路径算到 bz 那边去。 */
     setPluginRelDir(this.manifest.dir);
     await this.loadSettings();
+    /* 停用标记也落正式数据：只清 localStorage 不该让「已判死」消失 */
+    setRevokedBackend({
+      read: () => this.settings.revokedMark,
+      write: (raw) => {
+        this.settings.revokedMark = raw;
+        void this.saveData(this.settings);
+      },
+    });
     /* 界面语言：设置里的偏好优先（auto = 跟随 Obsidian），读不到宿主语言退回中文。
        必须在注册命令 / ribbon / 菜单之前定下来——这三类只在插件加载时求值一次。 */
     initLocale(isLocale(this.settings.language) ? this.settings.language : 'auto', hostLanguageCode());

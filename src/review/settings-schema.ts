@@ -49,7 +49,7 @@ import {
   trialBanner,
 } from '../data/entitlement';
 import { REVIEW_REPO_URL, openExternalUrl } from './ui/links-bridge';
-import { refreshRevoked } from '../data/revoked';
+import { refreshRevoked, revokedCheckedAt, revokedLastFailure } from '../data/revoked';
 import { copyReviewData, importFromBzWithConfirm } from '../data/migrate';
 import { isBzPluginEnabled } from '../core/plugin-path';
 import { panelModeOf } from './panel-mode';
@@ -310,6 +310,18 @@ export function reviewLlmRows(): SettingsRow[] {
   return rows;
 }
 
+/** 核对时刻：本地时区的「YYYY-MM-DD HH:mm」，不显示秒 */
+function checkedAtText(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** `.bzrv-btn` 自带 display，`hidden` 属性会被它盖掉；按钮显隐统一走内联 display */
+function toggleDisplay(el: HTMLElement, show: boolean): void {
+  el.style.display = show ? '' : 'none';
+}
+
 export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataManager }): SettingsSchema {
   // enableAutoNotify 常驻轮询在 main.ts onload 注册、运行时按设置实时读值（app.ts checkOverdueAndNotify
   // 门控），设置弹窗 toggle 只需落盘，渲染器键直绑自动完成，无需额外副作用回调。
@@ -394,9 +406,10 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
               const paint = (): void => {
                 state.textContent = licenseTierText();
                 state.classList.toggle('is-paid', isPaid());
-                /* 核对：有码才给（没码没东西可核对）；下载新版：试用码落后于线上时才给。 */
-                recheckBtn.hidden = !currentLicenseCode();
-                updateBtn.hidden = trialBanner() !== 'outdated';
+                /* 核对：有码才给（没码没东西可核对）；失败时让位给「上次核对」行的重试。
+                   下载新版：试用码落后于线上时才给。 */
+                toggleDisplay(recheckBtn, !!currentLicenseCode() && revokedLastFailure() === null);
+                toggleDisplay(updateBtn, trialBanner() === 'outdated');
               };
               paint();
               recheckBtn.addEventListener('click', () => {
@@ -406,10 +419,21 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
                   const verdict = await refreshRevoked(code, { force: true });
                   if (verdict === 'hit') notice(t('notice.license.revoked'), 'error');
                   else if (verdict === 'clear') notice(t('notice.license.rechecked'), 'success');
-                  else notice(t('notice.license.recheckFailed'), 'error');
+                  else
+                    notice(
+                      t(
+                        revokedLastFailure() === 'offline'
+                          ? 'notice.license.recheckOffline'
+                          : 'notice.license.recheckSource',
+                      ),
+                      'error',
+                    );
                   /* 结论可能刚把授权翻成基础版（或反过来）：状态行与「高级版」行一起重绘。 */
                   ctx.refreshVisibility();
                   paint();
+                  setting.settingEl.dispatchEvent(
+                    new Event('bz-review:license-changed', { bubbles: true }),
+                  );
                 })();
               });
               updateBtn.addEventListener('click', () => {
@@ -418,6 +442,71 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
               /* 授权变化用事件通知，**监听挂 document 而不是本行容器**：
                  激活按钮在兄弟行上，事件从它那儿冒泡只会经过共同祖先，本行自己的
                  body 永远收不到。挂 document 能收，并在本行被销毁时自摘。 */
+              const onLicenseChanged = (): void => {
+                if (!body.isConnected) {
+                  document.removeEventListener('bz-review:license-changed', onLicenseChanged);
+                  return;
+                }
+                paint();
+              };
+              document.addEventListener('bz-review:license-changed', onLicenseChanged);
+            },
+          },
+          {
+            /* 上次核对（2026-11-28）：封 / 解封不是立刻可见，用户需要知道
+               最后一次成功拉到名单是什么时候；失败时把「本机没网」和
+               「源不可达」分开写，并在原地给一枚重试。 */
+            type: 'custom',
+            name: t('settings.lic.lastCheck'),
+            visibleWhen: () => currentLicenseCode() !== '',
+            render: (body, ctx) => {
+              const setting = new Setting(body).setName(t('settings.lic.lastCheck'));
+              const text = setting.controlEl.createSpan({ cls: 'bzrv-license-state' });
+              const retryBtn = setting.controlEl.createEl('button', {
+                cls: 'bzrv-btn',
+                text: t('settings.lic.retry'),
+                type: 'button',
+              });
+              const paint = (): void => {
+                const at = revokedCheckedAt();
+                const fail = revokedLastFailure();
+                const when = at
+                  ? t('settings.lic.checkedAt', { time: checkedAtText(at) })
+                  : t('settings.lic.checkedNever');
+                text.textContent = fail
+                  ? `${when} · ${t(
+                      fail === 'offline' ? 'settings.lic.fail.offline' : 'settings.lic.fail.source',
+                    )}`
+                  : when;
+                /* 没码没东西可核对；没失败时状态行的「核对」已经够用 */
+                toggleDisplay(retryBtn, !!currentLicenseCode() && fail !== null);
+              };
+              paint();
+              retryBtn.addEventListener('click', () => {
+                void (async () => {
+                  const code = currentLicenseCode();
+                  if (!code) return;
+                  retryBtn.disabled = true;
+                  const verdict = await refreshRevoked(code, { force: true });
+                  retryBtn.disabled = false;
+                  if (verdict === 'hit') notice(t('notice.license.revoked'), 'error');
+                  else if (verdict === 'clear') notice(t('notice.license.rechecked'), 'success');
+                  else
+                    notice(
+                      t(
+                        revokedLastFailure() === 'offline'
+                          ? 'notice.license.recheckOffline'
+                          : 'notice.license.recheckSource',
+                      ),
+                      'error',
+                    );
+                  ctx.refreshVisibility();
+                  paint();
+                  setting.settingEl.dispatchEvent(
+                    new Event('bz-review:license-changed', { bubbles: true }),
+                  );
+                })();
+              });
               const onLicenseChanged = (): void => {
                 if (!body.isConnected) {
                   document.removeEventListener('bz-review:license-changed', onLicenseChanged);
