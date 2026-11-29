@@ -17,6 +17,7 @@
 import { requestUrl } from 'obsidian';
 import { isChinesePurchase } from '../../i18n';
 import { PURCHASE_URL, PURCHASE_URL_INTL } from '../../data/entitlement';
+import { TIMEOUT_JSON_MS, fetchFirstValid, proxyUrl, withBust } from '../../data/remote-source';
 import { SPONSOR_URL } from './reward';
 
 /* ── 类型 ─────────────────────────────────────────────────── */
@@ -159,15 +160,27 @@ export interface BzrData {
 
 /* ── 常量 ─────────────────────────────────────────────────── */
 
-/** 数据文件同时放 bz 主仓，和 patrons.json 同一个仓、两条下载通道 */
-export const BZR_URLS: readonly string[] = [
-  'https://raw.githubusercontent.com/yeshimei/bz/master/docs/bzr-data.json',
-  'https://gitee.com/ntbl/bz/raw/master/docs/bzr-data.json',
-];
+/** 数据文件放 bz 主仓，和 patrons.json 同一个仓、同三条源（与 Reader 同一份口径） */
+const GITHUB_RAW = 'https://raw.githubusercontent.com/yeshimei/bz/master/docs/bzr-data.json';
+const GITEE_RAW = 'https://gitee.com/ntbl/bz/raw/master/docs/bzr-data.json';
+
+/** 三条源，顺序即优先级 */
+export const BZR_URLS: readonly string[] = [GITHUB_RAW, proxyUrl(GITHUB_RAW), GITEE_RAW];
+
+const URL_BY_SOURCE = {
+  github: GITHUB_RAW,
+  proxy: proxyUrl(GITHUB_RAW),
+  gitee: GITEE_RAW,
+} as const;
+
 export const BZR_CACHE_KEY = 'bz-reader:data:v1';
-export const BZR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** 拉到合法内容的缓存时长：24 小时（2026-11-29 定，与 Reader 一致） */
+export const BZR_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** 同一会话里失败后的重试间隔：别让反复开弹窗把三条源当接口刷 */
 export const BZR_REFRESH_GAP_MS = 60 * 1000;
-const FETCH_TIMEOUT_MS = 4000;
+const FETCH_TIMEOUT_MS = TIMEOUT_JSON_MS;
 /* 2026-11-18 升到 2：数据语义变了（roadmap 清空、links 换店铺、stats 落真实值），
    旧缓存里的 456 / 1286 / 328 和假路线图必须立刻作废，不能等 6 小时。
    同日升到 3：反馈条目换成五态 + 分钟日期 + 作者回复 + Git 提交链接，老缓存缺这些字段
@@ -527,7 +540,7 @@ let inflight: Promise<boolean> | null = null;
 const listeners = new Set<(d: BzrData) => void>();
 
 function bust(url: string): string {
-  return `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  return withBust(url);
 }
 async function requestText(url: string, timeoutMs: number): Promise<string | null> {
   let timer: number | null = null;
@@ -642,27 +655,14 @@ export function onBzrDataChange(fn: (d: BzrData) => void): () => void {
   return () => listeners.delete(fn);
 }
 
-async function fetchFirstValid(): Promise<BzrData | null> {
-  const urls = BZR_URLS.map(bust);
-  return new Promise((resolve) => {
-    let pending = urls.length, settled = false;
-    for (const url of urls) {
-      Promise.resolve()
-        .then(() => http(url, FETCH_TIMEOUT_MS))
-        .then((text) => {
-          if (settled || text == null) return;
-          const data = parseBzrData(text);
-          if (!data) return;
-          settled = true;
-          resolve(data);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          pending -= 1;
-          if (pending === 0 && !settled) { settled = true; resolve(null); }
-        });
-    }
-  });
+/** 按优先级取第一份能解析的数据；三条都不行 → null */
+async function fetchBzrData(): Promise<BzrData | null> {
+  const got = await fetchFirstValid(
+    (source, ms) => http(bust(URL_BY_SOURCE[source]), ms),
+    (text) => parseBzrData(text) !== null,
+    { timeoutMs: FETCH_TIMEOUT_MS },
+  );
+  return got ? parseBzrData(got.text) : null;
 }
 
 /** 拉一次。force 只给手动刷新用；返回值表示这次有没有拿到新内容 */
@@ -670,12 +670,16 @@ export async function refreshBzrData(opts: { force?: boolean } = {}): Promise<bo
   ensureLoaded();
   if (inflight) return inflight;
   const now = Date.now();
-  if (!opts.force && now - lastAttempt < BZR_REFRESH_GAP_MS) return false;
+  if (!opts.force) {
+    const at = bzrDataFetchedAt();
+    if (at > 0 && now - at >= 0 && now - at < BZR_CACHE_TTL_MS) return false;
+    if (now - lastAttempt < BZR_REFRESH_GAP_MS) return false;
+  }
   lastAttempt = now;
   if (!memory) status = 'loading';
   inflight = (async () => {
     try {
-      const data = await fetchFirstValid();
+      const data = await fetchBzrData();
       if (!data) {
         if (!memory) { status = 'failed'; notify(); }
         return false;

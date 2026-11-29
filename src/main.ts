@@ -48,6 +48,9 @@ import {
   setPluginVersion,
 } from './data/entitlement';
 import { refreshRevoked, setRevokedBackend } from './data/revoked';
+import { probeSources } from './data/remote-source';
+import { refreshPatrons } from './review/ui/patrons';
+import { refreshBzrData } from './review/ui/bzr-data';
 import { ensureLatestVersion, hasUpdate, readUpdateState, shouldNotify, writeUpdateState } from './data/plugin-update';
 import { openUpdateNote } from './core/update-note';
 import { readLicenseMirror, writeLicenseMirror, type CodeStorage } from './data/license-mirror';
@@ -276,6 +279,13 @@ export default class ReviewPlugin extends Plugin {
     /* 检查更新（2026-11-22）：默认自动查，24 小时最多一次，有新版弹一次。
        与试用码共用同一份「最新版」缓存，不重复联网。 */
     void this.checkUpdateInBackground();
+    /* 三源探活（2026-11-29）：GitHub / 反代 / 码云各打一次，结果缓存十分钟。
+       不 await——它只给后面的取数排雷，不影响首帧。 */
+    void probeSources();
+    /* 支持者与在线配置（2026-11-29）：**只有成功拉到才缓存 24 小时**，
+       失败不写时间戳，上次没拉到的用户下次启动会自动再试。不 await。 */
+    void refreshPatrons();
+    void refreshBzrData();
 
     this.addRibbonIcon('calendar-check', t('ribbon.review'), () => {
       ensureReview(this.app);

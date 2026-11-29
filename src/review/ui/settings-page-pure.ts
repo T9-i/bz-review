@@ -184,7 +184,7 @@ export function pluginGroupHtml(reader?: ReaderPluginState): string {
   /* 三态动作：未装 → 安装；装了没启用 → 启用；启用中 → 打开（2026-11-21 master 新增「启用」）。 */
   const act = !installed ? 'readerinstall' : enabled ? 'readeropen' : 'readerenable';
   const label = !installed
-    ? t('plugin.install')
+    ? t('plugin.installMarket')
     : enabled
       ? t('plugin.open')
       : t('plugin.enable');

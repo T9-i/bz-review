@@ -21,6 +21,7 @@
  * 单条字段不对 → 丢那一条。昵称与留言是别人写的字，渲染层负责转义（esc）。
  * ============================================================ */
 import { requestUrl } from 'obsidian';
+import { TIMEOUT_JSON_MS, fetchFirstValid, proxyUrl, withBust } from '../../data/remote-source';
 import type { RewardName } from './reward';
 
 /** 与 reward.ts 的类型同一份：amount 只认数字或 'patron' */
@@ -29,26 +30,29 @@ export type Patron = RewardName;
 /** 注 HTTP 通道：返回正文；null = 这条通道失败（超时 / 非 2xx / 网络错） */
 export type PatronHttp = (url: string, timeoutMs: number) => Promise<string | null>;
 
-/** 两个源：同一个文件、两份内容。顺序只是「先发谁」，不是优先级 */
-export const PATRON_URLS: readonly string[] = [
-  'https://raw.githubusercontent.com/yeshimei/bz/master/docs/patrons.json',
-  'https://gitee.com/ntbl/bz/raw/master/docs/patrons.json',
-];
+const GITHUB_RAW = 'https://raw.githubusercontent.com/yeshimei/bz/master/docs/patrons.json';
+const GITEE_RAW = 'https://gitee.com/ntbl/bz/raw/master/docs/patrons.json';
+
+/** 三条源，顺序即优先级（与 Reader 同一份口径） */
+export const PATRON_URLS: readonly string[] = [GITHUB_RAW, proxyUrl(GITHUB_RAW), GITEE_RAW];
+
+const URL_BY_SOURCE = {
+  github: GITHUB_RAW,
+  proxy: proxyUrl(GITHUB_RAW),
+  gitee: GITEE_RAW,
+} as const;
 
 /** 本机缓存键。带版本号：将来换结构时老缓存自动作废，不用写迁移 */
 export const PATRON_CACHE_KEY = 'bz-reader:patrons:v1';
 
-/** 缓存算「旧」的阈值。旧不等于不能用——先显示旧名单，后台再拉新的 */
-export const PATRON_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+/** 拉到合法内容的缓存时长：24 小时（2026-11-29 定，与 Reader 一致） */
+export const PATRON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-/** 两次自动拉取的最小间隔（打开弹窗、打开更新日志都会触发，别把 CDN 当接口刷） */
+/** 同一会话里失败后的重试间隔：别让反复打开弹窗把三条源当接口刷 */
 export const PATRON_REFRESH_GAP_MS = 60 * 1000;
 
 const CACHE_VERSION = 1;
-/* 4 秒：首次没有缓存时，两个源都挂就等这么久才给「没加载出来」。
-   8 秒对弹窗太久了——有缓存的用户不会走到这一步（先画缓存、后台再拉），
-   新装用户的「加载中」没必要硬扛到近十秒。 */
-const FETCH_TIMEOUT_MS = 4000;
+const FETCH_TIMEOUT_MS = TIMEOUT_JSON_MS;
 const MAX_PATRONS = 500;
 const MAX_NAME = 40;
 const MAX_MESSAGE = 120;
@@ -68,7 +72,7 @@ const listeners = new Set<(list: readonly Patron[]) => void>();
 
 /** `?t=` 破缓存：两个域名各自缓存，参数换一个就是新 URL，回源 */
 function bust(url: string): string {
-  return `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  return withBust(url);
 }
 
 /** 生产通道：requestUrl（移动端可用、免 CORS）。race 兜超时，迟到的结果弃用 */
@@ -278,32 +282,14 @@ function notify(): void {
   }
 }
 
-/** 两个源并发，第一个「合法」的结果胜出；都失败 → null */
-async function fetchFirstValid(): Promise<Patron[] | null> {
-  const urls = PATRON_URLS.map(bust);
-  return new Promise((resolve) => {
-    let pending = urls.length;
-    let settled = false;
-    for (const url of urls) {
-      Promise.resolve()
-        .then(() => http(url, FETCH_TIMEOUT_MS))
-        .then((text) => {
-          if (settled || text == null) return;
-          const list = parsePatrons(text);
-          if (!list) return;
-          settled = true;
-          resolve(list);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          pending -= 1;
-          if (pending === 0 && !settled) {
-            settled = true;
-            resolve(null);
-          }
-        });
-    }
-  });
+/** 按优先级取第一份能解析的名单；三条都不行 → null */
+async function fetchPatrons(): Promise<Patron[] | null> {
+  const got = await fetchFirstValid(
+    (source, ms) => http(bust(URL_BY_SOURCE[source]), ms),
+    (text) => parsePatrons(text) !== null,
+    { timeoutMs: FETCH_TIMEOUT_MS },
+  );
+  return got ? parsePatrons(got.text) : null;
 }
 
 /**
@@ -317,14 +303,20 @@ export async function refreshPatrons(opts: { force?: boolean } = {}): Promise<bo
   if (inflight) return inflight;
 
   const now = Date.now();
-  if (!opts.force && now - lastAttempt < PATRON_REFRESH_GAP_MS) return false;
+  if (!opts.force) {
+    const at = memory?.at ?? 0;
+    /* 24 小时内拉到过合法内容：直接用，不发请求 */
+    if (at > 0 && now - at >= 0 && now - at < PATRON_CACHE_TTL_MS) return false;
+    /* 没有缓存 / 缓存过期：同一会话里 60 秒内不重复试，失败也一样 */
+    if (now - lastAttempt < PATRON_REFRESH_GAP_MS) return false;
+  }
   lastAttempt = now;
 
   if (!memory) status = 'loading';
 
   inflight = (async () => {
     try {
-      const list = await fetchFirstValid();
+      const list = await fetchPatrons();
       if (!list) {
         if (!memory) {
           status = 'failed';

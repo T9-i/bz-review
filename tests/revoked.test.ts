@@ -344,15 +344,15 @@ describe.runIf(hasKey)('后台刷新与持久化', () => {
       n += 1;
       return signed(['REV-2026-0099']);
     });
-    // 每份名单会被两个源各取一次
+    // 每份名单会被三条源各取一次
     expect(await refreshRevoked(CODE, { force: true })).toBe('clear');
-    expect(n).toBe(2);
+    expect(n).toBe(3);
     // 24 小时内再自动查：不请求，直接 skipped（不是失败）
     expect(await refreshRevoked(CODE)).toBe('skipped');
-    expect(n).toBe(2);
+    expect(n).toBe(3);
     // 手动核对（force）绕过 24 小时
     expect(await refreshRevoked(CODE, { force: true })).toBe('clear');
-    expect(n).toBe(4);
+    expect(n).toBe(6);
   });
 
   it('拉不到不算核对成功：下一次启动还会试', async () => {
@@ -392,7 +392,7 @@ describe.runIf(hasKey)('后台刷新与持久化', () => {
     });
 
     expect(await refreshRevoked(CODE)).toBe('clear');
-    expect(n).toBe(2);
+    expect(n).toBe(3);
   });
 });
 

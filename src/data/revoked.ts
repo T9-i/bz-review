@@ -33,14 +33,20 @@
  * ============================================================ */
 import { requestUrl } from 'obsidian';
 import { b64urlToBytes, parseLicense, verifySignedBytes } from './license';
+import { TIMEOUT_JSON_MS, proxyUrl, withBust } from './remote-source';
 import { BUILTIN_REVOKED_IDS, BUILTIN_REVOKED_UPDATED_AT } from './revoked-builtin';
 import { noteServerDateHeader } from './trusted-clock';
 
-/** 两条下载通道：GitHub raw 主源、码云 raw 国内直连 */
-export const REVOKED_URLS: readonly string[] = [
-  'https://raw.githubusercontent.com/yeshimei/bz-review/master/docs/revoked.json',
-  'https://gitee.com/ntbl/bz-review/raw/master/docs/revoked.json',
-];
+const GITHUB_RAW = 'https://raw.githubusercontent.com/yeshimei/bz-review/master/docs/revoked.json';
+const GITEE_RAW = 'https://gitee.com/ntbl/bz-review/raw/master/docs/revoked.json';
+
+/** 三条源：GitHub、反代、码云（2026-11-29），顺序即优先级 */
+export const REVOKED_URLS: readonly string[] = [GITHUB_RAW, proxyUrl(GITHUB_RAW), GITEE_RAW];
+
+/** 三条下载通道，顺序固定；实际拉取就是并发全发 */
+export function revokedOrder(): readonly string[] {
+  return REVOKED_URLS;
+}
 
 /** 本地状态键。带版本号：将来换结构时老状态自动作废 */
 export const REVOKED_STATE_KEY = 'bz-review:revoked:v1';
@@ -53,11 +59,11 @@ export const REVOKED_STATE_KEY = 'bz-review:revoked:v1';
  */
 export const REVOKED_CHECK_GAP_MS = 24 * 60 * 60 * 1000;
 
-/** 激活时等名单的上限。激活是用户主动等待，可以比后台宽 */
-export const REVOKED_ACTIVATE_TIMEOUT_MS = 8_000;
+/** 激活与后台共用同一个上限（2026-11-29）：小 JSON 统一 15 秒 */
+export const REVOKED_ACTIVATE_TIMEOUT_MS = TIMEOUT_JSON_MS;
 
-/** 后台拉取的超时。拉不到不打扰任何人 */
-const FETCH_TIMEOUT_MS = 4_000;
+/** 后台拉取沿用同一个值；拉不到不打扰任何人 */
+const FETCH_TIMEOUT_MS = TIMEOUT_JSON_MS;
 
 /** 老码摘要长度（sha256 十六进制前 16 位 = 64 bit，够防撞） */
 const HASH_LEN = 16;
@@ -390,7 +396,7 @@ export function builtinRevokedHit(code: string): boolean {
 
 /** `?t=` 破缓存：两个域名各自会缓存一份，旧名单会把已封的码救活 */
 function bust(url: string): string {
-  return `${url}${url.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  return withBust(url);
 }
 
 /** 本机是否明确处于断网状态（拿不到浏览器 API 就当没断） */
@@ -453,7 +459,7 @@ async function requestText(
 let http: RevokedHttp = requestText;
 
 /**
- * 两个源并发，都拿回来再挑。
+ * 三条源并发，都拿回来再挑（2026-11-29 扩到三源）。
  *
  * 不走「先回者胜」：停用名单的正确性比速度重要——若一个源被污染成旧名单
  * （或一份伪造的旧内容），先回者胜会把已封的码放出来。这里只认验签通过

@@ -87,7 +87,7 @@ describe('拉线上版本（注入 HTTP，不联网）', () => {
       return JSON.stringify({ id: 'bz-review', version: '1.1.2' });
     });
     await expect(fetchLatestVersion()).resolves.toBe('1.1.2');
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(4);
     _setUpdateHttpForTests(null);
   });
 

@@ -5,7 +5,7 @@
  *   1. 默认自动查：启动后后台查一次，24 小时最多一次；
  *   2. 有更新就弹，每个新版本只弹一次；
  *   3. 失败静默：离线、被墙、清单坏了都不打扰用户；
- *   4. 只认 Release：GitHub 的 releases/latest 直链 + 码云 release API 兜底。
+ *   4. 只认 Release：GitHub 的 releases/latest 直链 + 反代 + 码云 release API。
  *
  * 同一份缓存还供「试用码必须最新版」判定使用：试用码不是最新版就锁高级
  * 功能，拉不到最新版也锁并提示联网——两条产品线共用一个线上版本号。
@@ -14,20 +14,26 @@
  * ============================================================ */
 import { requestUrl } from 'obsidian';
 import { compareVersions } from '../core/version';
+import { BUDGET_MS, TIMEOUT_JSON_MS, fetchFirstValid, proxyUrl } from './remote-source';
 import { noteServerDateHeader } from './trusted-clock';
 
 /** 自动检查的间隔：24 小时 */
 export const UPDATE_CHECK_GAP_MS = 24 * 60 * 60 * 1000;
 
-/** 后台检查的超时。拉不到不打扰任何人 */
-const FETCH_TIMEOUT_MS = 4_000;
+/** 后台检查的超时（小 JSON 统一档） */
+const FETCH_TIMEOUT_MS = TIMEOUT_JSON_MS;
 
 /** 本插件 id：清单里的 id 必须是它，防拿错仓库 */
 const PLUGIN_ID = 'bz-review';
 
+const GITHUB_LATEST =
+  'https://github.com/yeshimei/bz-review/releases/latest/download/manifest.json';
+
 export const UPDATE_SOURCES = {
   /** GitHub latest 直链：版本随 Release 自动跟进，无 API 限流 */
-  githubManifest: 'https://github.com/yeshimei/bz-review/releases/latest/download/manifest.json',
+  githubManifest: GITHUB_LATEST,
+  /** 同一条直链走反代：国内直连 GitHub 不通时的第一条兜底 */
+  proxyManifest: proxyUrl(GITHUB_LATEST),
   /** 码云没有 latest/download，先查 release JSON 再取 assets 里的清单 */
   giteeApi: 'https://gitee.com/api/v5/repos/ntbl/bz-review/releases/latest',
 } as const;
@@ -108,17 +114,26 @@ export function giteeManifestUrl(json: string | null): string | null {
 }
 
 /** 拉线上最新版本：GitHub 主源，失败切码云；两条都不通返回 null */
-export async function fetchLatestVersion(timeoutMs = FETCH_TIMEOUT_MS): Promise<string | null> {
-  try {
-    const gh = versionFromManifest(await http(UPDATE_SOURCES.githubManifest, timeoutMs));
-    if (gh) return gh;
-    const release = await http(UPDATE_SOURCES.giteeApi, timeoutMs);
-    const url = giteeManifestUrl(release);
-    if (!url) return null;
-    return versionFromManifest(await http(url, timeoutMs));
-  } catch {
-    return null;
-  }
+export async function fetchLatestVersion(
+  timeoutMs = FETCH_TIMEOUT_MS,
+  budgetMs = BUDGET_MS,
+): Promise<string | null> {
+  const got = await fetchFirstValid(
+    async (source, ms) => {
+      /* 码云没有 latest 别名：先拿 release JSON，再从资产里取清单 */
+      if (source === 'gitee') {
+        const release = await http(UPDATE_SOURCES.giteeApi, ms);
+        const url = giteeManifestUrl(release);
+        return url ? http(url, ms) : null;
+      }
+      const url =
+        source === 'proxy' ? UPDATE_SOURCES.proxyManifest : UPDATE_SOURCES.githubManifest;
+      return http(url, ms);
+    },
+    (text) => versionFromManifest(text) !== null,
+    { timeoutMs, budgetMs },
+  );
+  return got ? versionFromManifest(got.text) : null;
 }
 
 /** 24 小时节流：没查过、或距上次成功查到已经满 24 小时 */

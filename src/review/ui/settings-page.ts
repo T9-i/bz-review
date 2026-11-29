@@ -11,9 +11,9 @@ import manifest from '../../../manifest.json';
 import { notice } from '../../core/notice';
 import { getLicenseState, GROUP_ID, isPaid } from '../../data/entitlement';
 import { openExternalUrl, openVideoTutorial, REVIEW_REPO_URL } from './links-bridge';
-import { isMobileEnv } from '../../core/mobile';
 import { openHotkeySettings, readHotkeys } from '../../core/hotkeys';
-import { enableReaderPlugin, installReaderPlugin, openReaderShelf, readReaderInstall, type ReaderInstallState } from '../../core/reader-install';
+import { openPluginMarket, watchPluginAppear } from '../../core/plugin-market';
+import { READER_PLUGIN_ID, enableReaderPlugin, openReaderShelf, readReaderInstall, type ReaderInstallState } from '../../core/reader-install';
 import { copyReviewGroupId } from './group-bridge';
 import { aboutBarHtml, groupColumns, GROUP_SUBTITLES, GROUP_WEIGHTS, orderGroups, pluginGroupHtml, type ReaderPluginState } from './settings-page-pure';
 import { setHtml } from './set-html';
@@ -43,6 +43,14 @@ function groupTitleOf(name: string): string {
 
 /** 同一个容器可能被多次渲染；事件只绑一次，避免点一次激活处理两遍 */
 const licenseBound = new WeakSet<HTMLElement>();
+
+/**
+ * 「去市场安装」之后那个「等它出现」的观察器。
+ *
+ * 放模块级而不是函数里：设置页会重绘（切页签、改设置），局部变量的旧定时器
+ * 就没人取消了，30 秒内还可能替用户启用一次插件。重绘时在下一次渲染开头收掉。
+ */
+let readerWatch: (() => void) | null = null;
 
 /**
  * 快捷键行（2026-11-21 照 bz Reader 重做）：
@@ -212,49 +220,25 @@ export async function renderReviewSettingsPage(
     }
   };
 
-  /** 安装：按钮原地 loading，装完自动启用并打开书架上，不跳浏览器 */
-  const runReaderInstall = (btn: HTMLButtonElement): void => {
-    if (btn.dataset.busy === '1') return;
-    if (isMobileEnv()) {
-      notice(t('notice.reader.mobile'), 'info');
-      return;
-    }
-    btn.dataset.busy = '1';
-    btn.disabled = true;
-    const label = btn.querySelector<HTMLElement>('.bzs-btn-label');
-    const setStage = (text: string): void => {
-      if (label) label.textContent = text;
-    };
-    setStage(t('reader.stage.prepare'));
-    void (async () => {
-      try {
-        const res = await installReaderPlugin(deps.app, { onStage: setStage });
-        await refreshPluginGroup();
-        notice(
-          res.enabled
-            ? t('notice.reader.installed', { version: res.version })
-            : t('notice.reader.installedManual', { version: res.version }),
-          res.enabled ? 'success' : 'warning'
-        );
-        if (!res.enabled) return;
-        let tries = 0;
-        const timer = window.setInterval(() => {
-          if (openReaderShelf(deps.app)) {
-            window.clearInterval(timer);
-            return;
-          }
-          if (++tries >= 8) {
-            window.clearInterval(timer);
-            notice(t('notice.reader.notReady'), 'info');
-          }
-        }, 350);
-      } catch (e) {
-        btn.dataset.busy = '';
-        btn.disabled = false;
-        setStage(t('reader.stage.retry'));
-        notice(t('notice.reader.failed', { reason: e instanceof Error ? e.message : String(e) }), 'warning');
-      }
-    })();
+  /**
+   * 未安装：把人送到第三方插件页，搜索词填好（2026-11-29）。
+   *
+   * 不再自己下载安装——自建安装器绕过社区市场，违反 Obsidian 的规则。
+   * 装完若认到了这个插件，就顺手帮用户启用，并重画这张卡。
+   */
+  /* 上一轮点「去市场安装」留下的观察器：页面重绘过一次就没人再管它了，
+     30 秒内还可能触发出一次「帮你启用」。进来先收掉，反正新的一张卡
+     会重新挂。 */
+  readerWatch?.();
+  readerWatch = null;
+  const goReaderMarket = (): void => {
+    openPluginMarket(deps.app, 'bz Reader');
+    notice(t('notice.reader.market'), 'info');
+    readerWatch?.();
+    readerWatch = watchPluginAppear(deps.app, READER_PLUGIN_ID, () => {
+      readerWatch = null;
+      void enableReaderPlugin(deps.app).then(() => refreshPluginGroup());
+    });
   };
 
   container.addEventListener('click', (e) => {
@@ -278,7 +262,7 @@ export async function renderReviewSettingsPage(
           void openReviewChangelog();
           return;
         case 'readerinstall':
-          runReaderInstall(act as HTMLButtonElement);
+          goReaderMarket();
           return;
         case 'readeropen':
           if (!openReaderShelf(deps.app)) {
