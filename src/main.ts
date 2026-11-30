@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS, applyAccent } from './settings';
 import type BzSettings from './settings';
 import { setApp } from './core/app';
 import { setPluginRelDir } from './core/plugin-path';
-import { getSettings, saveSettings, setSettingsProvider, setSettingsSaver, setSettingsPanelOpener } from './core/settings-provider';
+import { getSettings, saveSettings, setSettingsProvider, setSettingsSaver, setSettingsPanelOpener, setLicenseClearer } from './core/settings-provider';
 import { setAISettingsProvider, resetAIProviderCache } from './core/ai';
 import {
   ensureReview,
@@ -39,6 +39,7 @@ import { openAddToReviewFlow } from './review/add-flow';
 import { bindStudyReviewTab } from './review/embedded-home';
 import {
   activateLicense as activateLicenseOf,
+  clearLicense as clearLicenseOf,
   refreshLicense,
   licenseFacts,
   setLicenseFailHistory,
@@ -251,6 +252,7 @@ export default class ReviewPlugin extends Plugin {
     setApp(this.app);
     setSettingsProvider(() => this.settings);
     setSettingsSaver(() => this.saveSettings());
+    setLicenseClearer(() => this.clearLicense());
     setAISettingsProvider(() => this.settings);
     /* 域代码里「去设置」的出口（核心只认「有人能开面板」，开哪页由这里定）。
        设置不再注册成原生设置页，而是主面板里的设置弹层——与 bz Reader 同形制：
@@ -663,6 +665,22 @@ export default class ReviewPlugin extends Plugin {
     await this.saveSettings();
     await this.syncLicenseFacts();
     return { ok: true, message: res.message };
+  }
+
+  /**
+   * 设置页「注销」按钮：清授权状态 + 落盘码 + localStorage 镜像一起清。
+   *
+   * 三处必须同时走：只清内存会重启复活，只清 data.json 会留下镜像让下次
+   * loadSettings 把码捡回来。clearLicenseOf 负责内存与停用标记，这里负责
+   * 两处持久化，并同步一次给 bz 探针读的授权事实。
+   */
+  async clearLicense(): Promise<boolean> {
+    const had = clearLicenseOf();
+    if (!had) return false;
+    this.settings.licenseKey = '';
+    await this.saveSettings();
+    await this.syncLicenseFacts();
+    return true;
   }
 
   /**

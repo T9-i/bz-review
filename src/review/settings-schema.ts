@@ -21,7 +21,7 @@ import { LOCALES, LOCALE_NAMES, hostLanguageCode, initLocale, isLocale, locale, 
 
 import { openFlowDialog } from '../core/flow-dialog';
 import { DEFAULT_REVIEW_DIR } from '../core/storage-dir';
-import { getSettings, requestSettingsPanel, saveSettings } from '../core/settings-provider';
+import { clearLicenseAndSave, getSettings, requestSettingsPanel, saveSettings } from '../core/settings-provider';
 import { clozeStyleOf } from './card-prompt';
 import type { SettingsSchema, SettingsRow } from '../core/settings-schema';
 import {
@@ -50,6 +50,7 @@ import {
   trialBanner,
 } from '../data/entitlement';
 import { REVIEW_REPO_URL, openExternalUrl } from './ui/links-bridge';
+import { activePurchaseUrl } from './ui/bzr-data';
 import { refreshRevoked, revokedCheckedAt, revokedLastFailure } from '../data/revoked';
 import { copyReviewData, importFromBzWithConfirm } from '../data/migrate';
 import { isBzPluginEnabled } from '../core/plugin-path';
@@ -534,6 +535,39 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
                 text: t('settings.lic.activate'),
                 type: 'button',
               });
+              /* 注销与「激活 / 重新激活」并列，不是互斥态：有码就能清，
+                 换码 / 退货 / 转手都要先把旧码拿掉，否则只能手改 data.json。
+                 没有码时收起来，不摆一颗灰的按钮。 */
+              const clearBtn = wrap.createEl('button', {
+                cls: 'bzrv-btn',
+                text: t('settings.lic.clear'),
+                type: 'button',
+              });
+              clearBtn.addEventListener('click', () => {
+                void (async () => {
+                  const ok = await openFlowDialog({
+                    title: t('settings.lic.clearTitle'),
+                    message: t('settings.lic.clearBody'),
+                    actions: [
+                      { label: t('settings.lic.clear'), value: 'clear', danger: true },
+                      { label: t('common.cancel'), value: 'cancel' },
+                    ],
+                  });
+                  if (ok !== 'clear') return;
+                  /* 清码一次走三处：内存 state、data.json 的 licenseKey、
+                     localStorage 镜像，缺一处下次启动就会把码捡回来。 */
+                  const had = await clearLicenseAndSave();
+                  if (!had) return;
+                  licenseDraft = '';
+                  relicense = false;
+                  paint();
+                  setting.settingEl.dispatchEvent(
+                    new Event('bz-review:license-changed', { bubbles: true })
+                  );
+                  ctx.refreshVisibility();
+                  notice(t('notice.license.cleared'), 'success');
+                })();
+              });
               /* paid + 未点「重新激活」时输入框只读，避免手滑改掉生效码；
                  点一次「重新激活」才放开编辑。 */
               let relicense = false;
@@ -545,6 +579,7 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
                    草稿优先；没有草稿时，未解锁就回显当前码（含停用那枚）。 */
                 input.value = locked ? currentLicenseCode() : licenseDraft || (paid ? '' : currentLicenseCode());
                 btn.setText(locked ? t('settings.lic.relicense') : t('settings.lic.activate'));
+                toggleDisplay(clearBtn, !!currentLicenseCode());
                 wrap.classList.toggle('is-paid', locked);
               };
               input.addEventListener('input', () => {
@@ -613,16 +648,31 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
             },
           },
           {
-            /* 与 bz Reader 同款：只在免费版显示「高级版 + 权益 + 查看功能对照」。
-               付费后这行收起来——已经买断的人不需要再被推销一次。 */
-            type: 'button',
+            /* 与 bz Reader / bill 同款：免费版这行同时给「查看功能对照」和
+               「去购买」——只看得到功能表、不知道去哪买等于没给出口。付费后
+               整行收起来，已经买断的人不需要再被推销一次。 */
+            type: 'info',
+            /* 纯操作行：原来是 type:'button' 自带豁免组徽标计数；换成 info 放两颗
+               按钮后要显式声明，不然「授权」组平白多算一项。 */
+            actionOnly: true,
             name: t('settings.lic.paid'),
             desc: t('settings.lic.benefits'),
-            buttonText: t('settings.lic.compare'),
             visibleWhen: () => !isPaid(),
-            onClick: () => {
-              void import('./ui/unlock-dialog').then((m) => m.openReviewUnlockDialog());
-            },
+            actions: [
+              {
+                text: t('settings.lic.compare'),
+                onClick: () => {
+                  void import('./ui/unlock-dialog').then((m) => m.openReviewUnlockDialog());
+                },
+              },
+              {
+                /* 与解锁弹层页脚同一条渠道：简体国内店、其余海外 Creem，
+                   远程换渠道后自动跟随。 */
+                text: t('unlock.buy'),
+                cta: true,
+                onClick: () => openExternalUrl(activePurchaseUrl()),
+              },
+            ],
           },
         ],
       },

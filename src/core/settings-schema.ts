@@ -308,6 +308,9 @@ export interface InfoRow extends RowBase {
   /** 隐藏右列的名称徽标（2026-10-29：版本行——左列已写「版本」、右列再挂一枚小字是重复）。
    *  name 仍保留：行搜索、data-key 与原生设置页的标题都还靠它。 */
   hideBadge?: boolean;
+  /** 纯操作行（如「高级版 + 查看对照 + 去购买」）：复用了 info 的多按钮排版，
+   *  但不是一项设置，和 button 行一样豁免分组徽标计数。 */
+  actionOnly?: boolean;
   actions?: RowAction[];
 }
 
@@ -1064,6 +1067,7 @@ export function renderSettingsInto(container: HTMLElement, schema: SettingsSchem
       case 'info': {
         // 纯展示：名称 + 描述（actions 在场时附操作按钮）
         const setting = newRowSetting(body, row);
+        if (row.actionOnly) setting.settingEl.classList.add('bz-setting-action-row');
         for (const a of row.actions ?? []) {
           if (a.hidden) continue; // 状态驱动的显隐在原生面板里同样是「不渲染」
           setting.addButton((b) => {

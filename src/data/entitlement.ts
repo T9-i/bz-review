@@ -19,7 +19,7 @@ import { compareVersions } from '../core/version';
 import { isTrialCode, parseLicense, verifyLicense } from './license';
 import type { LicenseFail } from './license';
 import { ensureLatestVersion } from './plugin-update';
-import { checkRevoked, revokedCheckedAt, revokedCode, revokedDeadAt, builtinRevokedHit, revokedLastFailure } from './revoked';
+import { checkRevoked, clearRevoked, revokedCheckedAt, revokedCode, revokedDeadAt, builtinRevokedHit, revokedLastFailure } from './revoked';
 import { trustedNow } from './trusted-clock';
 import { t } from '../i18n/strings';
 
@@ -477,6 +477,22 @@ export function licenseRevoked(): boolean {
   /* 停用是码的属性，不是「这一帧有没有解锁」的属性：重验失败（网络抖动 /
      到期）后 paid 会变 false，但停用标记仍在，界面必须继续报「已停用」。 */
   return revokedNow();
+}
+
+/**
+ * 注销激活码（退回基础版）。返回清之前有没有码。
+ *
+ * 换码 / 退货 / 转手都要先把旧码拿掉，否则用户只能去手改 data.json——改错
+ * 就留下半套状态。一次清三样：内存 state、缓存的码原文、本地停用标记。
+ * 停用标记必须一起清：换码后把同一枚已解封的码贴回来，不该在联网前就被
+ * 本地旧标记拦下。data.json 与 localStorage 镜像由 main.ts 的调用方清。
+ */
+export function clearLicense(): boolean {
+  const had = cachedCode !== '';
+  state = EMPTY;
+  cachedCode = '';
+  clearRevoked();
+  return had;
 }
 
 /**

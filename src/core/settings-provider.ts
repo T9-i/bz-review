@@ -23,6 +23,22 @@ export function saveSettings(): Promise<void> {
 }
 
 /**
+ * 注销激活码的通道（main.ts onload 注入）。
+ *
+ * 清码要同时动 entitlement 内存、data.json 与 localStorage 镜像，只有插件
+ * 实例凑得齐这三样；域设置页经这里调，不自己拼一套半截的清码。
+ */
+let _licenseClearer: (() => Promise<boolean>) | null = null;
+
+export function setLicenseClearer(fn: () => Promise<boolean>): void {
+  _licenseClearer = fn;
+}
+
+export async function clearLicenseAndSave(): Promise<boolean> {
+  return _licenseClearer ? _licenseClearer() : false;
+}
+
+/**
  * 打开设置面板的通道（main.ts onload 注入 settings-panel 的 openSettingsPanel）。
  *
  * 为什么不在 core 里直接拿设置面板（2026-10-30 用户实机踩过，两种写法都不行）：
