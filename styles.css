@@ -6628,6 +6628,16 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
 .bzrv-cs-slot-ans:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-caption); line-height: 1.55; color: var(--bzrv-danger); }
 .bzrv-cs-cloze-result:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-label); font-weight: 600; color: var(--bzrv-text-1); }
 .bzrv-cs-cloze-result.is-ok:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-success); }
+/* 遮掩形态（2026-12-01）：整句照常显示，空位盖成灰块，点一下揭开。
+   揭开前按钮里不放答案（宽度由 --bzrv-veil-w 统一给），拖选也复制不到；
+   与填空同一条取舍：整卡统一宽度，不把「这个空几个字」印在题面上。
+   底色只用实色 token（--bzrv-track / --bzrv-surface-active）：真机上
+   color-mix(…var()…) 会被算成全透明，遮块会直接看不见（踩过）。 */
+.bzrv-cs-cloze.is-veil:is([data-bzrv], [data-bzrv] *) { line-height: 2.4; }
+.bzrv-cs-veil:is([data-bzrv], [data-bzrv] *) { display: inline-block; box-sizing: border-box; min-width: var(--bzrv-veil-w, 6ch); min-height: 1.7em; margin: 0 2px; padding: 1px 7px; border: 1px solid var(--bzrv-border); border-radius: 4px; background: var(--bzrv-track); color: var(--bzrv-text-1); font: inherit; line-height: 1.6; cursor: pointer; vertical-align: middle; user-select: none; transition: background var(--bzrv-dur-base) var(--bzrv-ease-out); }
+.bzrv-cs-veil:is([data-bzrv], [data-bzrv] *):hover { background: var(--bzrv-surface-active); }
+.bzrv-cs-veil:is([data-bzrv], [data-bzrv] *):focus-visible { outline: 2px solid var(--bzrv-accent); outline-offset: 1px; }
+.bzrv-cs-veil.is-open:is([data-bzrv], [data-bzrv] *) { background: var(--bzrv-surface-hover); border-color: var(--bzrv-accent); }
 
 /* 媒体卡：图片/音频 + 揭示后的原文 */
 .bzrv-cs-media:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 12px; }

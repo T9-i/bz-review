@@ -151,6 +151,16 @@ export default interface BzSettings {
   reviewAnalysisPlain: boolean;
   /** 做题时每轮抽题比例（1/3、1/2…） */
   reviewCardQuizRatio: number;
+  /**
+   * 挖空卡的复习形态（2026-12-01，全局）。
+   *
+   * `input` 填空：空位是一排输入框，填完对答案（默认，老行为）；
+   * `veil` 遮掩：整句照常显示，空位盖成灰块，点一下揭开、自己对着看。
+   *
+   * 为什么是全局而不是每张卡：挖空内容本身不变，变的只是「考的时候要不要打字」，
+   * 这是一阵子的习惯，不是某张卡的性质；用户明确要求在设置里自由切换。
+   */
+  reviewClozeStyle: 'input' | 'veil';
   /** 被监控并自动加入复习的文件夹 */
   reviewWatchedFolders: string[];
   /** 排除在自动加入之外的笔记 */
@@ -253,6 +263,7 @@ export const DEFAULT_SETTINGS: BzSettings = {
   reviewRemindLast: '',
   reviewAnalysisPlain: false,
   reviewCardQuizRatio: 3,
+  reviewClozeStyle: 'input',
   reviewWatchedFolders: [],
   reviewExcludedNotes: [],
   reviewSkin: 'default',

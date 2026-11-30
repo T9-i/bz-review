@@ -119,3 +119,20 @@ export function clozeSlotWidth(blanks: readonly string[]): number {
   }
   return Math.min(20, Math.max(6, widest + 1));
 }
+
+/* ---------------- 挖空卡的两种复习形态 ----------------
+ *
+ * 2026-12-01 用户拍板：挖空卡可以在设置里切换「填空」和「遮掩」。
+ * 内容不变，变的只是复习时怎么摆——所以这只是一个渲染分支，不是一种新卡。
+ */
+
+/** input 填空（默认，老行为）/ veil 遮掩（整句可见、空位盖住点开） */
+export type ClozeStyle = 'input' | 'veil';
+
+/**
+ * 设置值的归一：只认 `veil`，其余（包括没设过、脏值）一律按填空。
+ * 不让一个拼错的设置把整组挖空卡变成一种谁也看不懂的形态。
+ */
+export function clozeStyleOf(raw: unknown): ClozeStyle {
+  return raw === 'veil' ? 'veil' : 'input';
+}

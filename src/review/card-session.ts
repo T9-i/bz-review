@@ -25,7 +25,7 @@ import type { QuizQuestion } from './quiz-core/manager';
 import { checkBlanks, renderClozeHtmlParts } from './cloze';
 import { normalizeTemplate, fieldValue } from './card-template';
 import { contextPromptOf } from './context';
-import { clozeContentUsable, clozeSlotWidth, clozeViewOf, promptViewFor, quizViewOf } from './card-prompt';
+import { clozeContentUsable, clozeSlotWidth, clozeStyleOf, clozeViewOf, promptViewFor, quizViewOf, type ClozeStyle } from './card-prompt';
 import { stageNum } from './render';
 import { accuracyToRating } from './sprint';
 import { ratingForKey, ratingKeys } from './keys';
@@ -192,6 +192,8 @@ export class CardSession {
   private regenBusy = false;
   /** 填空作答态；null = 还没交卷 */
   private clozeState: { answers: string[]; results: boolean[] } | null = null;
+  /** 遮掩形态：本卡已经揭开的空位下标（换卡清空；同一张卡重画不清） */
+  private veilRevealed = new Set<number>();
   /** 图片遮挡：本卡已点开的区域下标（换卡清空） */
   private occlusionRevealed = new Set<number>();
   /** 工作台：上一次渲染的卡序号，用来判断「换卡了」而不是同一张重画 */
@@ -265,6 +267,7 @@ export class CardSession {
     this.quizLoading = false;
     this.quizFallback = false;
     this.clozeState = null;
+    this.veilRevealed.clear();
     this.occlusionRevealed.clear();
   }
 
@@ -302,6 +305,22 @@ export class CardSession {
 
   private isClozeMode(): boolean {
     return this.mode() === 'cloze';
+  }
+
+  /** 挖空卡这一帧用哪种形态（2026-12-01 设置里的全局开关，随时切） */
+  private clozeStyle(): ClozeStyle {
+    return clozeStyleOf((getSettings()).reviewClozeStyle);
+  }
+
+  /** 这一帧是不是「遮掩」形态（填空形态是默认） */
+  private isVeilCloze(): boolean {
+    return this.clozeStyle() === 'veil';
+  }
+
+  /** 这张挖空卡的各个空位是不是已经全部揭开（遮掩形态用） */
+  private veilAllShown(card: ReviewCard): boolean {
+    const blanks = card.cloze?.blanks ?? [];
+    return blanks.length > 0 && blanks.every((_, i) => this.veilRevealed.has(i));
   }
 
   private isContextMode(): boolean {
@@ -497,11 +516,24 @@ export class CardSession {
   /**
    * 填空：Enter 交卷；交卷后 1-4 评级。
    * 没有填空内容时答案已经摆出来了，直接放行评级键——不能让用户按不动。
+   *
+   * 遮掩形态没有「交卷」：空格 / Enter 等于「全部揭开」，揭开后 1-4 评级。
    */
   private handleClozeKey(e: KeyboardEvent): void {
     const card = this.current()?.card;
     if (!card || !this.clozeReady(card)) {
       this.rateByKey(e);
+      return;
+    }
+    if (this.isVeilCloze()) {
+      const allShown = this.veilAllShown(card);
+      if (!allShown && (e.key === 'Enter' || e.key === ' ') && !e.isComposing) {
+        e.preventDefault();
+        this.revealAllVeil(card);
+        return;
+      }
+      /* 与填空形态一致：一处都没揭开时评级键无效（showRating 也只在这时亮） */
+      if (this.veilRevealed.size > 0) this.rateByKey(e);
       return;
     }
     if (!this.clozeState) {
@@ -514,6 +546,13 @@ export class CardSession {
       return;
     }
     this.rateByKey(e);
+  }
+
+  /** 遮掩：揭开这张卡的全部空位（点「全部揭开」或按空格 / 回车） */
+  private revealAllVeil(card: ReviewCard): void {
+    const blanks = card.cloze?.blanks ?? [];
+    blanks.forEach((_, i) => this.veilRevealed.add(i));
+    this.render();
   }
 
   /** 上下文：Enter 揭示；揭示后 1-4 评级 */
@@ -605,6 +644,7 @@ export class CardSession {
       this.quiz = null;
       this.quizFallback = false;
       this.clozeState = null;
+      this.veilRevealed.clear();
       this.occlusionRevealed.clear();
       this.revealed = false;
       this.ensured.delete(item.filePath);
@@ -627,6 +667,7 @@ export class CardSession {
         this.quizFallback = false;
         this.revealed = false;
         this.clozeState = null;
+        this.veilRevealed.clear();
         this.occlusionRevealed.clear();
         // 重生成后卡上的内容变了：把最新那条换进来
         const card = item.card ?? ({} as ReviewCard);
@@ -912,6 +953,8 @@ export class CardSession {
     if (view === 'fallback') {
       return `<p class="bzrv-cs-prompt">${t('cs.noCloze')}</p>${this.answerHtml(card)}`;
     }
+    /* 2026-12-01：设置里选了「遮掩」就走另一种形态——整句可见、空位盖住点开 */
+    if (this.isVeilCloze()) return this.clozeVeilHtml(card);
     const text = String(card.cloze!.text);
     const blanks = card.cloze!.blanks;
     const state = this.clozeState;
@@ -948,6 +991,34 @@ export class CardSession {
         allOk ? t('cs.allRight') : `${t('cs.partRight', { right, total: blanks.length })}`
       }</p>
       ${this.answerHtml(card)}`;
+  }
+
+  /**
+   * 遮掩形态（2026-12-01）：整句照常显示，空位盖成灰块，点一下揭开。
+   *
+   * 遮块里放的就是答案本身（透明文字），宽度跟着答案走——不给输入框，也不
+   * 提前把「这个空几个字」印在题面上。全部揭开后把原文一并摆出来，与填空
+   * 交卷后的收尾一致。评级的门槛是「至少揭开一个」，由 showRating 把关。
+   */
+  private clozeVeilHtml(card: ReviewCard): string {
+    const text = String(card.cloze!.text);
+    const blanks = card.cloze!.blanks;
+    const allShown = this.veilAllShown(card);
+    /* 遮块统一取最长那个的宽度：揭开前 DOM 里不放答案，宽度也就不能按每个
+       答案自己算，否则等于把「这个空几个字」印在题面上（与填空 slot 同理）。 */
+    const width = clozeSlotWidth(blanks);
+    const pieces = renderClozeHtmlParts(text)
+      .map((part) => {
+        if (part.kind === 'text') return esc(part.value);
+        const i = part.index - 1;
+        const shown = this.veilRevealed.has(i);
+        const answer = shown ? `<span class="bzrv-cs-veil-t">${esc(blanks[i] ?? '')}</span>` : '';
+        return `<button type="button" class="bzrv-cs-veil${shown ? ' is-open' : ''}" data-veil="${i}" style="--bzrv-veil-w: ${width}ch"><span class="bzrv-sr-only">${t('cs.veilBlankSr', { n: part.index })}</span>${answer}</button>`;
+      })
+      .join('');
+    return `<p class="bzrv-cs-cloze-hint">${t('cs.veilHint')}</p>
+      <p class="bzrv-cs-cloze is-veil">${pieces}</p>
+      ${allShown ? this.answerHtml(card) : ''}`;
   }
 
   /**
@@ -1004,6 +1075,11 @@ export class CardSession {
     }
     if (this.isClozeMode()) {
       if (!this.clozeReady(item.card!)) return '';
+      /* 遮掩形态没有「交卷」，给一颗「全部揭开」；全揭开后按钮消失 */
+      if (this.isVeilCloze()) {
+        if (this.veilAllShown(item.card!)) return '';
+        return `<button type="button" class="bzrv-btn bzrv-btn--primary" data-act="veil-all">${t('cs.veilAll')}</button>`;
+      }
       return this.clozeState
         ? ''
         : `<button type="button" class="bzrv-btn bzrv-btn--primary" data-act="check">${t('cs.check')}</button>`;
@@ -1027,7 +1103,12 @@ export class CardSession {
       const round = this.quiz;
       return !!round && round.idx >= round.list.length;
     }
-    if (this.isClozeMode()) return this.clozeReady(item.card!) && !!this.clozeState;
+    if (this.isClozeMode()) {
+      if (!this.clozeReady(item.card!)) return false;
+      /* 遮掩：揭开任意一处就允许评级——看没看全由用户自己定 */
+      if (this.isVeilCloze()) return this.veilRevealed.size > 0;
+      return !!this.clozeState;
+    }
     return this.revealed;
   }
 
@@ -1046,6 +1127,19 @@ export class CardSession {
     });
     host.querySelector('[data-act="reveal"]')?.addEventListener('click', () => this.reveal());
     host.querySelector('[data-act="check"]')?.addEventListener('click', () => this.submitCloze());
+    /* 遮掩：点灰块揭开那一处；「全部揭开」一次掀完 */
+    host.querySelectorAll<HTMLElement>('[data-veil]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const i = Number(btn.dataset.veil);
+        if (!Number.isFinite(i) || i < 0) return;
+        this.veilRevealed.add(i);
+        this.render();
+      });
+    });
+    host.querySelector('[data-act="veil-all"]')?.addEventListener('click', () => {
+      const card = this.current()?.card;
+      if (card) this.revealAllVeil(card);
+    });
     host.querySelector('[data-act="regen"]')?.addEventListener('click', () => void this.regenerate());
     host.querySelector('[data-act="edit"]')?.addEventListener('click', () => this.editCard());
     host.querySelector('[data-act="next"]')?.addEventListener('click', () => this.nextQuestion());

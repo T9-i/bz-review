@@ -40,7 +40,7 @@ import { isMobileEnv } from '../core/mobile';
 import { uiEmpty, mountIcons, uiResizable } from '../core/ui';
 import { openVideoTutorial } from './ui/links-bridge';
 import { pickModeModal } from './mode-picker';
-import { WIZARD_MODES, type WizardMode } from './card-wizard-model';
+import { WIZARD_MODES, modeLabelOf, type WizardMode } from './card-wizard-model';
 import { DEFAULT_W } from './fsrs';
 import type { ReviewItem } from './data';
 import { ReviewDataManager } from './data';
@@ -1808,10 +1808,9 @@ export class UIManager {
    * 一个字节都不动。生成与结果各一条通知，进度先收起再出结果，不再两条叠着。
    */
   private async regenerateWithConfirm(item: ReviewItem): Promise<void> {
-    const { aiReadyOrGuide } = await import('./ai-guide');
-    if (!(await aiReadyOrGuide(t('ui.regenNeedsAi')))) return;
-
-    /* 先选题再生成：与「加入复习」同一套四选一卡片，取消则一个字节不动。 */
+    /* 先选题再生成：与「加入复习」同一套四选一卡片，取消则一个字节不动。
+       2026-12-01：AI 引导挪到「真的没生成出来」之后——换方式且旧题面还在时
+       根本不碰模型，没配 AI 的用户也该能秒切。 */
     const current = item.card?.mode ?? 'flashcard';
     const seed = (WIZARD_MODES as readonly string[]).includes(current)
       ? (current as WizardMode)
@@ -1823,12 +1822,29 @@ export class UIManager {
     });
     if (!mode) return;
 
-    const progress = notify(t('ui.regenBusy'), { type: 'progress' });
+    /* 进度只在真要生成时才弹：换方式且旧题面还在时不打模型，不该闪一条「正在生成」。 */
+    const progressRef: { handle: ReturnType<typeof notify> | null } = { handle: null };
     const { generateCardRegenerateDraft, applyCardRegenerateDraft } = await import('./index');
-    const entry = await generateCardRegenerateDraft(item.filePath, mode);
-    progress.hide();
+    const entry = await generateCardRegenerateDraft(item.filePath, mode, () => {
+      progressRef.handle = notify(t('ui.regenBusy'), { type: 'progress' });
+    });
+    progressRef.handle?.hide();
     if (!entry) {
+      /* 生成失败才需要 AI：没配就引导一次，配了就直接报失败 */
+      const { aiReadyOrGuide } = await import('./ai-guide');
+      if (!(await aiReadyOrGuide(t('ui.regenNeedsAi')))) return;
       notify(t('ui.regenFailed'), { type: 'warning' });
+      return;
+    }
+
+    /* 换方式且卡上已经有这种方式的题面：不弹确认页，直接切过去（2026-12-01「秒切换」） */
+    if (entry.reused) {
+      const ok = await applyCardRegenerateDraft(entry);
+      notify(
+        ok ? t('ui.modeSwitched', { mode: modeLabelOf(mode) }) : t('ui.regenFailed'),
+        { type: ok ? 'success' : 'warning' },
+      );
+      if (ok) await this.refreshPanel();
       return;
     }
 

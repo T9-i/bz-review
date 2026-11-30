@@ -22,6 +22,7 @@ import { LOCALES, LOCALE_NAMES, hostLanguageCode, initLocale, isLocale, locale, 
 import { openFlowDialog } from '../core/flow-dialog';
 import { DEFAULT_REVIEW_DIR } from '../core/storage-dir';
 import { getSettings, requestSettingsPanel, saveSettings } from '../core/settings-provider';
+import { clozeStyleOf } from './card-prompt';
 import type { SettingsSchema, SettingsRow } from '../core/settings-schema';
 import {
   AI_PROVIDER_REGISTRY,
@@ -924,6 +925,32 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
             ],
             visibleWhen: (s) => s.reviewCardDefaultMethod === 'quiz',
             isChild: true,
+          },
+        ],
+      },
+      {
+        /* 挖空卡（2026-12-01，用户拍板）：挖空内容不变，变的只是「考的时候要不要
+           打字」——这是一阵子的习惯，不是某张卡的性质，所以做成全局开关。
+           复习会话按它渲染输入框或可点开的灰块，随时切换不影响已排好的计划。 */
+        icon: 'eraser',
+        name: '挖空卡',
+        rows: [
+          {
+            type: 'select',
+            name: t('settings.cloze.style'),
+            desc: t('settings.cloze.styleDesc'),
+            help: t('settings.cloze.styleHelp'),
+            binding: {
+              get: () => clozeStyleOf((getSettings()).reviewClozeStyle),
+              set: (v: string) => {
+                (getSettings()).reviewClozeStyle = clozeStyleOf(v);
+              },
+              save: () => saveSettings(),
+            },
+            options: [
+              { value: 'input', label: t('settings.cloze.input') },
+              { value: 'veil', label: t('settings.cloze.veil') },
+            ],
           },
         ],
       },

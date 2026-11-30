@@ -30,6 +30,7 @@ import {
   generateCardContent,
   modeOfCard,
   queueCardPreparation,
+  reusableContentOf,
   safeMakeAI,
   type CardContentDraft,
   type CardMode,
@@ -109,6 +110,11 @@ export interface CardRegenerateDraft {
   card: ReviewCard;
   mode: CardMode;
   draft: CardContentDraft;
+  /**
+   * true = 目标方式的题面本来就在卡上，这次**没有调模型**，直接换方式即可。
+   * 展开全文（不生成内容）同样走这条。
+   */
+  reused: boolean;
 }
 
 /**
@@ -116,17 +122,38 @@ export interface CardRegenerateDraft {
  *
  * 右键「重新生成 AI 内容」现在要先把新题面摆给用户看、确认后才替换；写盘动作
  * 交给 `applyCardRegenerateDraft`。生成失败返回 null，卡上的旧内容一个字节不动。
+ *
+ * 2026-12-01：用户换方式（抽认卡 ↔ 做题卡 …）时，目标方式的题面若已经在卡上，
+ * 直接取出来复用、不再打模型——「改回来就要秒切」。`onGenerate` 只在真正要
+ * 生成时调用，界面据此才弹「正在生成」。
  */
-export async function generateCardRegenerateDraft(key: string, modeOverride?: CardMode): Promise<CardRegenerateDraft | null> {
+export async function generateCardRegenerateDraft(
+  key: string,
+  modeOverride?: CardMode,
+  onGenerate?: () => void,
+): Promise<CardRegenerateDraft | null> {
   if (!dataManager) return null;
   const items = await dataManager.loadItems();
   const card = items.find((i) => i.filePath === key && isCardItem(i))?.card;
   if (!card) return null;
-  const mode = modeOverride ?? modeOfCard(card);
-  const prepareMode: CardMode = mode === 'plain' || mode === 'context' ? 'flashcard' : mode;
+  const current = modeOfCard(card);
+  const mode = modeOverride ?? current;
+  /* 展开全文不生成任何内容：直接把卡切过去 */
+  if (mode === 'plain') return { card, mode, draft: { mode: 'plain' }, reused: true };
+  const prepareMode: CardMode = mode === 'context' ? 'flashcard' : mode;
+  /* 换方式：先看卡上有没有这种方式的旧题面，有就一秒切过去 */
+  if (mode !== current) {
+    try {
+      const existing = await reusableContentOf(card, cardPrepareCtx(prepareMode), prepareMode);
+      if (existing) return { card, mode, draft: existing, reused: true };
+    } catch {
+      /* 读旧内容失败就退回照常生成，不在这里拦用户 */
+    }
+  }
+  onGenerate?.();
   try {
     const draft = await generateCardContent(card, cardPrepareCtx(prepareMode));
-    return draft ? { card, mode, draft } : null;
+    return draft ? { card, mode, draft, reused: false } : null;
   } catch {
     return null;
   }
@@ -135,11 +162,13 @@ export async function generateCardRegenerateDraft(key: string, modeOverride?: Ca
 /** 用户确认之后才真正替换（写盘） */
 export async function applyCardRegenerateDraft(entry: CardRegenerateDraft): Promise<boolean> {
   if (!dataManager) return false;
-  const mode: CardMode = entry.mode === 'plain' || entry.mode === 'context' ? 'flashcard' : entry.mode;
+  const mode: CardMode = entry.mode === 'context' ? 'flashcard' : entry.mode;
   try {
     const ctx = cardPrepareCtx(mode);
     /* 重新生成时用户可能换了方式，卡上的方式要跟着换，否则下次复习仍按老方式考 */
     if (mode !== modeOfCard(entry.card)) await ctx.updateCard(entry.card.key, { mode });
+    /* 复用的旧题面 / 展开全文：只换方式，不重写内容（旧内容一个字节都不动） */
+    if (entry.reused) return true;
     return await applyCardContent(entry.card, ctx, entry.draft);
   } catch {
     return false;

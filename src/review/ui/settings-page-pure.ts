@@ -16,6 +16,7 @@ export const GROUP_SUBTITLES: Record<string, string> = {
   界面: 'Appearance',
   检查提醒: 'Reminders',
   划线卡: 'Cards',
+  挖空卡: 'Cloze',
   做题家: 'Quiz',
   复习节奏: 'Schedule',
   记忆算法: 'Algorithm',
@@ -29,13 +30,13 @@ export const GROUP_SUBTITLES: Record<string, string> = {
  * 设置页分组的阅读顺序（左侧从上到下、再右侧从上到下）。
  *
  * 授权 → 数据 → 自动化 → 检查提醒 → 界面（先账号、数据、自动收编与提醒，再外观）
- * → 划线卡 → 做题家（怎么把内容做成卡）
+ * → 划线卡 → 挖空卡 → 做题家（怎么把内容做成卡、挖空怎么考）
  * → 复习节奏 → 记忆算法 → AI → 探索（怎么复习、算间隔，最后是进阶与实验）。
  * 这一顺序也决定两列的切分点：读起来连贯，编号才不会跳。
  */
 export const GROUP_ORDER: readonly string[] = [
   '授权', '数据', '自动化', '检查提醒', '界面',
-  '划线卡', '做题家', '复习节奏', '记忆算法', 'AI', '探索',
+  '划线卡', '挖空卡', '做题家', '复习节奏', '记忆算法', 'AI', '探索',
 ] as const;
 
 /**
@@ -47,7 +48,7 @@ export const GROUP_ORDER: readonly string[] = [
  */
 export const GROUP_WEIGHTS: Record<string, number> = {
   授权: 306, 数据: 211, 自动化: 217, 检查提醒: 175, 界面: 276,
-  划线卡: 134, 做题家: 352, 复习节奏: 761, 记忆算法: 326, AI: 388, 探索: 247,
+  划线卡: 134, 挖空卡: 134, 做题家: 352, 复习节奏: 761, 记忆算法: 326, AI: 388, 探索: 247,
 };
 
 /**

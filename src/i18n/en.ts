@@ -194,6 +194,13 @@ export const EN: Record<MsgKey, string> = {
   'settings.cards.ratioThird': 'A third',
   'settings.cards.ratioQuarter': 'A quarter',
 
+  /* ── Settings: cloze ────────────────────────────────────── */
+  'settings.cloze.style': 'Review form',
+  'settings.cloze.styleDesc': 'Type the blanks in, or cover them and tap to check',
+  'settings.cloze.styleHelp': '"Fill in": blanks are input boxes; type your answer, then check it blank by blank.\n"Cover": the sentence stays visible and blanks are covered by blocks; tap one to reveal it, for when you would rather not type.\nBoth forms use the same cloze content and can be switched at any time without touching your schedule.',
+  'settings.cloze.input': 'Fill in (type answers)',
+  'settings.cloze.veil': 'Cover (tap to check)',
+
   /* ── Settings: quiz ─────────────────────────────────────── */
   'settings.quiz.force': 'Grade difficulty by quiz',
   'settings.quiz.forceDesc': 'Start with questions and set difficulty from accuracy',
@@ -416,6 +423,7 @@ export const EN: Record<MsgKey, string> = {
   'ui.regenBusy': 'Regenerating with the new method…',
   'ui.regenFailed': 'Nothing was generated (check AI settings)',
   'ui.regenDone': 'Prompt updated',
+  'ui.modeSwitched': 'Switched to "{mode}"',
   'common.gotIt': 'Got it',
 
   /* ── Card wizard ────────────────────────────────────────── */
@@ -1627,6 +1635,9 @@ export const EN: Record<MsgKey, string> = {
   'cs.seeResult': 'See result',
   'cs.nextQuestion': 'Next question',
   'cs.check': 'Check answer',
+  'cs.veilHint': 'Recall the covered parts, then tap to reveal',
+  'cs.veilAll': 'Reveal all',
+  'cs.veilBlankSr': 'Blank {n}, tap to reveal',
   'cs.enterHint': ' (Enter)',
   'cs.reveal': 'I remember, show answer',
   'cs.showAnswer': 'Show answer',

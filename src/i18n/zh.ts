@@ -202,6 +202,13 @@ export const ZH = {
   'settings.cards.ratioThird': '三分之一',
   'settings.cards.ratioQuarter': '四分之一',
 
+  /* ── 设置页：挖空卡 ──────────────────────────────────────── */
+  'settings.cloze.style': '复习形式',
+  'settings.cloze.styleDesc': '挖空卡是填空作答，还是把空位遮起来、点开核对',
+  'settings.cloze.styleHelp': '「填空」：空位是一排输入框，填完点「对答案」，逐空判对错。\n「遮掩」：整句照常显示，空位用灰块盖住，点一下揭开；不想打字时用这一种。\n两种形式用的是同一份挖空内容，随时切换，不影响已经排好的复习计划。',
+  'settings.cloze.input': '填空（输入作答）',
+  'settings.cloze.veil': '遮掩（点开核对）',
+
   /* ── 设置页：做题家 ──────────────────────────────────────── */
   'settings.quiz.force': '用做题测难度',
   'settings.quiz.forceDesc': '开始复习即做题，按正确率自动定难度',
@@ -424,6 +431,7 @@ export const ZH = {
   'ui.regenBusy': '正在按新方式生成…',
   'ui.regenFailed': '这次没生成出来（看看 AI 配置）',
   'ui.regenDone': '已修改题面',
+  'ui.modeSwitched': '已切换为「{mode}」',
   'common.gotIt': '知道了',
 
   /* ── 卡片向导 ────────────────────────────────────────────── */
@@ -1638,6 +1646,9 @@ export const ZH = {
   'cs.seeResult': '看结果',
   'cs.nextQuestion': '下一题',
   'cs.check': '对答案',
+  'cs.veilHint': '先回忆被盖住的地方，点一下揭开',
+  'cs.veilAll': '全部揭开',
+  'cs.veilBlankSr': '第 {n} 空，点一下揭开',
   'cs.enterHint': '（Enter）',
   'cs.reveal': '想起来了，看答案',
   'cs.showAnswer': '看答案',

@@ -100,6 +100,44 @@ export async function generateCardContent(
   return { mode: 'quiz', questions: list };
 }
 
+/**
+ * 卡上现成的内容（换方式时直接复用，不调模型）。
+ *
+ * 用户 2026-12-01：一张抽认卡改成做题卡，原来那对问答要留着；再改回来时
+ * 直接用它，**不用再调一次 AI**——内容本来就在卡上，没有理由重新生成一遍。
+ *
+ * 只有「目标方式真的有内容」才返回；缺一点都算没有，调用方照常去生成。
+ */
+export async function reusableContentOf(
+  card: ReviewCard,
+  ctx: CardPrepareContext,
+  mode: CardMode,
+): Promise<CardContentDraft | null> {
+  if (!card?.key) return null;
+  if (mode === 'flashcard') {
+    if (!String(card.qa?.q ?? '').trim()) return null;
+    return {
+      mode: 'flashcard',
+      qa: { q: card.qa!.q, a: String(card.qa?.a ?? ''), at: Number(card.qa?.at) || Date.now() },
+    };
+  }
+  if (mode === 'cloze') {
+    const text = String(card.cloze?.text ?? '').trim();
+    const blanks = card.cloze?.blanks;
+    if (!text || !/\{\{\d+\}\}/.test(text) || !Array.isArray(blanks) || !blanks.length) return null;
+    return {
+      mode: 'cloze',
+      cloze: { text: card.cloze!.text, blanks: [...blanks], at: Number(card.cloze?.at) || Date.now() },
+    };
+  }
+  if (mode === 'quiz') {
+    const list = await ctx.loadQuiz(card.key);
+    if (!list?.length) return null;
+    return { mode: 'quiz', questions: list };
+  }
+  return null;
+}
+
 /** 把一份草稿写到卡上（确认之后调用） */
 export async function applyCardContent(card: ReviewCard, ctx: CardPrepareContext, draft: CardContentDraft): Promise<boolean> {
   if (!card?.key || !draft) return false;
