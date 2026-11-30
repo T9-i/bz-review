@@ -189,9 +189,9 @@
 
 不装 Reader 也能用：笔记可以直接做成抽认卡 / 做题 / 挖空，从 Markdown 也能批量导入，写法是 `问题 :: 答案` 或 `{{挖空}}`。
 
-## 网络访问
+## 网络与隐私
 
-插件本体不含账号体系。主动外连有三种：生成问句或题目时，划线会发给你自己配置的 AI 服务商；首次激活时联网核对停用名单；用试用码时联网确认最新版。签名验算、统计、排期、备份仍然离线完成。
+无需账号，笔记与配置都保存在你自己的库里。少数功能需要联网，其余离线可用。
 
 ## 常见问题
 
@@ -303,9 +303,11 @@ Flashcards, AI-generated multiple-choice quizzes, cloze (fill in the blanks or c
 
 Anki-style learning steps first: new cards repeat at 1m / 10m on the day they are added (configurable), then graduate to FSRS-7. Long- and short-term stability plus difficulty drive each interval from a target retention you set (90% by default, the official recommendation). Ratings are Again / Hard / Good / Easy; the 34 weights fit your own review history. Overdue cards get a daily cap and a reminder, a vacation date shifts the whole plan, and a 30-day workload forecast shows what's coming.
 
-### Data and network
+### Network and privacy
 
-Review data lives in `bz-review/storage/review.json`, separate from bz's. Backup/restore is JSON or CSV; CSS and generated DOM are scoped to the plugin. No account, no telemetry. One opt-in connection only: AI generation sends the selected text to the endpoint you configured. Everything else runs offline.
+Review data lives in `bz-review/storage/review.json`, separate from bz's. Backup/restore is JSON or CSV; CSS and generated DOM are scoped to the plugin.
+
+No account is needed. Your notes, settings and data stay in your own vault. A few features go online; everything else works offline.
 
 ### FAQ
 
