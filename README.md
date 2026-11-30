@@ -23,16 +23,44 @@
 </div>
 
 <p align="center">
-  <img src="docs/images/review-plan-light.webp" alt="复习计划：今日到期、逾期、未来三栏，右上角是「开始本轮」">
+  <img src="docs/images/review-cover.webp" alt="bz Review：把制卡、整卡交给 AI，让你专注学习与复习">
 </p>
 
-<p align="center"><b>复习计划 · 今日到期 · 逾期 · 未来</b></p>
+<p align="center"><b>复习计划 · 已逾期 · 今天到期 · 未来</b></p>
 
 <p align="center">
-  <img src="docs/images/review-quiz-light.webp" alt="AI 做题：四选一题目，选完即时判分">
+  <img src="docs/images/review-plan-light.webp" alt="复习计划：已逾期、今天到期、未来三栏，右上角是「开始本轮」按钮">
 </p>
 
-<p align="center"><b>AI 做题 · 四选一 · 即时判分</b></p>
+<p align="center"><b>AI 抽认卡 · 题面与答案 · 四档评级</b></p>
+
+<p align="center">
+  <img src="docs/images/review-flashcard-light.webp" alt="AI 抽认卡：一个问题配划线原文答案，下方是忘了 / 困难 / 一般 / 简单四档评级">
+</p>
+
+<p align="center"><b>挖空卡 · 挖掉关键字 · 自己补回来</b></p>
+
+<p align="center">
+  <img src="docs/images/review-cloze-light.webp" alt="挖空卡：两处关键字挖空后填回答案，下方给出这条划线的原文">
+</p>
+
+<p align="center"><b>AI 做题 · 四选一 · 即时判分 · 解析</b></p>
+
+<p align="center">
+  <img src="docs/images/review-quiz-light.webp" alt="AI 做题：四选一题目，选中后立刻判分并给出解析，可进入下一题">
+</p>
+
+<p align="center"><b>媒体卡 · 图片 · 音频 · 波形</b></p>
+
+<p align="center">
+  <img src="docs/images/review-media-light.webp" alt="媒体卡：一张升力系数曲线图，下方是可播放的音频波形与时长">
+</p>
+
+<p align="center"><b>图片遮挡 · 逐块揭开 · 对标细节</b></p>
+
+<p align="center">
+  <img src="docs/images/review-occlusion-light.webp" alt="图片遮挡：飞机照片上的三块遮挡全部揭开，逐块标出表面气流与压强的对应关系">
+</p>
 
 
 
@@ -204,16 +232,44 @@
 ## English
 
 <p align="center">
-  <img src="docs/images/review-plan-light.webp" alt="Review plan: due today, overdue and upcoming columns with a Start button">
+  <img src="docs/images/review-cover.webp" alt="bz Review: let AI make and organize your cards, so you can focus on studying and reviewing">
 </p>
 
-<p align="center"><b>Review plan · Due today · Overdue · Upcoming</b></p>
+<p align="center"><b>Review plan · Overdue · Due today · Upcoming</b></p>
 
 <p align="center">
-  <img src="docs/images/review-quiz-light.webp" alt="AI quiz: multiple-choice question with instant feedback">
+  <img src="docs/images/review-plan-light.webp" alt="Review plan: overdue, due today and upcoming columns, with the Start button in the top right">
 </p>
 
-<p align="center"><b>AI quiz · Multiple choice · Instant feedback</b></p>
+<p align="center"><b>AI flashcards · Prompt and answer · Four ratings</b></p>
+
+<p align="center">
+  <img src="docs/images/review-flashcard-light.webp" alt="AI flashcard: a question with the highlighted source text as the answer, plus Again / Hard / Good / Easy ratings">
+</p>
+
+<p align="center"><b>Cloze · Blanks removed · Fill them back</b></p>
+
+<p align="center">
+  <img src="docs/images/review-cloze-light.webp" alt="Cloze card: two blanked-out keywords filled back in, with the original highlight shown below">
+</p>
+
+<p align="center"><b>AI quiz · Multiple choice · Instant feedback · Explanation</b></p>
+
+<p align="center">
+  <img src="docs/images/review-quiz-light.webp" alt="AI quiz: a multiple-choice question, instant scoring and explanation after choosing, then the next question">
+</p>
+
+<p align="center"><b>Media cards · Images · Audio · Waveform</b></p>
+
+<p align="center">
+  <img src="docs/images/review-media-light.webp" alt="Media card: a lift-coefficient chart with a playable audio waveform and duration below">
+</p>
+
+<p align="center"><b>Image occlusion · Reveal block by block</b></p>
+
+<p align="center">
+  <img src="docs/images/review-occlusion-light.webp" alt="Image occlusion: three blocks on an aircraft photo all revealed, each labelling the surface airflow and pressure">
+</p>
 
 Let AI make and organize your cards — you just read and review. Built on FSRS spaced repetition, it schedules reviews from memory stability and fits its parameters to your own history — so you remember more with fewer reviews. Desktop and mobile, all data stays local in your vault.
 
