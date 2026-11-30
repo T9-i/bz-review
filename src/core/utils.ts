@@ -346,8 +346,6 @@ export function secureRandomPassword(length: number, charset: string): string {
 
 /** 复制敏感内容 + 60s 自动清空剪贴板（模块级单定时器：双域并存共用一支，后复制重置前清空） */
 const CLIPBOARD_CLEAR_DELAY_MS = 60_000;
-/** 剪贴板兜底 textarea 的隐藏样式（一次性内联样式，非主题静态样式） */
-const CLIPBOARD_FALLBACK_CSS = 'position:fixed;opacity:0';
 let clipboardClearTimer: number | null = null;
 
 /** 取消未触发的自动清空（卸载清理用，防插件禁用后定时器仍写剪贴板） */
@@ -377,39 +375,6 @@ export function copySensitiveText(text: string): Promise<void> {
     return navigator.clipboard.writeText(text).then(() => armClipboardClear());
   } catch (e) {
     return Promise.reject(e instanceof Error ? e : new Error(toText(e)));
-  }
-}
-
-/**
- * 复制敏感内容（含降级兜底）+ 自动清空（issue 365 收口单源）。
- * encrypt/ui（日记正文复制）与 password-vault（面板复制 + quick-pick 快速取密）
- * 原各持一份逐字雷同的「copySensitiveText 失败 → textarea+execCommand 选中法」兜底，
- * 收编为本函数；两域一律走这里，域内不再自留副本。
- * 行为口径（三份旧实现逐字等价）：
- * - navigator.clipboard.writeText 成功 → true（60s 清空随 copySensitiveText 布防）；
- * - 失败（权限拒绝/非安全上下文/clipboard 缺失）→ textarea 选中法兜底，
- *   execCommand('copy') 成功同样布防 60s 自动清空，返回其布尔结果；
- * - 兜底亦抛错 → false（不布防清空）。
- */
-export async function copySensitiveWithFallback(text: string): Promise<boolean> {
-  try {
-    await copySensitiveText(text);
-    return true;
-  } catch {
-    // 降级：textarea 选中法
-    try {
-      const ta = createEl('textarea');
-      ta.value = text;
-      ta.style.cssText = CLIPBOARD_FALLBACK_CSS;
-      document.body.appendChild(ta);
-      ta.select();
-      const ok = document.execCommand('copy');
-      ta.remove();
-      if (ok) armClipboardClear();
-      return ok;
-    } catch {
-      return false;
-    }
   }
 }
 
