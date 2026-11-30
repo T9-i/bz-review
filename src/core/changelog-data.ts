@@ -56,6 +56,16 @@ export function releaseEntryCount(release: ChangelogRelease): number {
  */
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '1.0.4',
+    date: '2026-12-01',
+    added: [
+      { domain: '挖空卡', text: '新增「遮掩」形式，整句照看、空位盖灰块点开揭开，可与填空随时切换。' },
+    ],
+    improved: [
+      { domain: '换方式', text: '切换复习方式直接用卡上旧题面，不再等 AI 重新生成。' },
+    ],
+  },
+  {
     version: '1.0.3',
     date: '2026-11-25',
     improved: [
