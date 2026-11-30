@@ -695,6 +695,8 @@ export const EN: Record<MsgKey, string> = {
   'unlock.r.fullRecall': 'Full-text recall',
   'unlock.r.flash': 'Flashcards',
   'unlock.r.quiz': 'Quiz',
+  'unlock.r.clozeInput': 'Cloze \u00b7 fill in (type the answer)',
+  'unlock.r.clozeVeil': 'Cloze \u00b7 cover (tap to check)',
   'unlock.g.make': 'Card creation',
   'unlock.r.editFront': 'Editable card front',
   'unlock.r.regen': 'AI card regeneration',
@@ -716,7 +718,6 @@ export const EN: Record<MsgKey, string> = {
   'unlock.r.rollback': 'One-click restore',
   'unlock.g.ai': 'AI and automation',
   'unlock.r.providers': '18 AI providers and model choice',
-  'unlock.r.tts': 'Local TTS read-aloud',
   'unlock.r.watch': 'Folder watching and auto-add',
 
   /* ── Backup & restore ───────────────────────────────────── */

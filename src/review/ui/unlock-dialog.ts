@@ -36,6 +36,9 @@ const GROUPS: Array<{ title: MsgKey; rows: PlanRowSpec[] }> = [
       { label: 'unlock.r.fullRecall', free: 'yes', pro: 'yes' },
       { label: 'unlock.r.flash', free: 'yes', pro: 'yes' },
       { label: 'unlock.r.quiz', free: 'yes', pro: 'yes' },
+      /* 挖空卡两种复习形态（2026-12-01 新增）：同一份挖空内容，设置里随时切换 */
+      { label: 'unlock.r.clozeInput', free: 'yes', pro: 'yes' },
+      { label: 'unlock.r.clozeVeil', free: 'yes', pro: 'yes' },
     ],
   },
   {
@@ -77,7 +80,6 @@ const GROUPS: Array<{ title: MsgKey; rows: PlanRowSpec[] }> = [
     title: 'unlock.g.ai',
     rows: [
       { label: 'unlock.r.providers', free: 'yes', pro: 'yes' },
-      { label: 'unlock.r.tts', free: 'yes', pro: 'yes' },
       { label: 'unlock.r.watch', free: 'yes', pro: 'yes' },
     ],
   },
