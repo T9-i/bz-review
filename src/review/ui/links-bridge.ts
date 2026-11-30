@@ -8,13 +8,12 @@ export const REVIEW_REPO_URL = 'https://github.com/yeshimei/bz-review';
 /** bz 主仓：反馈条目里的 issue 号开在主仓，不能跟着 Review 一起改 */
 export const BZ_REPO_URL = `https://github.com/${REPO_SLUG}`;
 /**
- * 视频教程地址（2026-11-20）。
+ * 视频教程地址（2026-11-20 留空占位，2026-12-01 填上正式地址）。
  *
- * 视频还没做，这里**故意留空**：不留任何 B 站占位地址，用户点到的每一下都由
- * `openVideoTutorial()` 弹一句「还在制作中」，不跳浏览器。做好后只改这一行，
- * 空态、设置页、更新日志三处入口同时生效。
+ * 空态、设置关于条、更新日志页脚三处入口共用这一个常量，改这里三处同时生效。
+ * 地址为空 = 还没发布，点入口只弹一句「还在制作中」，不跳浏览器；有地址就走系统浏览器。
  */
-export const VIDEO_TUTORIAL_URL = '';
+export const VIDEO_TUTORIAL_URL = 'https://www.bilibili.com/video/BV1p31ozwE2v';
 
 /**
  * 打开视频教程（空态 / 设置关于条 / 更新日志页脚共用）。
