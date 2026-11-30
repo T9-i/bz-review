@@ -67,7 +67,8 @@
 |  | 模板与图片 / 音频 | ✓ | ✓ |
 | **复习** | 抽认卡 | ✓ | ✓ |
 |  | 做题（四选一） | ✓ | ✓ |
-|  | 挖空 | ✓ | ✓ |
+|  | 挖空卡 · 填空（输入作答） | ✓ | ✓ |
+|  | 挖空卡 · 遮掩（点开核对） | ✓ | ✓ |
 |  | 上下文 | ✓ | ✓ |
 |  | 展开全文 | ✓ | ✓ |
 |  | 媒体卡（图片 / 音频） | ✓ | ✓ |
@@ -85,12 +86,11 @@
 |  | 导出 Markdown / CSV | ✓ | ✓ |
 |  | 快照备份 | ✓ | ✓ |
 |  | 一键回滚 | ✓ | ✓ |
-| **联动** | 听卡片（本地 TTS） | ✓ | ✓ |
-|  | 跳回原文 | ✓ | ✓ |
+| **联动** | 跳回原文 | ✓ | ✓ |
 |  | 书架复习页签 | ✓ | ✓ |
 |  | 文件夹监听自动加入 | ✓ | ✓ |
 
-合计 31 项功能，两版完全一致，仅「制卡数量」一项不同；以后新增的功能也一律两边都有。已有数据超过免费上限不会被删，只是不能再加新的。
+合计 32 项功能，两版完全一致，仅「制卡数量」一项不同；以后新增的功能也一律两边都有。已有数据超过免费上限不会被删，只是不能再加新的。
 
 完整的同款对照长图见 [`assets/plan-compare/shots/pro-compare.png`](assets/plan-compare/shots/pro-compare.png)（店铺详情也只放这一张）。
 
@@ -111,7 +111,7 @@
 |---|---|---|
 | **抽认卡** | 正面一句问句，背面划线原文 | 有 AI 更准，没有就用内置提示 |
 | **做题** | AI 从划线 / 笔记出选择题，按正确率自动定难度 | 要 AI |
-| **挖空** | 把关键的一两处挖掉，凭上下文补回 | 有 AI 更准，没有就按规则挖 |
+| **挖空卡** | 把关键的一两处挖掉，凭上下文补回；默认填空作答，也可切成遮掩、点开核对 | 有 AI 更准，没有就按规则挖 |
 | **上下文** | 藏起划线，用前后各一段回忆 | 不要 |
 | **全文回忆** | 整段划线直接回忆 | 不要 |
 | **媒体卡** | 图片直接显示、音频直接播放 | 不要 |
@@ -141,7 +141,6 @@
 
 ## 进阶功能（两版都有）
 
-- **听卡片**：复习时点一下喇叭，用你自己的本地 TTS 服务念卡片（服务地址、音色、格式在设置里填）。合成结果缓存，换卡或退出自动释放，长文本只念前 200 字；离线可用，不按次收费。
 - **回到原文**：揭示答案后出现按钮，跳回 bz Reader 里那一句。协议按原文片段定位，不能还原高亮色；老版本 Reader 推来的卡也能靠卡片钥匙兜底跳转。
 - **按书档案**：按书名 / 文件夹汇总卡片数、章节数、平均留存率、忘了率与逾期，一键导出 Markdown 报告。
 - **卡片管理器**：搜索筛选，挂起 / 埋藏 / 恢复 / 手动排期 / 移出。挂起和埋藏只影响进不进本轮，FSRS 排期字段一个都不动。
@@ -162,7 +161,7 @@
 
 ## 网络访问
 
-插件本体不含账号体系。主动外连有四种：生成问句或题目时，划线会发给你自己配置的 AI 服务商；点「听卡片」时，卡片文字会发给你自己的本地 TTS 服务；首次激活时联网核对停用名单；用试用码时联网确认最新版。签名验算、统计、排期、备份仍然离线完成。
+插件本体不含账号体系。主动外连有三种：生成问句或题目时，划线会发给你自己配置的 AI 服务商；首次激活时联网核对停用名单；用试用码时联网确认最新版。签名验算、统计、排期、备份仍然离线完成。
 
 ## 常见问题
 
@@ -240,7 +239,7 @@ A single build covers desktop and mobile. License keys are verified locally, off
 
 ### Review modes
 
-Flashcards, AI-generated multiple-choice quizzes, cloze, context, full-text recall, media cards and image occlusion. Each card keeps its own mode, and a round can mix them.
+Flashcards, AI-generated multiple-choice quizzes, cloze (fill in the blanks or cover them and tap to check), context, full-text recall, media cards and image occlusion. Each card keeps its own mode, and a round can mix them.
 
 ### Scheduling
 
@@ -248,7 +247,7 @@ Anki-style learning steps first: new cards repeat at 1m / 10m on the day they ar
 
 ### Data and network
 
-Review data lives in `bz-review/storage/review.json`, separate from bz's. Backup/restore is JSON or CSV; CSS and generated DOM are scoped to the plugin. No account, no telemetry. Two opt-in connections only: AI generation sends the selected text to the endpoint you configured, and "speak card" sends card text to your local TTS service. Everything else runs offline.
+Review data lives in `bz-review/storage/review.json`, separate from bz's. Backup/restore is JSON or CSV; CSS and generated DOM are scoped to the plugin. No account, no telemetry. One opt-in connection only: AI generation sends the selected text to the endpoint you configured. Everything else runs offline.
 
 ### FAQ
 

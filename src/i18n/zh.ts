@@ -703,6 +703,8 @@ export const ZH = {
   'unlock.r.fullRecall': '全文回忆',
   'unlock.r.flash': '抽认卡',
   'unlock.r.quiz': '做题',
+  'unlock.r.clozeInput': '挖空卡 · 填空（输入作答）',
+  'unlock.r.clozeVeil': '挖空卡 · 遮掩（点开核对）',
   'unlock.g.make': '卡片制作',
   'unlock.r.editFront': '卡片正面可改',
   'unlock.r.regen': 'AI 重新生成卡片',
@@ -724,7 +726,6 @@ export const ZH = {
   'unlock.r.rollback': '一键回滚',
   'unlock.g.ai': 'AI 与自动化',
   'unlock.r.providers': '18 家 AI 服务商与模型选择',
-  'unlock.r.tts': '本地 TTS 听卡片',
   'unlock.r.watch': '文件夹监听与自动加入',
 
   /* ── 备份与回滚 ──────────────────────────────────────────── */
