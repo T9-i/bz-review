@@ -459,42 +459,56 @@ async function requestText(
 let http: RevokedHttp = requestText;
 
 /**
- * 三条源并发，都拿回来再挑（2026-11-29 扩到三源）。
+ * 三条源并发，**第一份可信的名单到了就用**（2026-12-01 改）。
  *
- * 不走「先回者胜」：停用名单的正确性比速度重要——若一个源被污染成旧名单
- * （或一份伪造的旧内容），先回者胜会把已封的码放出来。这里只认验签通过
- * 且 `updatedAt` 最大的那一份。
+ * 原来等三条全齐再取 `updatedAt` 最大，正确性优先；真机上 GitHub raw 连不上
+ * 会把 requestUrl 拖满 15s，码云 0.7s 就回，于是每次激活都卡十几秒。现在改为
+ * 先回者胜，但「可信」仍卡三道，速度换来的不是放行尺度：
+ *   · 验签不过 → 当没拉到（防代理 / 公共 WiFi 塞假名单）；
+ *   · `updatedAt` 早于内置名单版本 → 当没拉到（防旧名单把已封的码救活）；
+ *   · 其余源的失败照常归类，供设置页区分「没网」和「源不可达」。
+ * 本地已封码时的旧名单闸门仍在 `checkRevoked`，双保险。
  */
 async function pull(timeoutMs: number): Promise<RevokedDoc | null> {
-  const results = await Promise.all(
-    REVOKED_URLS.map((u) =>
-      http(bust(u), timeoutMs).catch((error: unknown) => ({ error: failureOf(error) })),
-    ),
-  );
-  let sawOffline = false;
-  let sawSource = false;
-  let best: RevokedDoc | null = null;
-  for (const result of results) {
-    if (typeof result === 'string') {
-      const doc = parseRevoked(result);
-      if (!doc) {
-        sawSource = true;
-        continue;
-      }
-      if (!(await verifyRevoked(doc))) {
-        sawSource = true;
-        continue;
-      }
-      if (!best || doc.updatedAt > best.updatedAt) best = doc;
-    } else if (result?.error === 'offline') {
-      sawOffline = true;
-    } else {
-      sawSource = true;
+  return new Promise((resolve) => {
+    let settled = false;
+    let remaining = REVOKED_URLS.length;
+    let sawOffline = false;
+    let sawSource = false;
+
+    const finish = (doc: RevokedDoc | null): void => {
+      if (settled) return;
+      settled = true;
+      lastFailure = doc ? null : sawOffline && !sawSource ? 'offline' : 'source';
+      resolve(doc);
+    };
+
+    for (const url of REVOKED_URLS) {
+      void http(bust(url), timeoutMs)
+        .catch((error: unknown) => ({ error: failureOf(error) }))
+        .then(async (result) => {
+          if (settled) return;
+          if (typeof result === 'string') {
+            const doc = parseRevoked(result);
+            if (
+              doc &&
+              (await verifyRevoked(doc)) &&
+              doc.updatedAt >= Math.max(BUILTIN_REVOKED_UPDATED_AT, revokedSeenAt())
+            ) {
+              finish(doc);
+              return;
+            }
+            sawSource = true;
+          } else if (result?.error === 'offline') {
+            sawOffline = true;
+          } else {
+            sawSource = true;
+          }
+          remaining -= 1;
+          if (remaining === 0) finish(null);
+        });
     }
-  }
-  /* 只有「所有源都明确报断网」才归到本机；混着超时 / 坏数据就是源的问题 */
-  lastFailure = best ? null : sawOffline && !sawSource ? 'offline' : 'source';
-  return best;
+  });
 }
 
 /* ── 对外 ─────────────────────────────────────────────────── */
