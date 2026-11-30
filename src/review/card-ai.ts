@@ -18,6 +18,7 @@ import type { QuizQuestion } from './quiz-core/manager';
 import { generateFlashcard } from './flashcard';
 import { generateCardQuiz } from './card-quiz';
 import { generateCloze, ruleCloze } from './cloze';
+import { clozeContentUsable } from './card-prompt';
 import type { CardMode } from './card-mode';
 
 /* 方式的判定口径搬到 `card-mode.ts`（纯函数、不依赖模型服务，可被单测钉住）；
@@ -122,9 +123,10 @@ export async function reusableContentOf(
     };
   }
   if (mode === 'cloze') {
-    const text = String(card.cloze?.text ?? '').trim();
-    const blanks = card.cloze?.blanks;
-    if (!text || !/\{\{\d+\}\}/.test(text) || !Array.isArray(blanks) || !blanks.length) return null;
+    /* 复用同样要过「能不能拿去考」的闸：AI 截断出来的残句（单空且比原文短
+       一大截）不能因为「卡上已经有」就直接摆到题面上。 */
+    if (!clozeContentUsable(card)) return null;
+    const blanks = card.cloze!.blanks;
     return {
       mode: 'cloze',
       cloze: { text: card.cloze!.text, blanks: [...blanks], at: Number(card.cloze?.at) || Date.now() },

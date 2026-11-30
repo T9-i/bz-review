@@ -996,9 +996,9 @@ export class CardSession {
   /**
    * 遮掩形态（2026-12-01）：整句照常显示，空位盖成灰块，点一下揭开。
    *
-   * 遮块里放的就是答案本身（透明文字），宽度跟着答案走——不给输入框，也不
-   * 提前把「这个空几个字」印在题面上。全部揭开后把原文一并摆出来，与填空
-   * 交卷后的收尾一致。评级的门槛是「至少揭开一个」，由 showRating 把关。
+   * 遮块揭开前不放答案，宽度统一取最长那个空的宽度（clozeSlotWidth）——不给
+   * 输入框，也不提前把「这个空几个字」印在题面上。全部揭开后把原文一并摆出来，
+   * 与填空交卷后的收尾一致。评级的门槛是「至少揭开一个」，由 showRating 把关。
    */
   private clozeVeilHtml(card: ReviewCard): string {
     const text = String(card.cloze!.text);

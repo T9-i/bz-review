@@ -7,7 +7,13 @@
  * 再按 Reader 有没有开内嵌复习页分流——开了就落在 Reader 书架的内嵌面板上，
  * 没开就开自己的独立面板。
  */
-import { PluginSettingTab, Setting, type App, type Plugin } from 'obsidian';
+import {
+  PluginSettingTab,
+  Setting,
+  type App,
+  type Plugin,
+  type SettingDefinitionItem,
+} from 'obsidian';
 import { afterHostSettingsClosed } from './core/ui/host-settings';
 import { embeddedReviewRoute } from './review/reader-embed';
 import { openSettingsFromHost } from './review/settings-entry';
@@ -39,6 +45,14 @@ export class BzReviewSettingTab extends PluginSettingTab {
   constructor(app: App, host: Plugin & SettingsEntryHost) {
     super(app, host);
     this.host = host;
+  }
+
+  /**
+   * 声明式设置的入口：返回空数组，Obsidian 1.13+ 才会继续调 display()。
+   * 本页只有一行门牌按钮，走 display() 才能保住「先收宿主 Modal 再开面板」的焦点修复。
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [];
   }
 
   display(): void {

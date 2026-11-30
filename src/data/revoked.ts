@@ -40,13 +40,8 @@ import { noteServerDateHeader } from './trusted-clock';
 const GITHUB_RAW = 'https://raw.githubusercontent.com/yeshimei/bz-review/master/docs/revoked.json';
 const GITEE_RAW = 'https://gitee.com/ntbl/bz-review/raw/master/docs/revoked.json';
 
-/** 三条源：GitHub、反代、码云（2026-11-29），顺序即优先级 */
+/** 三条源：GitHub、反代、码云（2026-11-29），顺序即优先级；实际拉取并发全发，先回且合法者先采信 */
 export const REVOKED_URLS: readonly string[] = [GITHUB_RAW, proxyUrl(GITHUB_RAW), GITEE_RAW];
-
-/** 三条下载通道，顺序固定；实际拉取就是并发全发 */
-export function revokedOrder(): readonly string[] {
-  return REVOKED_URLS;
-}
 
 /** 本地状态键。带版本号：将来换结构时老状态自动作废 */
 export const REVOKED_STATE_KEY = 'bz-review:revoked:v1';
@@ -166,7 +161,7 @@ function readState(): State {
   try {
     const raw = backend?.read();
     /* 对象即真相（哪怕是全零：那表示已清空，不能让旧 localStorage 复活） */
-    if (raw && typeof raw === 'object') return stateOf(raw as Partial<State>);
+    if (raw && typeof raw === 'object') return stateOf(raw);
   } catch {
     /* 读文件失败：退回 localStorage */
   }

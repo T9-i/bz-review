@@ -51,6 +51,8 @@ export const PATRON_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 /** 同一会话里失败后的重试间隔：别让反复打开弹窗把三条源当接口刷 */
 export const PATRON_REFRESH_GAP_MS = 60 * 1000;
 
+/* 与 bz reader 共用 `bz-reader:patrons:v1` 这个键：版本号两边必须一致，
+   单方面升会让同装两个插件的人每次启动都判废重拉。要升就两个仓一起升。 */
 const CACHE_VERSION = 1;
 const FETCH_TIMEOUT_MS = TIMEOUT_JSON_MS;
 const MAX_PATRONS = 500;

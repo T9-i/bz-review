@@ -185,6 +185,8 @@ const FETCH_TIMEOUT_MS = TIMEOUT_JSON_MS;
    旧缓存里的 456 / 1286 / 328 和假路线图必须立刻作废，不能等 6 小时。
    同日升到 3：反馈条目换成五态 + 分钟日期 + 作者回复 + Git 提交链接，老缓存缺这些字段
    会导致新界面全空，必须立刻作废。
+   ★ 别单方面升版本：缓存键 `bz-reader:data:v1` 与 bz reader 共用，两边都装了
+   同一库时（默认情况）版本号不一致会互相判废、每次启动都重拉。要升就两个仓一起升。
    导出给测试用：写缓存那几个用例要按当前版本号拼 doc，别再手写 1。 */
 export const BZR_CACHE_VERSION = 4;
 const MAX_ITEMS = 200;
