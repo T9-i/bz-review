@@ -49,7 +49,9 @@
 
 ## 视频教程
 
-视频制作中，做好后在这里和插件里的「看视频教程」按钮同步更新。
+[B 站 · bz Review 上手演示](https://www.bilibili.com/video/BV1p31ozwE2v)（简体中文，约 3 分钟）
+
+从制卡、把卡加入复习计划，到完成一轮复习的完整流程。插件里点「视频教程」按钮打开的也是这个视频。
 
 ## 功能
 
@@ -229,7 +231,7 @@ If search doesn't find it, install with [BRAT](https://github.com/TfTHacker/obsi
 
 ### Video tutorial
 
-Still in production — the link will be added here and to the plugin's "video tutorial" button once ready.
+[Bilibili · bz Review walkthrough](https://www.bilibili.com/video/BV1p31ozwE2v) — about three minutes, Simplified Chinese. The plugin's "Video tutorial" button opens the same video.
 
 ### Features and pricing
 

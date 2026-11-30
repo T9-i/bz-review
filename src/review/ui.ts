@@ -581,7 +581,7 @@ export class UIManager {
         videoBtn.dataset.act = 'watch-video';
         videoBtn.textContent = t('ui.watchTutorial');
         acts.appendChild(videoBtn);
-        /* 视频还没发布：空态不能只剩一颗只会弹「制作中」的按钮，给一条能立刻
+        /* 空态不能只剩「看视频教程」一条路，给一条能立刻
            落地内容的路——Anki 导入（系统文件选择框，不要求文件在库内）。 */
         const ankiBtn = createEl('button');
         ankiBtn.className = 'bzrv-btn bzrv-btn--ghost';
@@ -1432,9 +1432,9 @@ export class UIManager {
     /* 底部「已移出 N 条」入口由 bindPanelHead 统一绑（同一个 data-act="trash"，
        两边各绑一次会让一次点击跑两遍 go()，等于点了没反应）。 */
     // 累计/连续 chip 现在是纯展示：记忆分析入口已摘（analysis/ 代码保留，未删）。
-    // 空态：看视频教程（视频未发布时只弹通知，不跳浏览器）
+    // 空态：看视频教程（地址在 links-bridge 的常量里，有没有发布由它决定）
     container.querySelector('[data-act="watch-video"]')?.addEventListener('click', () => openVideoTutorial());
-    // 空态第二个入口：从 Anki 导入（视频还没发布，得给用户一条真正能走的路）
+    // 空态第二个入口：从 Anki 导入（不依赖视频，也能立刻把内容加进来）
     container.querySelector('[data-act="empty-anki-import"]')?.addEventListener('click', () => {
       void (async () => {
         const { importAnkiFromPicker } = await import('./anki-import');
