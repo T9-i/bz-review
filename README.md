@@ -1,7 +1,7 @@
 <div align="center">
   <p><img src="logo.png" width="120" alt="bz Review 图标"></p>
   <h1>bz Review（复习）</h1>
-  <p><b>bz Review 把制卡、整卡交给 AI，让你专注阅读与复习。</b><br>
+  <p><b>bz Review 把制卡、整卡交给 AI，让你专注学习与复习。</b><br>
   <sub>内置 FSRS 间隔重复算法，依据记忆稳定性动态排期，并按你的复习记录自适应拟合参数。用更少的复习次数，记得更牢。</sub></p>
 
   <p>
@@ -17,7 +17,7 @@
     <a href="https://github.com/yeshimei/bz-reader"><img src="https://img.shields.io/badge/BZ%20READER-%E5%A4%9A%E6%A0%BC%E5%BC%8F%E9%98%85%E8%AF%BB%E5%99%A8-8a6a3a?style=flat-square&labelColor=1f1f1e" alt="BZ Reader：多格式阅读器"></a>
   </p>
 
-  <p><sub>QQ 群 1130883117 · <a href="#support">支持作者</a></sub></p>
+  <p><sub><a href="https://www.bilibili.com/video/BV1p31ozwE2v">视频教程</a> · QQ 群 1130883117 · <a href="#support">支持作者</a></sub></p>
 
   <p><sub><b>简体中文</b> · <a href="#english">English</a></sub></p>
 </div>
@@ -67,13 +67,9 @@
 
 ## 安装
 
-在社区市场安装：
+在社区市场搜 **bz Review** 安装；搜不到时用 [BRAT](https://github.com/TfTHacker/obsidian42-brat) 添加 `yeshimei/bz-review`，或手动下载 Release 里的 `main.js`、`manifest.json`、`styles.css`，放进 `<你的库>/.obsidian/plugins/bz-review/` 后启用。
 
-1. 打开 **设置 → 第三方插件**，关闭安全模式。
-2. 点 **浏览**，搜索 **bz Review**，安装。
-3. 启用后左侧出现日历勾图标，点开就是复习计划。
-
-搜不到时，用 [BRAT](https://github.com/TfTHacker/obsidian42-brat) 添加本仓库安装，或手动下载 Release 里的 `main.js`、`manifest.json`、`styles.css`，放进 `<你的库>/.obsidian/plugins/bz-review/` 后启用。
+启用后左侧出现日历勾图标，点开就是复习计划。
 
 ## 视频教程
 
@@ -120,7 +116,7 @@
 |  | 书架复习页签 | ✓ | ✓ |
 |  | 文件夹监听自动加入 | ✓ | ✓ |
 
-合计 32 项功能，两版完全一致，仅「制卡数量」一项不同；以后新增的功能也一律两边都有。已有数据超过免费上限不会被删，只是不能再加新的。
+合计 31 项功能，两版完全一致，只有「制卡数量」这一项不同；以后新增的功能也一律两边都有。已有数据超过免费上限不会被删，只是不能再加新的。
 
 完整的同款对照长图见 [`assets/plan-compare/shots/pro-compare.png`](assets/plan-compare/shots/pro-compare.png)（店铺详情也只放这一张）。
 
