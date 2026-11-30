@@ -548,9 +548,12 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
                   const ok = await openFlowDialog({
                     title: t('settings.lic.clearTitle'),
                     message: t('settings.lic.clearBody'),
+                    /* 双动作契约：actions[0] 画在取消位、actions[1] 在确认位。
+                       注销是危险动作，必须放第二位 —— 这样 popup 挂危险修饰、
+                       焦点反落到「取消」，回车不会误清码。 */
                     actions: [
-                      { label: t('settings.lic.clear'), value: 'clear', danger: true },
                       { label: t('common.cancel'), value: 'cancel' },
+                      { label: t('settings.lic.clear'), value: 'clear', danger: true },
                     ],
                   });
                   if (ok !== 'clear') return;

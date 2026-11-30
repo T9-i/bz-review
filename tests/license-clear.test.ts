@@ -14,7 +14,7 @@ import {
   licenseRevoked,
   setLicenseState,
 } from '../src/data/entitlement';
-import { clearRevoked, markRevoked } from '../src/data/revoked';
+import { clearRevoked, markRevoked, revokedCode } from '../src/data/revoked';
 
 afterEach(() => {
   clearLicense();
@@ -25,6 +25,16 @@ describe('授权 · 注销', () => {
   it('没码时清不动：返回 false，不写任何状态', () => {
     setLicenseState({ paid: false, checkedAt: 0 }, '');
     expect(clearLicense()).toBe(false);
+  });
+
+  it('内存还没码时不动停用标记——调方拿到 false 就不落盘，清了标记会让重启复活', () => {
+    const code = 'BZP2.pending-code.sig';
+    markRevoked(code, Date.now());
+    setLicenseState({ paid: false, checkedAt: 0 }, '');
+    expect(clearLicense()).toBe(false);
+    /* data.json 里可能还有这枚码，调用方拿到 false 就不落盘；重启后码灌回内存，
+       那时标记必须还在，否则一枚已封的码会白用一次。 */
+    expect(revokedCode()).toBe(code);
   });
 
   it('有码时一次清干净：state、缓存码、停用标记', () => {

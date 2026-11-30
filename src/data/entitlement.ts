@@ -488,11 +488,14 @@ export function licenseRevoked(): boolean {
  * 本地旧标记拦下。data.json 与 localStorage 镜像由 main.ts 的调用方清。
  */
 export function clearLicense(): boolean {
-  const had = cachedCode !== '';
+  /* 没码就不动任何状态：调用方据此区分「真降级」与「本来就是基础版」。
+     无码时也清一遍反而危险——data.json 可能还有码而内存还没灌进来，
+     清了内存、返回 false 让调用方跳过落盘，重启后码就复活了。 */
+  if (!cachedCode) return false;
   state = EMPTY;
   cachedCode = '';
   clearRevoked();
-  return had;
+  return true;
 }
 
 /**
