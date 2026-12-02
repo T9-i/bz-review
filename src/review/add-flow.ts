@@ -28,7 +28,6 @@ import {
   plannedPathsFrom,
 } from './add-flow-model';
 import { noteCardKey } from './note-source';
-import { MANUAL_BOOK_TITLE, MANUAL_TEXT_LIMIT, manualCardKey, normalizeManualText } from './manual-card';
 
 /** 所有「加入复习」入口的入参形状 */
 export type AddFlowInput =
@@ -276,68 +275,22 @@ async function focusAfterAdd(key: string): Promise<void> {
  * 面板上给字数提示、空白禁提交（归一逻辑在 manual-card.ts，这里只管交互）；
  * 提交前先按稳定钥匙查重，已在水里的同一段文字不重复加入。
  */
+/**
+ * 「创建」面板（文字 / 媒体 / 图片遮挡三种卡型）。
+ *
+ * 面板本身住在 create-card-ui（评审原型 prototypes/create-card.html 的实现）；
+ * 这里只把「交付给统一制卡流程」和「入库后收尾」两个能力递进去——文字卡仍走
+ * 选方式 / 出题 / 确认，媒体与遮挡卡直接入库，两条路共用同一套刷新与高亮。
+ */
 export async function openCreateCardFlow(app: App): Promise<void> {
-  const body = createDiv({ cls: 'bzrv-create-card' });
-  body.createDiv({ cls: 'bzrv-create-card-desc', text: t('add.manualHint') });
-  const area = body.createEl('textarea', { cls: 'bzrv-create-card-input' });
-  area.rows = 8;
-  area.placeholder = t('add.manualPlaceholder');
-  const counter = body.createDiv({ cls: 'bzrv-create-card-count' });
-
-  const modal = uiModal({
-    title: t('add.createCard'),
-    head: true,
-    content: body,
-    size: 'md',
-    className: 'bzrv-create-card-modal',
+  const mod: typeof import('./create-card-ui') = await import('./create-card-ui');
+  const { openCreateCardPanel } = mod;
+  openCreateCardPanel(app, {
+    deliver: (sources, opts) => deliver(app, sources, opts),
+    afterAdd: () => afterAdd(app),
+    focusAfterAdd: (key) => focusAfterAdd(key),
   });
-  const actions = modal.popup.createDiv({ cls: 'bzrv-edit-actions bzrv-create-card-actions' });
-  const cancel = actions.createEl('button', { cls: 'bzrv-btn', text: t('common.cancel') });
-  cancel.onclick = () => modal.close();
-  const ok = actions.createEl('button', { cls: 'bzrv-btn bzrv-btn--primary', text: t('wiz.next') });
-
-  const paint = (): void => {
-    const r = normalizeManualText(area.value);
-    /* 计数按归一后的正文算，与截断口径一致：首尾空白不该让提示说「超限」而内容没被截 */
-    const n = Array.from(r.text).length;
-    counter.textContent = t('add.chars', {
-      n,
-      limit: MANUAL_TEXT_LIMIT,
-      clipped: r.clipped ? t('add.clippedNote') : '',
-    });
-    counter.classList.toggle('is-over', r.clipped);
-    ok.disabled = !!r.error;
-  };
-  area.oninput = paint;
-
-  ok.onclick = () => {
-    const r = normalizeManualText(area.value);
-    if (r.error) {
-      notice(r.error, 'info');
-      return;
-    }
-    const key = manualCardKey(r.text);
-    modal.close();
-    void (async () => {
-      const api = getReviewPlanApi();
-      if (api) {
-        try {
-          const rows = await api.statusOf([key]);
-          if (rows.some((row) => row.planned)) {
-            notice(t('add.alreadyIn'), 'info');
-            return;
-          }
-        } catch {
-          /* 查重读盘失败不挡路：入库时 addCards 还会再拦一次 */
-        }
-      }
-      deliver(app, [{ key, bookTitle: MANUAL_BOOK_TITLE, text: r.text }], { focusKey: key });
-    })();
-  };
-  paint();
-  window.setTimeout(() => area.focus(), 0);
 }
-
 /** 入库后的统一收尾：面板列表 + 文件树染色（两处都失败也不影响卡已经进了计划） */
 async function afterAdd(app: App): Promise<void> {
   try {

@@ -47,6 +47,31 @@ export function normalizeQuestions(
 }
 
 /**
+ * 图片遮挡的脏值防线：图片路径必须非空，每块区域要有数字坐标和正宽高。
+ * 坐标是百分比（0-100），越界的不收——复习时会盖到图外面去。
+ */
+function cleanOcclusion(
+  raw: ReviewCardInput['occlusion'],
+): ReviewCard['occlusion'] | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const image = String(raw.image ?? '').trim();
+  if (!image) return null;
+  const list: Array<{ x: number; y: number; w: number; h: number; label: string }> = [];
+  for (const r of Array.isArray(raw.regions) ? raw.regions : []) {
+    const x = Number(r?.x);
+    const y = Number(r?.y);
+    const w = Number(r?.w);
+    const h = Number(r?.h);
+    if (![x, y, w, h].every(Number.isFinite)) continue;
+    if (w <= 0 || h <= 0) continue;
+    if (x < 0 || y < 0 || x > 100 || y > 100) continue;
+    list.push({ x, y, w, h, label: String(r?.label ?? '').trim() });
+  }
+  if (!list.length) return null;
+  return { image, regions: list };
+}
+
+/**
  * 归一一条外部输入；收不了返回 null。
  *
  * `now` 可注入，测试里好钉住 `qa.at`。
@@ -54,7 +79,10 @@ export function normalizeQuestions(
 export function normalizeCardInput(input: ReviewCardInput, now: number = Date.now()): ReviewCard | null {
   const key = String(input?.key ?? '').trim();
   const text = String(input?.text ?? '').trim();
-  if (!key || !text) return null;
+  const occlusion = cleanOcclusion(input?.occlusion);
+  /* 2026-12-02：图片遮挡卡没有正文——卡片内容就是「图 + 几块区域」，正文是空的。
+     其余卡（包括媒体卡）仍要求非空正文，白纸卡不收。 */
+  if (!key || (!text && !occlusion)) return null;
 
   const card: ReviewCard = {
     key,
@@ -78,7 +106,7 @@ export function normalizeCardInput(input: ReviewCardInput, now: number = Date.no
   }
   /* 媒体卡 / 图片遮挡的内容随输入一起交来，原样收下（路径由调用方保证在库内） */
   if (input.media) card.media = input.media;
-  if (input.occlusion) card.occlusion = input.occlusion;
+  if (occlusion) card.occlusion = occlusion;
   /* 挖空卡（2026-11-21）：制卡流程里用户手工挖好的空位随卡交来，
      过了校验就原样存下；没过就不设，退回后台按方式生成，至少不会存一张坏卡。 */
   if (input.cloze) {

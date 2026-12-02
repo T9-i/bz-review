@@ -29,48 +29,48 @@ function onActsOf(html: string): string[] {
 }
 
 describe('嵌入动作栏 · 头行图标 HTML', () => {
-  it('头行 4 颗身份固定，顺序不漂移', () => {
-    expect([...PANEL_HEAD_ACTS]).toEqual(['filter', 'data', 'more', 'settings']);
+  it('头行 3 颗身份固定，顺序不漂移', () => {
+    expect([...PANEL_HEAD_ACTS]).toEqual(['filter', 'more', 'settings']);
   });
 
   it('头行按钮 + 菜单项合起来覆盖全部入口，顺序固定', () => {
     expect(actsOf(panelHeadBtnsHtml())).toEqual([
-      'filter', 'data', 'more',
-      'create', 'batch', 'achv', 'arch', 'trash', 'books', 'manager', 'filter', 'data', 'settings',
+      'filter', 'more',
+      'create', 'batch', 'trash', 'books', 'filter', 'settings', 'close',
       'settings',
     ]);
-    expect([...MORE_MENU_ACTS]).toEqual([
-      'create', 'batch', 'achv', 'arch', 'trash', 'books', 'manager', 'filter', 'data', 'settings',
-    ]);
+    expect([...MORE_MENU_ACTS]).toEqual(['create', 'batch', 'trash', 'books', 'filter', 'settings', 'close']);
   });
 
-  it('成就与批量选择只留在更多菜单（桌面+移动同一份），底栏不再画这两颗', () => {
+  it('批量选择与关闭只留在更多菜单，底栏不再画这些入口', () => {
     const menu = panelMoreMenuHtml();
-    for (const act of ['batch', 'achv', 'filter', 'data', 'settings']) {
+    for (const act of ['create', 'batch', 'filter', 'settings', 'close']) {
       expect(menu, act).toContain(`data-act="${act}"`);
     }
     expect(menu).toContain('批量选择');
-    expect(menu).toContain('成就');
+    expect(menu).toContain('关闭');
     const html = queueViewHtml([], {});
     const footer = html.slice(html.indexOf('bzrv-q-footer'));
     expect(footer).not.toContain('data-act="batch"');
-    expect(footer).not.toContain('data-act="achv"');
+    expect(footer).not.toContain('data-act="create"');
   });
 
   it('头行图标有 sr-only 可读名，菜单项用真实文本，都不挂悬停气泡属性', () => {
     const html = panelHeadBtnsHtml();
-    // 头行 4 颗各有 sr-only；菜单项靠真实标题文本而非 sr-only
+    // 头行 3 颗各有 sr-only；菜单项靠真实标题文本而非 sr-only
     expect((html.match(/bzrv-sr-only/g) ?? []).length).toBe(PANEL_HEAD_ACTS.length);
     expect((html.match(/data-lucide=/g) ?? []).length).toBe(PANEL_HEAD_ACTS.length + MORE_MENU_ACTS.length);
     expect(html).not.toMatch(/aria-label|setTooltip|\btitle\s*=/);
   });
 
-  it('菜单默认隐藏，四项各有标题与说明', () => {
+  it('菜单默认隐藏，留下的入口各有标题与说明', () => {
     const menu = panelMoreMenuHtml();
     expect(menu).toContain('class="bzrv-more-menu" hidden');
-    for (const text of ['创建卡牌', '手动输入文字做成复习卡', '已完成', '已移出', '按书档案', '卡片管理器', '复习记录', '数据洞察']) {
+    /* 2026-12-02：管理 / 已完成 / 统计 / 成就升成页签，菜单里只剩动作与低频入口 */
+    for (const text of ['创建', '文字 / 媒体 / 图片遮挡', '批量选择', '已移出', '按书档案', '筛选', '设置', '关闭']) {
       expect(menu).toContain(text);
     }
+    expect(menu).not.toContain('卡片管理器');
   });
 
   it('传入 activePage 时 HTML 自带高亮，和纯函数口径一致', () => {
@@ -82,19 +82,17 @@ describe('嵌入动作栏 · 头行图标 HTML', () => {
 });
 
 describe('嵌入动作栏 · 高亮计算', () => {
-  it('arch / trash / stats / books / manager / settings 各自只落在对应入口，filter/more 从不参与', () => {
-    expect(panelActIsOn('filter', 'arch')).toBe(false);
-    expect(panelActIsOn('more', 'arch')).toBe(false);
-    expect(panelActIsOn('arch', 'arch')).toBe(true);
+  it('trash / books / settings 各自只落在对应入口，filter/more/close 从不参与', () => {
+    expect(panelActIsOn('filter', 'trash')).toBe(false);
+    expect(panelActIsOn('more', 'trash')).toBe(false);
+    expect(panelActIsOn('close', 'trash')).toBe(false);
     expect(panelActIsOn('trash', 'trash')).toBe(true);
-    expect(panelActIsOn('data', 'stats')).toBe(true);
     expect(panelActIsOn('books', 'books')).toBe(true);
-    expect(panelActIsOn('manager', 'manager')).toBe(true);
     expect(panelActIsOn('settings', 'settings')).toBe(true);
   });
 
-  it('null 与其它内置页（achv 等）所有入口都不亮', () => {
-    for (const page of [null, undefined, 'achv']) {
+  it('统计 / 已完成 / 管理 / 创建这些页签页不再有图标入口可亮', () => {
+    for (const page of [null, undefined, 'achv', 'stats', 'arch', 'manager']) {
       expect([...PANEL_HEAD_ACTS, ...MORE_MENU_ACTS].filter((a) => panelActIsOn(a, page))).toEqual([]);
     }
   });

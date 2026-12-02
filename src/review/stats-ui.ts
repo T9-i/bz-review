@@ -24,6 +24,7 @@ import { mountIcons } from '../core/ui';
 import type { ReviewDataManager, ReviewItem, FittedParams } from './data';
 import { computeStats, compareReviewLoad, historyOf, RATING_NAMES, RATING_COLORS } from './stats';
 import { computeRichStats, shortDate, type DayCount } from './stats-rich';
+import { STATS_TABS, statsTabOf, type StatsTab } from './stats-tabs';
 import { DEFAULT_W, currentR as fsrsCurrentR } from './fsrs';
 import { stageNum } from './render';
 import { motionStats, motionHistory } from './motion';
@@ -198,17 +199,59 @@ export async function showStatsModal(app: App, dm: ReviewDataManager): Promise<v
   void dm;
 }
 
-/** 把统计内容画进任意容器（批 8：面板内置「数据」页与 600px 弹窗共用同一份） */
-export function paintStatsInto(
+/** 分页文案键（顺序与 STATS_TABS 对齐，改顺序只改一处） */
+const STATS_TAB_KEY: Record<StatsTab, 'stats.tab.overview' | 'stats.tab.time' | 'stats.tab.memory' | 'stats.tab.content' | 'stats.tab.achv'> = {
+  overview: 'stats.tab.overview',
+  time: 'stats.tab.time',
+  memory: 'stats.tab.memory',
+  content: 'stats.tab.content',
+  achv: 'stats.tab.achv',
+};
+
+export interface StatsPageOpts {
+  /** 初始分页（记住上次停留的那一页） */
+  tab: StatsTab;
+  w?: number[];
+  fit?: FittedParams | null;
+  /** 「时间」分页末尾的未来负荷（调用方构建好节点，这里只负责放进去） */
+  forecast?: HTMLElement | null;
+  /** 切分页后的回调（存 localStorage 由调用方做，这里不碰存储） */
+  onTab?: (tab: StatsTab) => void;
+}
+
+/**
+ * 统计页（2026-12-02 分页版）。
+ *
+ * 形制照 bz Reader 统计页：顶部一排横向分页，一次算完、五页都渲染在 DOM 里，
+ * 切页只换 data-tab（统计本来就全量算，分页是排版不是性能手段）。成就作为
+ * 第五页并进来——徽章和统计共用同一份记录，不再各占一个页面。
+ */
+export function paintStatsPage(
   body: HTMLElement,
   app: App,
   dm: ReviewDataManager,
   items: ReviewItem[],
-  w?: number[],
-  fit?: FittedParams | null,
+  opts: StatsPageOpts,
 ): void {
-  const stats = computeStats(items, { w });
-  setMarkup(body, buildStatsHTML(app, dm, items, stats, fit, w));
+  const stats = computeStats(items, { w: opts.w });
+  const sections = buildStatsHTML(app, dm, items, stats, opts.fit, opts.w);
+  const achv = buildAchievementsHTML(items, opts.w);
+  const tab = statsTabOf(opts.tab);
+  const tabs = STATS_TABS.map((key) =>
+    `<button type="button" role="tab" class="bzrv-stats-tab${key === tab ? ' is-on' : ''}" data-statstab="${key}" aria-selected="${key === tab}">${t(STATS_TAB_KEY[key])}</button>`,
+  ).join('');
+  const pane = (key: StatsTab, html: string): string =>
+    `<div class="bzrv-stats-pane" data-pane="${key}" role="tabpanel"${key === tab ? '' : ' hidden'}>${html}</div>`;
+  setMarkup(body,
+    `<div class="bzrv-stats-tabs" role="tablist">${tabs}</div>` +
+    pane('overview', sections.overview) +
+    pane('time', sections.time) +
+    pane('memory', sections.memory) +
+    pane('content', sections.content) +
+    pane('achv', achv),
+  );
+  body.dataset.tab = tab;
+  if (opts.forecast) body.querySelector<HTMLElement>('[data-pane="time"]')?.appendChild(opts.forecast);
   mountIcons(body); // R11：sec 板块头 lucide 兑现
   motionStats(body); // 光泽开场+统计卡滚数+条浪+时间线接力
 
@@ -232,10 +275,30 @@ export function paintStatsInto(
       }
     });
   });
+
+  body.querySelectorAll<HTMLElement>('[data-statstab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = statsTabOf(btn.dataset.statstab);
+      if (next === statsTabOf(body.dataset.tab)) return;
+      body.dataset.tab = next;
+      body.querySelectorAll<HTMLElement>('[data-statstab]').forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      body.querySelectorAll<HTMLElement>('[data-pane]').forEach((p) => {
+        p.hidden = p.dataset.pane !== next;
+      });
+      /* 切页回到顶部：上一页可能已经滚到一半，换页后停在半空很怪 */
+      const scroller = body.closest<HTMLElement>('.bzrv-page-body');
+      if (scroller) scroller.scrollTop = 0;
+      opts.onTab?.(next);
+    });
+  });
 }
 
-/** 构建统计弹窗 HTML（影院形制：stat-card + sec 板块） */
-function buildStatsHTML(app: App, dm: ReviewDataManager, items: ReviewItem[], stats: ReturnType<typeof computeStats>, fit?: FittedParams | null, w?: number[]): string {
+/** 统计四页的 HTML（概览 / 时间 / 记忆 / 内容）；成就页由 buildAchievementsHTML 单独出 */
+function buildStatsHTML(app: App, dm: ReviewDataManager, items: ReviewItem[], stats: ReturnType<typeof computeStats>, fit?: FittedParams | null, w?: number[]): Record<Exclude<StatsTab, 'achv'>, string> {
   const rich = computeRichStats(items, { w });
 
   // 统计卡（cinema stat-cards 形制；6 卡）——「总复习」以前数的是天数，这里改成条次，
@@ -432,26 +495,24 @@ function buildStatsHTML(app: App, dm: ReviewDataManager, items: ReviewItem[], st
     rankRowHTML(rich.top.map((it) => ({ name: stripTitleMarks(it.name), meta: t('stats.timesN', { n: it.n }) }))) +
     `<div class="bzrv-stats-hint">${t('stats.rankHint')}</div>`);
 
-  /* 徽章墙不在这里：它有自己的「成就」页，统计页只管统计 */
+  /* 徽章墙不在这里：它是统计页的「成就」分页，由 buildAchievementsHTML 单独出 */
 
-  return cards + fitChips + ledgerHTML + rhythmHTML + streakHTML + compareHTML +
-    ratingHTML + stageHTML + memHTML + loadHTML + kindHTML + topHTML +
-    timelineHTML + weekHTML;
+  /* 2026-12-02 分页：与顶部 tab 一一对应（概览 / 时间 / 记忆 / 内容）。
+     分组只影响排版，不改任何统计口径——同一份 rich/stats 喂五个分页。 */
+  return {
+    overview: cards + fitChips + weekHTML + ledgerHTML + compareHTML,
+    time: rhythmHTML + streakHTML + timelineHTML,
+    memory: ratingHTML + stageHTML + memHTML,
+    content: loadHTML + kindHTML + topHTML,
+  };
 }
 
-/**
- * 单独的「成就」页（2026-11-20 用户拍板：徽章不放统计下面）。
- * 与统计页共用同一份 computeRichStats，所以两个数绝不会打架；
- * 徽章仍然实时算、不落盘。
- */
-export function paintAchievementsInto(body: HTMLElement, items: ReviewItem[], w?: number[]): void {
+/** 成就分页的 HTML（徽章墙；与统计页共用同一份 computeRichStats） */
+function buildAchievementsHTML(items: ReviewItem[], w?: number[]): string {
   const rich = computeRichStats(items, { w });
   const got = rich.badges.filter((b) => b.got).length;
-  setMarkup(body,
-    `<div class="achv-head">${t('stats.achvHead', { got, total: rich.badges.length })}</div>` +
-    sectionHTML(t('stats.achvTitle'), 'trophy', badgesHTML(rich.badges)));
-  mountIcons(body);
-  motionStats(body);
+  return `<div class="achv-head">${t('stats.achvHead', { got, total: rich.badges.length })}</div>` +
+    sectionHTML(t('stats.achvTitle'), 'trophy', badgesHTML(rich.badges));
 }
 
 // ======================= 复习历史独立弹窗 =======================

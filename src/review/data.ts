@@ -453,7 +453,12 @@ export class ReviewDataManager {
       for (const raw of list) {
         const key = String(raw?.key ?? '').trim();
         const text = String(raw?.text ?? '').trim();
-        if (!key || !text || have.has(key)) {
+        /* 图片遮挡卡没有正文（内容就是图 + 区域），别按「白纸卡」跳过 */
+        const hasOccl = !!raw?.occlusion
+          && String(raw.occlusion.image ?? '').trim() !== ''
+          && Array.isArray(raw.occlusion.regions)
+          && raw.occlusion.regions.length > 0;
+        if (!key || (!text && !hasOccl) || have.has(key)) {
           skipped++;
           continue;
         }

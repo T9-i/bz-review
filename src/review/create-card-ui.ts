@@ -1,0 +1,644 @@
+/**
+ * 创建面板（2026-12-02）：文字 / 媒体 / 图片遮挡三种卡型。
+ *
+ * 以前「创建」只有一个文本框，媒体卡与图片遮挡只能先去卡片管理器里改一张
+ * 已有的卡——等于让用户先造一张错的卡再修。现在三种卡型在同一个面板里选：
+ *   · 文字：照旧走统一制卡流程（选方式 → 出题 → 确认）；
+ *   · 媒体：图片 / 音频 + 背面说明，不经过 AI，选完直接入库；
+ *   · 图片遮挡：库内一张图 + 在图上拖出来的若干块区域，直接入库。
+ *
+ * 布局与交互按评审原型 prototypes/create-card.html：桌面居中弹窗、手机全屏，
+ * 画布区域用百分比坐标（与复习时的渲染同一套）。
+ */
+import { TFile, type App } from 'obsidian';
+import { notice, notifyActionError } from '../core/notice';
+import { uiModal } from '../core/ui/modal';
+import { t } from '../i18n';
+import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from './reader-api';
+import { addHappened, addSummaryText } from './add-flow-model';
+import type { CardWizardSource } from './card-wizard';
+import {
+  CREATE_KINDS,
+  CREATE_KIND_STORAGE_KEY,
+  MANUAL_BOOK_TITLE,
+  MANUAL_TEXT_LIMIT,
+  createKindOf,
+  manualCardKey,
+  mediaCardKey,
+  normalizeManualText,
+  occlusionCardKey,
+  type CreateKind,
+} from './manual-card';
+
+/** 静态样式字面量提成常量，避开 no-static-styles-assignment（值不变） */
+const CSS_ZERO = '0%';
+
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+const AUDIO_EXT = /\.(mp3|wav|ogg|m4a|aac|flac|webm)$/i;
+
+/** 创建面板与统一制卡流程的接线（避免 add-flow ↔ create-card-ui 循环依赖） */
+export interface CreatePanelHost {
+  deliver(sources: CardWizardSource[], opts?: { focusKey?: string }): void;
+  afterAdd(): Promise<void>;
+  focusAfterAdd(key: string): Promise<void>;
+}
+
+interface OcclusionRegion {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  label: string;
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里） */
+export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
+  const state = {
+    kind: createKindOf(app.loadLocalStorage(CREATE_KIND_STORAGE_KEY)),
+    images: [] as string[],
+    audio: '',
+    front: '',
+    back: '',
+    image: '',
+    regions: [] as OcclusionRegion[],
+  };
+
+  const body = createDiv({ cls: 'bzrv-create' });
+  /* ── 卡型段控件 ── */
+  const modes = body.createDiv({ cls: 'bzrv-create-modes' });
+  modes.setAttribute('role', 'tablist');
+  const modeBtns = new Map<CreateKind, HTMLButtonElement>();
+  const MODE_LABEL: Record<CreateKind, string> = {
+    text: t('create.mode.text'),
+    media: t('create.mode.media'),
+    occl: t('create.mode.occl'),
+  };
+  for (const kind of CREATE_KINDS) {
+    const btn = modes.createEl('button', { cls: 'bzrv-create-mode', text: MODE_LABEL[kind] });
+    btn.type = 'button';
+    btn.setAttribute('role', 'tab');
+    btn.addEventListener('click', () => selectKind(kind));
+    modeBtns.set(kind, btn);
+  }
+
+  /* ── 文字 ── */
+  const textPane = body.createDiv({ cls: 'bzrv-create-pane' });
+  textPane.dataset.pane = 'text';
+  textPane.createDiv({ cls: 'bzrv-create-hint', text: t('create.textHint') });
+  const area = textPane.createEl('textarea', { cls: 'bzrv-create-area' });
+  area.rows = 8;
+  area.placeholder = t('add.manualPlaceholder');
+  const counter = textPane.createDiv({ cls: 'bzrv-create-count' });
+
+  /* ── 媒体 ── */
+  const mediaPane = body.createDiv({ cls: 'bzrv-create-pane' });
+  mediaPane.dataset.pane = 'media';
+  mediaPane.createDiv({ cls: 'bzrv-create-hint', text: t('create.media.hint') });
+
+  const imgField = mediaPane.createDiv({ cls: 'bzrv-create-field' });
+  imgField.createDiv({ cls: 'bzrv-create-label', text: t('create.media.images') });
+  const imgRow = imgField.createDiv({ cls: 'bzrv-create-thumbs' });
+  const addImage = imgRow.createEl('button', { cls: 'bzrv-create-addmedia' });
+  addImage.type = 'button';
+  addImage.createSpan({ text: t('create.media.addImage') });
+  addImage.addEventListener('click', () => {
+    void pickVaultFile(app, 'image').then((path) => {
+      if (!path) return;
+      if (!state.images.includes(path)) state.images.push(path);
+      paintImages();
+    });
+  });
+
+  const audioField = mediaPane.createDiv({ cls: 'bzrv-create-field' });
+  audioField.createDiv({ cls: 'bzrv-create-label', text: t('create.media.audio') });
+  const audioRow = audioField.createDiv({ cls: 'bzrv-create-audio' });
+  const addAudio = audioRow.createEl('button', { cls: 'bzrv-create-addaudio' });
+  addAudio.type = 'button';
+  addAudio.createSpan({ text: t('create.media.addAudio') });
+  addAudio.addEventListener('click', () => {
+    void pickVaultFile(app, 'audio').then((path) => {
+      if (!path) return;
+      state.audio = path;
+      paintAudio();
+    });
+  });
+
+  const frontField = mediaPane.createDiv({ cls: 'bzrv-create-field' });
+  frontField.createDiv({ cls: 'bzrv-create-label', text: t('create.media.front') });
+  const frontInput = frontField.createEl('input', { cls: 'bzrv-create-input' });
+  frontInput.type = 'text';
+  frontInput.placeholder = t('create.media.front');
+  frontInput.addEventListener('input', () => { state.front = frontInput.value; });
+
+  const backField = mediaPane.createDiv({ cls: 'bzrv-create-field' });
+  backField.createDiv({ cls: 'bzrv-create-label', text: t('create.media.back') });
+  const backArea = backField.createEl('textarea', { cls: 'bzrv-create-area bzrv-create-area--sm' });
+  backArea.rows = 3;
+  backArea.placeholder = t('create.media.back');
+  backArea.addEventListener('input', () => { state.back = backArea.value; });
+
+  /* ── 图片遮挡 ── */
+  const occlPane = body.createDiv({ cls: 'bzrv-create-pane' });
+  occlPane.dataset.pane = 'occl';
+  const occlTop = occlPane.createDiv({ cls: 'bzrv-create-occltop' });
+  const pickImage = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
+  pickImage.type = 'button';
+  const pickImageName = pickImage.createSpan({ text: t('create.occl.pick') });
+  const addRegionBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
+  addRegionBtn.type = 'button';
+  addRegionBtn.createSpan({ text: t('create.occl.add') });
+  occlTop.createSpan({ cls: 'bzrv-create-hint', text: t('create.occl.hint') });
+
+  const canvas = occlPane.createDiv({ cls: 'bzrv-create-canvas' });
+  const canvasImg = canvas.createEl('img', { cls: 'bzrv-create-canvas-img' });
+  canvas.createDiv({ cls: 'bzrv-create-canvas-grid' });
+  const regionLayer = canvas.createDiv({ cls: 'bzrv-create-regions' });
+  const regList = occlPane.createDiv({ cls: 'bzrv-create-reglist' });
+
+  /** 图上的框：显示 ? / 答案；点一下把光标送到答案输入框；右上 × 删掉 */
+  function paintRegions(): void {
+    regionLayer.empty();
+    state.regions.forEach((r, i) => {
+      const box = regionLayer.createDiv({ cls: 'bzrv-create-region' });
+      box.style.left = `${r.x}%`;
+      box.style.top = `${r.y}%`;
+      box.style.width = `${r.w}%`;
+      box.style.height = `${r.h}%`;
+      box.setAttribute('role', 'button');
+      box.tabIndex = 0;
+      const num = box.createSpan({ cls: 'bzrv-create-region-no', text: String(i + 1) });
+      num.setAttribute('aria-hidden', 'true');
+      box.createSpan({ cls: 'bzrv-create-region-txt', text: r.label || '?' });
+      const del = box.createEl('button', { cls: 'bzrv-create-region-x', text: '×' });
+      del.type = 'button';
+      del.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.remove') });
+      del.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.regions.splice(i, 1);
+        paintRegions();
+        paintRegList();
+      });
+      box.addEventListener('click', () => focusRegionInput(i));
+      box.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        focusRegionInput(i);
+      });
+      regionLayer.appendChild(box);
+    });
+    if (!state.regions.length) {
+      regionLayer.createDiv({ cls: 'bzrv-create-regempty', text: t('create.occl.empty') });
+    }
+  }
+
+  function focusRegionInput(index: number): void {
+    const input = regList.querySelectorAll<HTMLInputElement>('input')[index];
+    if (!input) return;
+    input.focus();
+    input.select();
+  }
+
+  function paintRegList(): void {
+    regList.empty();
+    if (!state.regions.length) return;
+    regList.createDiv({ cls: 'bzrv-create-reglist-head', text: t('create.occl.regionsN', { n: state.regions.length }) });
+    state.regions.forEach((r, i) => {
+      const row = regList.createDiv({ cls: 'bzrv-create-regrow' });
+      row.createSpan({ cls: 'bzrv-create-regno', text: String(i + 1) });
+      const input = row.createEl('input', { cls: 'bzrv-create-reginput' });
+      input.type = 'text';
+      input.value = r.label;
+      input.placeholder = t('create.occl.labelPlaceholder');
+      input.addEventListener('input', () => {
+        r.label = input.value;
+        paintRegions();
+      });
+      const rm = row.createEl('button', { cls: 'bzrv-create-regx', text: '✕' });
+      rm.type = 'button';
+      rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.remove') });
+      rm.addEventListener('click', () => {
+        state.regions.splice(i, 1);
+        paintRegions();
+        paintRegList();
+      });
+      regList.appendChild(row);
+    });
+  }
+
+  function paintImages(): void {
+    imgRow.querySelectorAll('.bzrv-create-thumb').forEach((n) => n.remove());
+    state.images.forEach((path, i) => {
+      const thumb = createDiv({ cls: 'bzrv-create-thumb' });
+      const img = createEl('img');
+      img.src = resourceUrl(app, path);
+      img.alt = path;
+      thumb.appendChild(img);
+      const rm = createEl('button', { cls: 'bzrv-create-thumb-x', text: '×' });
+      rm.type = 'button';
+      rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.media.images') });
+      rm.addEventListener('click', () => {
+        state.images.splice(i, 1);
+        paintImages();
+      });
+      thumb.appendChild(rm);
+      imgRow.insertBefore(thumb, addImage);
+    });
+    addImage.toggleClass('is-empty', state.images.length === 0);
+  }
+
+  function paintAudio(): void {
+    audioRow.querySelectorAll('.bzrv-create-audioval').forEach((n) => n.remove());
+    addAudio.toggleClass('is-on', !!state.audio);
+    if (!state.audio) return;
+    const row = createDiv({ cls: 'bzrv-create-audioval' });
+    row.createSpan({ cls: 'bzrv-create-audioname', text: state.audio.split('/').pop() || state.audio });
+    const rm = createEl('button', { cls: 'bzrv-create-regx', text: '✕' });
+    rm.type = 'button';
+    rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.media.audio') });
+    rm.addEventListener('click', () => {
+      state.audio = '';
+      paintAudio();
+    });
+    row.appendChild(rm);
+    audioRow.insertBefore(row, addAudio);
+  }
+
+  function paintImage(): void {
+    if (!state.image) {
+      canvasImg.removeAttribute('src');
+      canvas.toggleClass('is-empty', true);
+      pickImageName.textContent = t('create.occl.pick');
+      return;
+    }
+    canvasImg.src = resourceUrl(app, state.image);
+    canvas.toggleClass('is-empty', false);
+    pickImageName.textContent = state.image.split('/').pop() || state.image;
+  }
+
+  pickImage.addEventListener('click', () => {
+    void pickVaultFile(app, 'image').then((path) => {
+      if (!path) return;
+      state.image = path;
+      paintImage();
+    });
+  });
+
+  addRegionBtn.addEventListener('click', () => {
+    if (!state.image) {
+      notice(t('create.occl.needImage'), 'info');
+      return;
+    }
+    /* 多块时错开摆放，不然「新增」两次会叠在同一个位置，看不出加了两块 */
+    const n = state.regions.length;
+    addRegion({ x: 18 + (n % 3) * 26, y: 30 + Math.floor(n / 3) * 16, w: 24, h: 14, label: '' }, true);
+  });
+
+  /* 拖动画框：坐标是相对图片的百分比，与复习时的覆盖层同一套 */
+  let drawing: { x0: number; y0: number; rubber: HTMLElement } | null = null;
+  const pctOf = (e: PointerEvent): { x: number; y: number } => {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: clamp(((e.clientX - box.left) / Math.max(1, box.width)) * 100, 0, 100),
+      y: clamp(((e.clientY - box.top) / Math.max(1, box.height)) * 100, 0, 100),
+    };
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!state.image) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('.bzrv-create-region')) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    const p = pctOf(e);
+    const rubber = createDiv({ cls: 'bzrv-create-rubber' });
+    rubber.style.left = `${p.x}%`;
+    rubber.style.top = `${p.y}%`;
+    rubber.style.width = CSS_ZERO;
+    rubber.style.height = CSS_ZERO;
+    canvas.appendChild(rubber);
+    drawing = { x0: p.x, y0: p.y, rubber };
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drawing) return;
+    const p = pctOf(e);
+    drawRubber(drawing.rubber, drawing.x0, drawing.y0, p.x, p.y);
+  });
+  const finishDraw = (e: PointerEvent): void => {
+    if (!drawing) return;
+    const p = pctOf(e);
+    const rect = rubberRect(drawing.x0, drawing.y0, p.x, p.y);
+    drawing.rubber.remove();
+    drawing = null;
+    if (rect.w < 2 || rect.h < 2) {
+      /* 点一下（不是拖）：给一个默认大小的框，手机上也好按 */
+      addRegion({ x: clamp(rect.x - 12, 0, 76), y: clamp(rect.y - 7, 0, 86), w: 24, h: 14, label: '' }, true);
+      return;
+    }
+    addRegion(rect, true);
+  };
+  canvas.addEventListener('pointerup', (e) => finishDraw(e));
+  canvas.addEventListener('pointercancel', () => {
+    drawing?.rubber.remove();
+    drawing = null;
+  });
+
+  function addRegion(rect: Rect & { label?: string }, focusLabel: boolean): void {
+    state.regions.push({
+      x: round(rect.x), y: round(rect.y), w: round(rect.w), h: round(rect.h), label: rect.label ?? '',
+    });
+    paintRegions();
+    paintRegList();
+    if (focusLabel) focusRegionInput(state.regions.length - 1);
+  }
+
+  /* ── 弹窗与底部 ── */
+  const modal = uiModal({
+    title: t('add.createCard'),
+    head: true,
+    content: body,
+    size: 'lg',
+    className: 'bzrv-create-card-modal',
+  });
+  const actions = modal.popup.createDiv({ cls: 'bzrv-edit-actions bzrv-create-actions' });
+  const noteEl = actions.createSpan({ cls: 'bzrv-create-note' });
+  const cancel = actions.createEl('button', { cls: 'bzrv-btn', text: t('common.cancel') });
+  cancel.onclick = () => modal.close();
+  const ok = actions.createEl('button', { cls: 'bzrv-btn bzrv-btn--primary', text: t('wiz.next') });
+
+  function selectKind(kind: CreateKind, remember = true): void {
+    state.kind = createKindOf(kind);
+    if (remember) app.saveLocalStorage(CREATE_KIND_STORAGE_KEY, state.kind);
+    modeBtns.forEach((btn, k) => btn.toggleClass('is-on', k === state.kind));
+    [textPane, mediaPane, occlPane].forEach((pane) => {
+      pane.toggleClass('is-on', pane.dataset.pane === state.kind);
+    });
+    const direct = state.kind !== 'text';
+    noteEl.textContent = direct ? t('create.direct') : '';
+    ok.textContent = direct ? t('add.add') : t('wiz.next');
+    modal.popup.toggleClass('bzrv-create--media', state.kind === 'media');
+    modal.popup.toggleClass('bzrv-create--occl', state.kind === 'occl');
+    if (state.kind === 'occl' && !state.image) paintImage();
+    if (state.kind === 'text') {
+      paintTextCount();
+      window.setTimeout(() => area.focus(), 0);
+    } else {
+      ok.disabled = false;
+    }
+  }
+
+  const paintTextCount = (): void => {
+    const r = normalizeManualText(area.value);
+    const n = Array.from(r.text).length;
+    counter.textContent = t('add.chars', {
+      n,
+      limit: MANUAL_TEXT_LIMIT,
+      clipped: r.clipped ? t('add.clippedNote') : '',
+    });
+    counter.toggleClass('is-over', r.clipped);
+    if (state.kind === 'text') ok.disabled = !!r.error;
+  };
+  area.addEventListener('input', paintTextCount);
+  paintTextCount();
+
+  ok.addEventListener('click', () => {
+    if (state.kind === 'text') submitText();
+    else if (state.kind === 'media') submitMedia();
+    else submitOcclusion();
+  });
+
+  /** 文字卡：仍走统一制卡流程（选方式 → 出题 → 确认），这里只做查重与交付 */
+  function submitText(): void {
+    const r = normalizeManualText(area.value);
+    if (r.error) {
+      notice(r.error, 'info');
+      return;
+    }
+    const key = manualCardKey(r.text);
+    modal.close();
+    void (async () => {
+      const api = getReviewPlanApi();
+      if (api) {
+        try {
+          const rows = await api.statusOf([key]);
+          if (rows.some((row) => row.planned)) {
+            notice(t('add.alreadyIn'), 'info');
+            return;
+          }
+        } catch {
+          /* 查重读盘失败不挡路：入库时 addCards 还会再拦一次 */
+        }
+      }
+      host.deliver([{ key, bookTitle: MANUAL_BOOK_TITLE, text: r.text }], { focusKey: key });
+    })();
+  }
+
+  /** 媒体卡：图片 / 音频 + 背面说明；不经 AI，直接入库 */
+  function submitMedia(): void {
+    if (!state.images.length && !state.audio) {
+      notice(t('create.media.needMedia'), 'info');
+      return;
+    }
+    const back = state.back.trim();
+    if (!back) {
+      notice(t('create.media.backRequired'), 'info');
+      backArea.focus();
+      return;
+    }
+    const media = { images: state.images.slice(), audio: state.audio || undefined };
+    const key = mediaCardKey(media, back);
+    const input: ReviewCardInput = {
+      key,
+      bookTitle: MANUAL_BOOK_TITLE,
+      text: back,
+      mode: 'media',
+      media,
+      displayTitle: state.front.trim() || undefined,
+    };
+    void commit(input, key);
+  }
+
+  /** 图片遮挡：图 + 区域；正文为空（卡的内容就是图） */
+  function submitOcclusion(): void {
+    if (!state.image) {
+      notice(t('create.occl.needImage'), 'info');
+      return;
+    }
+    const regions = state.regions
+      .filter((r) => r.w > 0 && r.h > 0)
+      .map((r) => ({ x: r.x, y: r.y, w: r.w, h: r.h, label: r.label.trim() }));
+    if (!regions.length) {
+      notice(t('create.occl.needRegion'), 'info');
+      return;
+    }
+    const occlusion = { image: state.image, regions };
+    const key = occlusionCardKey(occlusion);
+    const input: ReviewCardInput = {
+      key,
+      bookTitle: MANUAL_BOOK_TITLE,
+      text: '',
+      mode: 'occlusion',
+      occlusion,
+    };
+    void commit(input, key);
+  }
+
+  async function commit(input: ReviewCardInput, key: string): Promise<void> {
+    const api = getReviewPlanApi();
+    if (!api) {
+      notice(t('add.moduleNotReady'), 'warning');
+      return;
+    }
+    try {
+      const rows = await api.statusOf([key]);
+      if (rows.some((row) => row.planned)) {
+        notice(t('add.alreadyIn'), 'info');
+        return;
+      }
+    } catch {
+      /* 查重失败不挡路 */
+    }
+    let res: ReviewAddSummary;
+    try {
+      res = await api.addCards([input]);
+    } catch (e) {
+      notifyActionError(e, t('add.createCard'));
+      return;
+    }
+    if (addHappened(res)) {
+      modal.close();
+      notice(addSummaryText(res), 'success');
+      void host.afterAdd();
+      void host.focusAfterAdd(key);
+      return;
+    }
+    if (res.overLimitMessage) {
+      notice(res.overLimitMessage, 'warning');
+      return;
+    }
+    notice(addSummaryText(res), 'info');
+  }
+
+  selectKind(state.kind, false);
+  paintImages();
+  paintAudio();
+  paintImage();
+  paintRegions();
+}
+
+/* ================= 工具 ================= */
+
+function clamp(n: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function round(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function rubberRect(x0: number, y0: number, x1: number, y1: number): Rect {
+  return {
+    x: Math.min(x0, x1),
+    y: Math.min(y0, y1),
+    w: Math.abs(x1 - x0),
+    h: Math.abs(y1 - y0),
+  };
+}
+
+function drawRubber(el: HTMLElement, x0: number, y0: number, x1: number, y1: number): void {
+  const r = rubberRect(x0, y0, x1, y1);
+  el.style.left = `${r.x}%`;
+  el.style.top = `${r.y}%`;
+  el.style.width = `${r.w}%`;
+  el.style.height = `${r.h}%`;
+}
+
+/** 库内路径 → 可显示的 URL（图片/音频都能用） */
+function resourceUrl(app: App, path: string): string {
+  try {
+    const file = app.vault.getAbstractFileByPath(path);
+    if (!(file instanceof TFile)) return '';
+    return app.vault.getResourcePath(file);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 库内文件选择器：搜索 + 列表，点一行返回路径。
+ * 只收图片 / 音频两类（与复习时能渲染的格式一致）。
+ */
+function pickVaultFile(app: App, kind: 'image' | 'audio'): Promise<string | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (value: string | null): void => {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    const ext = kind === 'image' ? IMAGE_EXT : AUDIO_EXT;
+    let files: string[] = [];
+    try {
+      files = app.vault.getFiles()
+        .filter((f) => ext.test(f.path))
+        .map((f) => f.path)
+        .sort((a, b) => a.localeCompare(b));
+    } catch {
+      files = [];
+    }
+
+    const body = createDiv({ cls: 'bzrv-create-pick' });
+    if (!files.length) {
+      body.createDiv({ cls: 'bzrv-create-pick-empty', text: t('create.pickEmpty') });
+    } else {
+      const search = body.createEl('input', { cls: 'bzrv-create-pick-search' });
+      search.type = 'text';
+      search.placeholder = t('create.media.pickTitle');
+      const list = body.createDiv({ cls: 'bzrv-create-pick-list' });
+      const render = (): void => {
+        const q = search.value.trim().toLowerCase();
+        const shown = q ? files.filter((p) => p.toLowerCase().includes(q)) : files;
+        list.empty();
+        if (!shown.length) {
+          list.createDiv({ cls: 'bzrv-create-pick-empty', text: t('create.pickEmpty') });
+          return;
+        }
+        for (const path of shown.slice(0, 300)) {
+          const row = list.createEl('button', { cls: 'bzrv-create-pick-row' });
+          row.type = 'button';
+          row.dataset.path = path;
+          row.createSpan({ cls: 'bzrv-create-pick-name', text: path.split('/').pop() || path });
+          const dir = path.slice(0, path.lastIndexOf('/'));
+          if (dir) row.createSpan({ cls: 'bzrv-create-pick-dir', text: dir });
+          row.addEventListener('click', () => {
+            finish(path);
+            modal.close();
+          });
+          list.appendChild(row);
+        }
+      };
+      search.addEventListener('input', render);
+      render();
+      window.setTimeout(() => search.focus(), 0);
+    }
+
+    const modal = uiModal({
+      title: t('create.media.pickTitle'),
+      head: true,
+      content: body,
+      size: 'md',
+      className: 'bzrv-create-pick-modal',
+      onClose: () => finish(null),
+    });
+    if (!files.length) {
+      const actions = modal.popup.createDiv({ cls: 'bzrv-edit-actions' });
+      const close = actions.createEl('button', { cls: 'bzrv-btn', text: t('common.cancel') });
+      close.onclick = () => modal.close();
+    }
+  });
+}

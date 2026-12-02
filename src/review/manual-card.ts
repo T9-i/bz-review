@@ -1,10 +1,11 @@
 /* ============================================================
  * 手动创建卡牌的纯逻辑（review/manual-card.ts）
  *
- * 「更多 · 复习操作 · 创建卡牌」让用户直接写一段文字做成卡。手输内容没有文件路径
- * 当钥匙，也没有「回到原文」的出处，两件事必须在这里钉住：
- *   1. 同一段文字 → 同一个稳定钥匙（FNV-1a），重复创建能被查重拦住，不会每次都像新卡；
- *   2. 空白内容一律不收（面板上有字数提示，这里是最后一道），超长按字符截断。
+ * 「创建」面板让用户直接做三种卡：文字 / 媒体 / 图片遮挡。手输与媒体内容没有
+ * 文件路径当钥匙，也没有「回到原文」的出处，几件事必须在这里钉住：
+ *   1. 同样的内容 → 同一个稳定钥匙（FNV-1a），重复创建能被查重拦住；
+ *   2. 文字卡空白一律不收，超长按字符截断；
+ *   3. 卡型选择记在本地，下次打开停在上一档。
  *
  * 零 DOM、零 IO，单测直接跑。
  * ============================================================ */
@@ -15,19 +16,62 @@ export const MANUAL_TEXT_LIMIT = 2000;
 /** 手搓卡的固定来源名（不指向任何文件；复习列表里据此知道这张卡从哪来） */
 export const MANUAL_BOOK_TITLE = '手动创建';
 
-/**
- * 稳定钥匙：去首尾空白后按 FNV-1a 散列，带 manual: 前缀。
- *
- * 不用时间戳/随机数——那样同一段文字每次都算新卡，查重形同虚设。
- */
-export function manualCardKey(text: string): string {
-  const raw = String(text ?? '').trim();
+/** 创建面板的三种卡型（顺序＝段控件顺序） */
+export const CREATE_KINDS = ['text', 'media', 'occl'] as const;
+export type CreateKind = (typeof CREATE_KINDS)[number];
+
+/** 上次用的卡型（App#loadLocalStorage 的键；不写进设置文件，跟库与设备走） */
+export const CREATE_KIND_STORAGE_KEY = 'bzrvCreateKind';
+
+/** 任意值 → 合法卡型；不认识的一律回文字（媒体 / 遮挡是后来加的，老数据没有） */
+export function createKindOf(value: unknown): CreateKind {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  return (CREATE_KINDS as readonly string[]).includes(raw) ? (raw as CreateKind) : 'text';
+}
+
+/** FNV-1a 散列（8 位十六进制）；文本完全一致才算同一张卡 */
+function fnv(raw: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < raw.length; i += 1) {
     h ^= raw.charCodeAt(i);
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return `manual:${h.toString(16).padStart(8, '0')}`;
+  return h.toString(16).padStart(8, '0');
+}
+
+/**
+ * 文字卡钥匙：去首尾空白后按 FNV-1a 散列，带 manual: 前缀。
+ *
+ * 不用时间戳/随机数——那样同一段文字每次都算新卡，查重形同虚设。
+ */
+export function manualCardKey(text: string): string {
+  return `manual:${fnv(String(text ?? '').trim())}`;
+}
+
+/** 媒体卡钥匙：图片顺序无关（排序后拼），音频与背面说明一起进散列 */
+export function mediaCardKey(
+  media: { images?: readonly string[]; audio?: string },
+  back: string,
+): string {
+  const images = (media.images ?? []).map((p) => String(p ?? '').trim()).filter(Boolean).sort();
+  const audio = String(media.audio ?? '').trim();
+  return `media:${fnv(`${images.join('\n')}\n${audio}\n${String(back ?? '').trim()}`)}`;
+}
+
+/** 遮挡卡的坐标保留两位小数：画框时像素抖动不该让同一张图算出两个钥匙 */
+function roundCoord(n: number): number {
+  return Math.round(Number(n) * 100) / 100;
+}
+
+/** 图片遮挡钥匙：图片路径 + 每块区域的坐标与答案（顺序即区域顺序） */
+export function occlusionCardKey(occlusion: {
+  image: string;
+  regions: ReadonlyArray<{ x: number; y: number; w: number; h: number; label: string }>;
+}): string {
+  const regions = (occlusion.regions ?? [])
+    .map((r) => [roundCoord(r.x), roundCoord(r.y), roundCoord(r.w), roundCoord(r.h), String(r.label ?? '').trim()].join(','))
+    .join(';');
+  return `occl:${fnv(`${String(occlusion.image ?? '').trim()}\n${regions}`)}`;
 }
 
 export interface ManualTextResult {

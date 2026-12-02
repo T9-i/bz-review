@@ -25,7 +25,7 @@ function mediaFiles(app: App): string[] {
   try {
     return app.vault
       .getFiles()
-      .filter((f): f is TFile => IMAGE_EXT.test(f.extension) || AUDIO_EXT.test(f.extension))
+      .filter((f): f is TFile => IMAGE_EXT.test(f.path) || AUDIO_EXT.test(f.path))
       .map((f) => f.path);
   } catch {
     return [];
