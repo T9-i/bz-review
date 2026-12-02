@@ -37,6 +37,7 @@ import {
   type CardPrepareContext,
 } from './card-ai';
 import { openCardWizard, type CardWizardOptions } from './card-wizard';
+import { WIZARD_MODES, type WizardMode } from './card-wizard-model';
 import { openAddToReviewFlow } from './add-flow';
 import { getCardQuiz, saveCardQuiz } from './card-quiz-store';
 import { cardQuota, quizOf, withoutPrepared } from './reader-input';
@@ -131,6 +132,7 @@ export async function generateCardRegenerateDraft(
   key: string,
   modeOverride?: CardMode,
   onGenerate?: () => void,
+  textOverride?: string,
 ): Promise<CardRegenerateDraft | null> {
   if (!dataManager) return null;
   const items = await dataManager.loadItems();
@@ -138,11 +140,15 @@ export async function generateCardRegenerateDraft(
   if (!card) return null;
   const current = modeOfCard(card);
   const mode = modeOverride ?? current;
+  /* 只改文字时按新正文生成；旧题面是按旧文字出的，不能复用。
+     文字没变（用户在编辑面板里直接点下一步）不算改，仍走秒切换。 */
+  const textChanged = textOverride != null && textOverride !== card.text;
+  const sourceCard = textChanged ? { ...card, text: textOverride } : card;
   /* 展开全文不生成任何内容：直接把卡切过去 */
-  if (mode === 'plain') return { card, mode, draft: { mode: 'plain' }, reused: true };
+  if (mode === 'plain') return { card: sourceCard, mode, draft: { mode: 'plain' }, reused: true };
   const prepareMode: CardMode = mode === 'context' ? 'flashcard' : mode;
   /* 换方式：先看卡上有没有这种方式的旧题面，有就一秒切过去 */
-  if (mode !== current) {
+  if (mode !== current && !textChanged) {
     try {
       const existing = await reusableContentOf(card, cardPrepareCtx(prepareMode), prepareMode);
       if (existing) return { card, mode, draft: existing, reused: true };
@@ -152,8 +158,8 @@ export async function generateCardRegenerateDraft(
   }
   onGenerate?.();
   try {
-    const draft = await generateCardContent(card, cardPrepareCtx(prepareMode));
-    return draft ? { card, mode, draft, reused: false } : null;
+    const draft = await generateCardContent(sourceCard, cardPrepareCtx(prepareMode));
+    return draft ? { card: sourceCard, mode, draft, reused: false } : null;
   } catch {
     return null;
   }
@@ -173,6 +179,66 @@ export async function applyCardRegenerateDraft(entry: CardRegenerateDraft): Prom
   } catch {
     return false;
   }
+}
+
+export interface CardWizardRegenOptions {
+  /** 手动文字卡从创建面板改过正文：按新正文出题，确认后连正文一起写回 */
+  textOverride?: string;
+  /** 写回成功后的收尾（刷新队列/列表） */
+  after?: () => void | Promise<void>;
+}
+
+/**
+ * 「重新生成」统一入口：与创建共用一套制卡流程（四选一 → 确认题面 → 写回）。
+ *
+ * 2026-12-02 用户口径：不允许再有一套独立的重新生成确认窗；划线与笔记卡
+ * 直接进四选一，创建面板做的卡由调用方先回到创建面板再走这里。
+ */
+export function openCardWizardForRegen(
+  app: App,
+  card: ReviewCard,
+  opts: CardWizardRegenOptions = {},
+): void {
+  const dm = dataManager;
+  if (!dm) return;
+  const raw = modeOfCard(card);
+  const mode: WizardMode = (WIZARD_MODES as readonly string[]).includes(raw)
+    ? (raw as WizardMode)
+    : 'flashcard';
+  const text = opts.textOverride ?? card.text;
+  let last: CardRegenerateDraft | null = null;
+
+  openCardWizard(app, {
+    addCards: async () => ({ added: 0, exists: 0, notFound: 0, rejected: 0 }),
+    statusOf: async () => [],
+    quota: async () => ({ remaining: Infinity }),
+  }, {
+    sources: [{
+      key: card.key,
+      bookTitle: card.bookTitle,
+      chapterTitle: card.chapterTitle,
+      text,
+      comment: card.comment,
+      backlink: card.backlink,
+    }],
+    forcePick: true,
+    target: {
+      mode,
+      generate: async (next) => {
+        last = await generateCardRegenerateDraft(card.key, next, undefined, opts.textOverride);
+        return last ? { reused: last.reused, draft: last.draft } : null;
+      },
+      apply: async (entry) => {
+        if (!last) return false;
+        if (opts.textOverride != null && opts.textOverride !== card.text) {
+          const ok = await dm.updateCard(card.key, { text: opts.textOverride });
+          if (!ok) return false;
+        }
+        return applyCardRegenerateDraft({ ...last, draft: entry.draft, reused: entry.reused });
+      },
+      applied: opts.after,
+    },
+  });
 }
 
 /**
@@ -277,6 +343,7 @@ export function ensureReview(app: App): void {
       return res;
     },
     removeCard: async (key) => (dataManager ? planRemoveCard(dataManager, key) : false),
+    updateCard: async (key, patch) => (dataManager ? dataManager.updateCard(key, patch) : false),
     /* 只读查询：不触发 notePlanAdded（没加东西），也不刷新面板 */
     statusOf: async (paths) => (dataManager ? planStatusOf(dataManager, paths) : []),
     quota: async () => {

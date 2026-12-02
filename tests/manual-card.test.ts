@@ -4,15 +4,15 @@
  * 手输文字没有文件路径当钥匙，也没有「回到原文」的出处。这里把几件事钉住：
  *   · 同一段文字必须生成同一个稳定钥匙——重复创建要能被查重拦住，不能每次都像新卡；
  *   · 媒体卡 / 遮挡卡各有自己的前缀，图片顺序与坐标抖动不该算出两个钥匙；
- *   · 空白内容一律不收，超长内容截断（面板上有字数提示，这里守住最后一道）；
+ *   · 空白内容一律不收；正文不再设上限，写多少存多少；
  *   · 上次用的卡型记得住，脏值回文字。
  */
 import { describe, expect, it } from 'vitest';
 import {
   CREATE_KINDS,
   CREATE_KIND_STORAGE_KEY,
-  MANUAL_TEXT_LIMIT,
   createKindOf,
+  createKindOfCard,
   manualCardKey,
   mediaCardKey,
   normalizeManualText,
@@ -92,12 +92,26 @@ describe('手动创建卡牌 · 文字归一', () => {
     const r = normalizeManualText('  一段要记住的文字  ');
     expect(r.error).toBeUndefined();
     expect(r.text).toBe('一段要记住的文字');
-    expect(r.clipped).toBe(false);
   });
 
-  it('超长内容截到上限并标记 clipped', () => {
-    const r = normalizeManualText('字'.repeat(MANUAL_TEXT_LIMIT + 50));
-    expect(Array.from(r.text).length).toBe(MANUAL_TEXT_LIMIT);
-    expect(r.clipped).toBe(true);
+  it('正文不再设上限：超长内容完整保留', () => {
+    const raw = '字'.repeat(5000);
+    const r = normalizeManualText(raw);
+    expect(r.error).toBeUndefined();
+    expect(r.text).toBe(raw);
+  });
+});
+
+describe('创建面板做的卡 · 按类型回到对应页签', () => {
+  it('钥匙前缀认出文字 / 媒体 / 遮挡', () => {
+    expect(createKindOfCard({ key: 'manual:abc', mode: 'quiz' })).toBe('text');
+    expect(createKindOfCard({ key: 'media:abc', mode: 'media' })).toBe('media');
+    expect(createKindOfCard({ key: 'occl:abc', mode: 'occlusion' })).toBe('occl');
+  });
+
+  it('不是创建面板做的卡返回 null（走划线 / 笔记那条路）', () => {
+    expect(createKindOfCard({ key: 'reader:book:1', mode: 'flashcard' })).toBeNull();
+    expect(createKindOfCard({ key: 'note:a.md', mode: 'cloze' })).toBeNull();
+    expect(createKindOfCard(null)).toBeNull();
   });
 });

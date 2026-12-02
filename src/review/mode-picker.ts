@@ -7,7 +7,6 @@
  *
  * 只有一处 DOM 结构，不碰 AI、不碰设置。
  * ============================================================ */
-import { uiModal } from '../core/ui/modal';
 import { wizardModeMetaList, type WizardMode } from './card-wizard-model';
 import { t } from '../i18n/strings';
 
@@ -56,67 +55,4 @@ export function buildModePicker(opts: ModePickerOptions): ModePickerView {
   paint();
 
   return { root, getMode: () => mode };
-}
-
-export interface ModePickerModalOptions {
-  title: string;
-  /** 卡片上方的一句说明 */
-  lead?: string;
-  mode: WizardMode;
-  estimatedChars?: number;
-  ctaLabel?: string;
-}
-
-/**
- * 以弹窗形式问一次方式（「重新生成 AI 内容」用）。
- *
- * 与制卡流程同一个壳：✕ / 取消 / ESC / 点遮罩都能关，关闭即放弃本次方式选择。
- */
-export function pickModeModal(opts: ModePickerModalOptions): Promise<WizardMode | null> {
-  return new Promise((resolve) => {
-    let settled = false;
-    let close = (): void => {};
-
-    const finish = (value: WizardMode | null): void => {
-      if (settled) return;
-      settled = true;
-      close();
-      resolve(value);
-    };
-
-    const root = createDiv({ cls: 'bzrv-wiz' });
-    const head = root.createDiv({ cls: 'bzrv-wiz-head' });
-    head.createDiv({ cls: 'bzrv-wiz-title', text: opts.title });
-    const x = head.createEl('button', { cls: 'bzrv-wiz-x' });
-    x.type = 'button';
-    x.appendChild(createSpan({ cls: 'bzrv-sr-only', text: '关闭' }));
-    x.createSpan({ text: '✕' });
-    x.addEventListener('click', () => finish(null));
-
-    const body = root.createDiv({ cls: 'bzrv-wiz-body' });
-    if (opts.lead) body.createEl('p', { cls: 'bzrv-wiz-lead', text: opts.lead });
-    const picker = buildModePicker({ mode: opts.mode, estimatedChars: opts.estimatedChars });
-    body.appendChild(picker.root);
-
-    const foot = root.createDiv({ cls: 'bzrv-wiz-foot' });
-    const cancel = foot.createEl('button', { cls: 'bzrv-wiz-btn', text: '取消' });
-    cancel.type = 'button';
-    cancel.addEventListener('click', () => finish(null));
-    const ok = foot.createEl('button', { cls: 'bzrv-wiz-btn is-cta', text: opts.ctaLabel || '下一步' });
-    ok.type = 'button';
-    ok.addEventListener('click', () => finish(picker.getMode()));
-
-    const modal = uiModal({
-      content: root,
-      size: 'lg',
-      className: 'bzrv-wiz-popup',
-      head: false,
-      onClose: () => {
-        if (settled) return;
-        settled = true;
-        resolve(null);
-      },
-    });
-    close = modal.close;
-  });
 }

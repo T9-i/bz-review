@@ -55,6 +55,8 @@ import {
   plainHeadOf,
   presetModeNote,
   WIZARD_MODES,
+  wizardDraftOf,
+  wizardDraftToContent,
   type WizardDraft,
   type WizardMode,
   type WizardState,
@@ -90,6 +92,23 @@ export interface CardWizardOptions {
   onAdded?: (res: ReviewAddSummary) => void;
   /** true = 无视「新卡默认方式」，一律先问 */
   forcePick?: boolean;
+  /** 改原卡：四选一 → 确认题面 → 写回；不再新增 */
+  target?: CardWizardTarget;
+}
+
+/** 重新生成 / 编辑原卡的接线（生成与写盘由 review/index.ts 注入） */
+export interface CardWizardTarget {
+  /** 原卡当前方式（四选一初始选中） */
+  mode: WizardMode;
+  generate(mode: WizardMode): Promise<CardWizardRegenDraft | null>;
+  apply(entry: CardWizardRegenDraft): Promise<boolean>;
+  applied?(): void | Promise<void>;
+}
+
+export interface CardWizardRegenDraft {
+  /** true = 卡上已有该方式的旧题面，没调模型，只需换方式 */
+  reused: boolean;
+  draft: CardContentDraft;
 }
 
 type Step = 'loading' | 'pick' | 'edit' | 'empty';
@@ -108,6 +127,7 @@ const STATE_LABEL: Record<WizardState, string> = {
   new: t('wiz.new'),
   exists: t('wiz.inPlan'),
   over: t('wiz.overLimit'),
+  update: t('wiz.update'),
 };
 
 function srOnly(text: string): HTMLElement {
@@ -172,10 +192,14 @@ class CardWizard {
     this.app = app;
     this.host = host;
     this.opts = opts;
-    const preset = defaultCardMethod(getSettings());
-    this.mode = preset && (WIZARD_MODES as readonly string[]).includes(preset)
-      ? (preset as WizardMode)
-      : 'flashcard';
+    if (opts.target) {
+      this.mode = opts.target.mode;
+    } else {
+      const preset = defaultCardMethod(getSettings());
+      this.mode = preset && (WIZARD_MODES as readonly string[]).includes(preset)
+        ? (preset as WizardMode)
+        : 'flashcard';
+    }
   }
 
   open(): void {
@@ -220,6 +244,13 @@ class CardWizard {
     const clean = (Array.isArray(raw) ? raw : []).filter((s) => String(s?.text ?? '').trim());
     if (!clean.length) {
       this.step = 'empty';
+      this.render();
+      return;
+    }
+    if (this.opts.target) {
+      /* 改原卡：这条本来就在计划里，不做查重与额度判断，直接进四选一 */
+      this.sources = clean;
+      this.step = 'pick';
       this.render();
       return;
     }
@@ -311,7 +342,7 @@ class CardWizard {
     if (this.step === 'edit') return t('wiz.confirmTitle');
     if (this.step === 'empty') return t('wiz.nothing');
     if (this.step === 'loading') return t('wiz.picking');
-    return t('wiz.chooseMode');
+    return this.opts.target ? t('ui.regenTitle') : t('wiz.chooseMode');
   }
 
   private renderHead(): HTMLElement {
@@ -359,7 +390,12 @@ class CardWizard {
       this.render();
     }, this.busy);
     const n = this.drafts.length;
-    add(t('wiz.addN', { n }), true, () => void this.submit(), this.busy || !n);
+    add(
+      this.opts.target ? t('cardflow.confirm') : t('wiz.addN', { n }),
+      true,
+      () => void this.submit(),
+      this.busy || !n,
+    );
     return foot;
   }
 
@@ -373,7 +409,7 @@ class CardWizard {
   private renderPick(body: HTMLElement): void {
     body.createEl('p', {
       cls: 'bzrv-wiz-lead',
-      text: t('wiz.modeHint'),
+      text: this.opts.target ? t('ui.regenBody') : t('wiz.modeHint'),
     });
     if (this.skipped > 0) {
       body.createDiv({
@@ -388,6 +424,7 @@ class CardWizard {
     picker.root.addEventListener('click', () => { this.mode = picker.getMode(); });
     body.appendChild(picker.root);
 
+    if (this.opts.target) return;
     const remember = body.createEl('label', { cls: 'bzrv-wiz-remember' });
     const box = remember.createEl('input');
     box.type = 'checkbox';
@@ -407,7 +444,10 @@ class CardWizard {
   }
 
   private renderEdit(body: HTMLElement): void {
-    body.createEl('p', { cls: 'bzrv-wiz-lead', text: t('wiz.confirmHint') });
+    body.createEl('p', {
+      cls: 'bzrv-wiz-lead',
+      text: this.opts.target ? t('wiz.updateHint') : t('wiz.confirmHint'),
+    });
     if (this.presetMode && this.step === 'edit') {
       body.createDiv({
         cls: 'bzrv-wiz-note',
@@ -913,7 +953,7 @@ class CardWizard {
       settings.reviewCardDefaultMethod = this.mode;
       await saveSettings().catch(() => undefined);
     }
-    if (modeNeedsAI(this.mode) && !(await aiReadyOrGuide(t('wiz.needAi')))) return;
+    if (!this.opts.target && modeNeedsAI(this.mode) && !(await aiReadyOrGuide(t('wiz.needAi')))) return;
     await this.generateAll();
   }
 
@@ -926,6 +966,11 @@ class CardWizard {
     this.clozeStates.clear();
     this.step = 'edit';
     this.render();
+
+    if (this.opts.target) {
+      await this.generateTarget();
+      return;
+    }
 
     const out: WizardDraft[] = [];
     for (let i = 0; i < this.sources.length; i += 1) {
@@ -942,6 +987,57 @@ class CardWizard {
     this.states = markWizardStates(out.map((d) => d.key), this.existing, this.quotaRemaining);
     this.generating = false;
     this.busy = false;
+    this.render();
+  }
+
+  /** 改原卡：四选一之后只出一条草稿；旧题面能复用就直接切 */
+  private async generateTarget(): Promise<void> {
+    const target = this.opts.target!;
+    const entry = await target.generate(this.mode);
+    if (this.cancelled) return;
+    if (!entry) {
+      this.generating = false;
+      this.busy = false;
+      this.step = 'pick';
+      this.render();
+      /* 先试再引导：换方式且旧题面还在时根本不该拦 AI 配置（2026-12-02 秒切换口径）。
+         真的没生成出来，再按旧流程问一次 AI 配置。 */
+      if (modeNeedsAI(this.mode) && !(await aiReadyOrGuide(t('ui.regenNeedsAi')))) return;
+      notice(t('ui.regenFailed'), 'warning');
+      return;
+    }
+    if (entry.reused) {
+      const ok = await target.apply(entry);
+      this.generating = false;
+      this.busy = false;
+      if (!ok) {
+        this.step = 'pick';
+        this.render();
+        notice(t('ui.regenFailed'), 'warning');
+        return;
+      }
+      notice(t('ui.modeSwitched', { mode: modeLabelOf(this.mode) }), 'success');
+      try {
+        await target.applied?.();
+      } catch {
+        /* 刷新失败不影响已经写回的内容 */
+      }
+      this.close();
+      return;
+    }
+    const src = this.sources[0];
+    if (!src) {
+      this.generating = false;
+      this.busy = false;
+      this.step = 'pick';
+      this.render();
+      return;
+    }
+    this.drafts = [wizardDraftOf(src, this.mode, entry.draft)];
+    this.states = ['update'];
+    this.generating = false;
+    this.busy = false;
+    this.step = 'edit';
     this.render();
   }
 
@@ -1094,6 +1190,37 @@ class CardWizard {
     const bad = this.validate();
     if (bad) {
       notice(bad, 'warning');
+      return;
+    }
+    if (this.opts.target) {
+      const d = this.drafts[0];
+      if (!d) return;
+      if (d.mode === 'cloze') {
+        const st = this.clozeState(d);
+        d.cloze = rangesToCloze(st.plain, st.spans);
+      }
+      this.busy = true;
+      this.render();
+      try {
+        const ok = await this.opts.target.apply({ reused: false, draft: wizardDraftToContent(d) });
+        this.busy = false;
+        if (!ok) {
+          notice(t('ui.regenFailed'), 'warning');
+          this.render();
+          return;
+        }
+        notice(t('ui.regenDone'), 'success');
+        try {
+          await this.opts.target.applied?.();
+        } catch {
+          /* 刷新失败不影响已经写回的内容 */
+        }
+        this.close();
+      } catch {
+        this.busy = false;
+        this.render();
+        notice(t('ui.regenFailed'), 'warning');
+      }
       return;
     }
     const fresh = this.drafts.filter((_, i) => this.states[i] !== 'exists');
