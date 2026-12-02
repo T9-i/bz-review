@@ -1,25 +1,21 @@
 /**
- * 管理页的行内浮层：详情抽屉 + 220px「更多」菜单（原型 s2 / s3）。
+ * 管理页与队列共用的条目菜单。
  *
- * 两者都只在管理页内使用：抽屉挂在 `.bzrv-page-body` 的可见区域内，
- * 菜单挂到 body 用 fixed 定位；所有关闭路径都收在一处，避免重绘后残留。
- * 仓库硬约束：禁止悬停气泡属性，禁用项的原因只在点击时用通知说明。
+ * 2026-12-02：改用 Obsidian 内置 `Menu`，桌面右键、移动端长按都走宿主菜单；
+ * 不再自绘 220px 浮层，避免和 Obsidian 原生菜单两套观感。
  */
-import type { App } from 'obsidian';
+import { Menu } from 'obsidian';
 import type { ReviewItem } from './data';
-import { notice } from '../core/notice';
-import { esc, iconSpan } from '../core/ui/str';
-import { mountIcons } from '../core/ui';
-import { setMarkup } from '../core/ui/markup';
-import { escManager } from '../core/esc-manager';
-import { markOwned } from '../core/scope';
-import { topifyZ } from '../core/z-order';
+import { esc } from '../core/ui/str';
 import { deckOf, tagsOf } from './deck';
 import { cardModeLabel } from './card-mode-meta';
 import { isBuried } from './card-manager';
+import { openRichDialog } from './manager-dialog-shell';
 import { t } from '../i18n';
 
 const DAY = 86400000;
+/** 宿主原生菜单挂在 body；管理面板自身 z-index 更高，菜单必须抬到面板之上 */
+const NATIVE_MENU_Z = '100020';
 
 function day0(ms: number): number {
   const d = new Date(ms);
@@ -56,246 +52,159 @@ export interface ManagerMenuAction {
   sepBefore?: boolean;
 }
 
-/** 打开行内「更多」菜单；返回关闭函数（调用方一般不用，关闭由点外/Esc/滚动负责） */
+/**
+ * 宿主原生菜单挂在 body 上，Esc 会先被插件面板的键盘处理看到，导致菜单关闭的同时
+ * 整个面板也退出。菜单开着时在捕获阶段拦下 Esc，只关菜单。
+ */
+export function guardNativeMenuEscape(menu: Menu): () => void {
+  const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
+  let done = false;
+  const cleanup = (): void => {
+    if (done) return;
+    done = true;
+    document.removeEventListener('keydown', onKey, true);
+    document.removeEventListener('pointerdown', onDown, true);
+  };
+  const onKey = (ev: KeyboardEvent): void => {
+    if (ev.key !== 'Escape') return;
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    cleanup();
+    menu.hide();
+  };
+  /* 菜单项点击 / 点外关闭不一定触发 onHide，补一条 pointerdown 清理；
+     否则守卫会一直吞掉后续 Esc，让面板关不掉。 */
+  const onDown = (ev: PointerEvent): void => {
+    const target = ev.target;
+    if (menuEl && target instanceof Node && menuEl.contains(target)) return;
+    window.setTimeout(cleanup, 0);
+  };
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('pointerdown', onDown, true);
+  /* onHide 可能在原生菜单自己的 Escape 处理里同步触发；此时若立刻摘监听，
+     同一个 Escape 还会继续冒泡到面板的 escManager，把面板一并关掉。
+     延后一拍清理，让当前这次 Escape 仍由守卫拦住。 */
+  menu.onHide(() => window.setTimeout(cleanup, 0));
+  return cleanup;
+}
+
+/** 打开条目菜单；桌面用右键坐标，移动端长按用触点坐标。 */
 export function openManagerRowMenu(opts: {
-  anchor: HTMLElement;
+  anchor?: HTMLElement;
+  point?: { x: number; y: number };
   actions: readonly ManagerMenuAction[];
   onAction: (act: string) => void;
 }): () => void {
-  const oldScrim = document.querySelector<HTMLElement>('[data-mgr-menu-scrim]');
-  const oldMenu = document.querySelector<HTMLElement>('[data-mgr-menu]');
-  oldScrim?.remove();
-  oldMenu?.remove();
-
-  const scrim = createDiv();
-  scrim.className = 'bzrv-mgr-menu-scrim';
-  scrim.dataset.mgrMenuScrim = '1';
-  markOwned(scrim);
-  const menu = createDiv();
-  menu.className = 'bzrv-mgr-menu';
-  menu.dataset.mgrMenu = '1';
-  menu.setAttribute('role', 'menu');
-  markOwned(menu);
+  const menu = new Menu();
+  const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
+  if (menuEl) menuEl.style.zIndex = NATIVE_MENU_Z;
+  const releaseMenu = guardNativeMenuEscape(menu);
   for (const a of opts.actions) {
-    if (a.sepBefore) menu.createDiv({ cls: 'bzrv-mgr-menu-sep' });
-    const btn = createEl('button');
-    btn.type = 'button';
-    btn.className = 'bzrv-mgr-menu-item' + (a.danger ? ' is-danger' : '') + (a.disabled ? ' is-disabled' : '');
-    btn.dataset.act = a.act;
-    btn.setAttribute('role', 'menuitem');
-    if (a.disabled) btn.setAttribute('aria-disabled', 'true');
-    const ic = createSpan({ cls: 'bzrv-mgr-menu-ic' });
-    const icon = document.createElement('i');
-    icon.dataset.lucide = a.icon;
-    ic.appendChild(icon);
-    btn.appendChild(ic);
-    btn.createSpan({ cls: 'bzrv-mgr-menu-txt', text: a.label });
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (a.disabled) {
-        notice(a.reason || '这个动作当前不可用', 'warning');
-        return;
-      }
-      close();
-      opts.onAction(a.act);
+    if (a.sepBefore) menu.addSeparator();
+    menu.addItem((item) => {
+      item.setTitle(a.label);
+      if (a.icon) item.setIcon(a.icon);
+      item.setDisabled(!!a.disabled);
+      if (a.danger) item.setWarning(true);
+      item.onClick(() => {
+        releaseMenu();
+        opts.onAction(a.act);
+      });
     });
-    menu.appendChild(btn);
   }
-  markOwned(scrim);
-  document.body.appendChild(scrim);
-  markOwned(menu);
-  document.body.appendChild(menu);
-  topifyZ(scrim, menu);
-  mountIcons(menu);
-
-  const anchor = opts.anchor.getBoundingClientRect();
-  const rect = menu.getBoundingClientRect();
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  if (vw < 560) {
-    menu.classList.add('is-sheet');
-    menu.setCssProps({
-      left: '12px',
-      right: '12px',
-      bottom: '12px',
-      width: 'auto',
-      top: 'auto',
+  if (opts.point) {
+    menu.showAtPosition({ x: Math.round(opts.point.x), y: Math.round(opts.point.y) });
+  } else if (opts.anchor) {
+    const rect = opts.anchor.getBoundingClientRect();
+    menu.showAtPosition({
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 4),
+      width: Math.round(rect.width),
     });
-  } else {
-    const gap = 8;
-    let left = anchor.left - rect.width - gap;
-    if (left < gap) left = Math.min(vw - rect.width - gap, anchor.right + gap);
-    let top = anchor.top + anchor.height / 2 - rect.height / 2;
-    top = Math.max(gap, Math.min(vh - rect.height - gap, top));
-    menu.setCssProps({ left: `${Math.round(left)}px`, top: `${Math.round(top)}px` });
   }
-
-  let closed = false;
-  let armed = false;
-  const onKey = (e: KeyboardEvent): void => {
-    if (e.key === 'Escape') close();
+  return () => {
+    releaseMenu();
+    menu.hide();
   };
-  const onScroll = (): void => {
-    if (armed) close();
-  };
-  const onResize = (): void => {
-    if (armed) close();
-  };
-  function close(): void {
-    if (closed) return;
-    closed = true;
-    scrim.remove();
-    menu.remove();
-    document.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('scroll', onScroll, true);
-    window.removeEventListener('resize', onResize);
-  }
-  scrim.addEventListener('pointerdown', close);
-  menu.addEventListener('pointerdown', (e) => e.stopPropagation());
-  document.addEventListener('keydown', onKey, true);
-  window.addEventListener('scroll', onScroll, true);
-  window.addEventListener('resize', onResize);
-  /* 开菜单时的布局回流 / scrollIntoView 会补发一次 scroll；这段宽限期只挡开菜单自身引发的滚动，
-     之后的用户滚动照常关闭。 */
-  window.setTimeout(() => {
-    armed = true;
-  }, 220);
-  return close;
 }
 
 export interface ManagerDrawerHandlers {
   onEdit: () => void;
   onRegen: () => void;
-  onMore: (anchor: HTMLElement) => void;
   onRemove: () => void;
   onOpenSource: () => void;
 }
 
-/** 打开行详情抽屉；host 传 `.bzrv-page-body`，抽屉只盖住可见内容区 */
+/**
+ * 打开条目详情。2026-12-02 起从右侧抽屉改为居中弹窗，壳与 s4–s10 共用
+ * `.bzrv-mgd-*`，不再让同一个管理页出现两种弹窗语言。
+ */
 export function openManagerDrawer(opts: {
-  app: App;
   item: ReviewItem;
-  host: HTMLElement;
   handlers: ManagerDrawerHandlers;
 }): () => void {
-  const { item, host, handlers } = opts;
-  const old = host.querySelector<HTMLElement>('[data-mgr-drawer]');
-  old?.remove();
-  host.classList.add('is-mgr-drawer');
-
-  const scrim = createDiv();
-  scrim.className = 'bzrv-mgr-drawer-scrim';
-  scrim.dataset.mgrDrawerScrim = '1';
-  const drawer = createEl('aside');
-  drawer.className = 'bzrv-mgr-drawer';
-  drawer.dataset.mgrDrawer = '1';
-  drawer.setAttribute('role', 'dialog');
-  drawer.setAttribute('aria-modal', 'true');
-
+  const { item, handlers } = opts;
   const card = item.card;
-  const mode = card ? cardModeLabel(card.mode ?? 'flashcard') : '笔记';
+  const mode = card ? cardModeLabel(card.mode ?? 'flashcard') : t('mgr.noteMode');
   const title = card?.displayTitle || item.name || String(card?.text ?? '').slice(0, 40) || item.filePath;
   const deck = deckOf(item);
   const sub = [deck, card?.chapterTitle].filter(Boolean).join(' · ');
   const front = card
-    ? card.qa?.q || card.frontHint || String(card.text ?? '').slice(0, 160)
+    ? card.qa?.q || card.frontHint || String(card.text ?? '').slice(0, 220)
     : item.name;
   const back = card
     ? card.qa?.a || String(card.text ?? '') || ''
     : '';
   const comment = card?.comment || '';
   const tags = tagsOf(item);
-  const hist = (item.reviewHistory || []).slice(-3).reverse();
+  const hist = (item.reviewHistory || []).slice(-4).reverse();
+  const histHasR = hist.some((h) => h.R != null);
   const stability = Number(item.stability);
   const difficulty = Number(item.difficulty);
 
-  setMarkup(drawer, `
-    <div class="bzrv-mgr-drawer-head">
-      <div class="bzrv-mgr-drawer-kick">${card ? t('drawer.card') : t('drawer.note')} · ${esc(mode)}</div>
-      <div class="bzrv-mgr-drawer-title">${esc(title)}</div>
-      <div class="bzrv-mgr-drawer-sub">${esc(sub)}</div>
-      <button class="bzrv-mgr-drawer-x" data-drawer-act="close"><span class="bzrv-sr-only">${t('drawer.close')}</span><span aria-hidden="true">×</span></button>
+  const bodyHtml = `<div class="bzrv-mgr-detail">
+    <div class="bzrv-mgr-detail-tabs"><button class="is-on" data-drawer-pane="front">${t('drawer.front')}</button><button data-drawer-pane="back">${t('drawer.back')}</button></div>
+    <div class="bzrv-mgr-detail-prev" data-drawer-preview>
+      <div class="bzrv-mgr-detail-pane is-on" data-pane="front"><div class="bzrv-mgr-detail-quote">${esc(front)}</div><div class="bzrv-mgr-detail-meta">${esc(t('drawer.waiting', { mode }))}</div></div>
+      <div class="bzrv-mgr-detail-pane" data-pane="back"><div class="bzrv-mgr-detail-quote is-small">${esc(back || t('drawer.noAnswer'))}</div>${comment ? `<div class="bzrv-mgr-detail-answer">${esc(t('drawer.thought', { text: comment }))}</div>` : ''}</div>
     </div>
-    <div class="bzrv-mgr-drawer-body">
-      <div class="bzrv-mgr-drawer-tabs"><button class="is-on" data-drawer-pane="front">${t('drawer.front')}</button><button data-drawer-pane="back">${t('drawer.back')}</button></div>
-      <div class="bzrv-mgr-drawer-prev" data-drawer-preview>
-        <div class="bzrv-mgr-drawer-pane is-on" data-pane="front"><div class="bzrv-mgr-drawer-quote">${esc(front)}</div><div class="bzrv-mgr-drawer-meta">${esc(t('drawer.waiting', { mode }))}</div></div>
-        <div class="bzrv-mgr-drawer-pane" data-pane="back"><div class="bzrv-mgr-drawer-quote is-small">${esc(back || t('drawer.noAnswer'))}</div>${comment ? `<div class="bzrv-mgr-drawer-answer">${esc(t('drawer.thought', { text: comment }))}</div>` : ''}</div>
-      </div>
-      <div class="bzrv-mgr-drawer-sec"><h4>${t('drawer.memory')}</h4><div class="bzrv-mgr-drawer-grid">
-        <div class="bzrv-mgr-drawer-stat"><b>${esc(dueLine(item))}</b><span>${t('drawer.nextDue')}</span></div>
-        <div class="bzrv-mgr-drawer-stat"><b>${Number.isFinite(stability) ? t('drawer.dayUnit', { n: stability.toFixed(1) }) : '—'}</b><span>${t('drawer.stability')}</span></div>
-        <div class="bzrv-mgr-drawer-stat"><b>${Number.isFinite(difficulty) ? `${difficulty.toFixed(1)} / 10` : '—'}</b><span>${t('drawer.difficulty')}</span></div>
-        <div class="bzrv-mgr-drawer-stat"><b>${t('mgr.reviewTimes', { n: Number(item.totalReviews) || 0 })}</b><span>${item.lastReviewed ? t('drawer.lastReview', { date: dateText(item.lastReviewed) }) : t('drawer.neverReviewed')}</span></div>
-      </div></div>
-      <div class="bzrv-mgr-drawer-sec"><h4>${t('drawer.recent')}</h4><div class="bzrv-mgr-drawer-hist">${
-        hist.length
-          ? hist.map((h) => `<div class="bzrv-mgr-drawer-hrow"><time>${esc(dateText(h.timestamp))}</time><span class="bzrv-mgr-drawer-rate">${esc(ratingText(h.rating))}</span><em>${h.R != null ? `R ${Math.round(Number(h.R) * 100)}%` : '—'}</em></div>`).join('')
-          : `<div class="bzrv-mgr-drawer-empty">${t('drawer.noHistory')}</div>`
-      }</div></div>
-      <div class="bzrv-mgr-drawer-sec"><h4>${t('drawer.belong')}</h4><div class="bzrv-mgr-drawer-tags"><span class="bzrv-mgr-drawer-tag is-deck">${esc(deck)}</span>${tags.map((tag) => `<span class="bzrv-mgr-drawer-tag">${esc(tag)}</span>`).join('')}</div><div class="bzrv-mgr-drawer-source">${esc(card ? t('drawer.source', { source: [card.bookTitle || 'Reader', card.chapterTitle].filter(Boolean).join(' · ') }) : t('drawer.file', { path: item.filePath }))}</div></div>
-    </div>
-    <div class="bzrv-mgr-drawer-acts">
-      <button class="bzrv-btn bzrv-btn--primary" data-drawer-act="edit">${iconSpan('pencil', 'bzrv-mgr-ic')}${card ? t('drawer.edit') : t('drawer.openSource')}</button>
-      <div class="bzrv-mgr-drawer-row2">
-        <button class="bzrv-btn" data-drawer-act="regen"${card ? '' : ' disabled'}>${iconSpan('sparkles', 'bzrv-mgr-ic')}${t('drawer.regen')}</button>
-        <button class="bzrv-btn" data-drawer-act="more">${iconSpan('ellipsis', 'bzrv-mgr-ic')}${t('drawer.more')}</button>
-      </div>
-      <button class="bzrv-mgr-drawer-danger" data-drawer-act="remove">${t('drawer.remove')}</button>
-    </div>`);
-  host.appendChild(scrim);
-  host.appendChild(drawer);
+    <div class="bzrv-mgr-detail-sec"><h4>${t('drawer.memory')}</h4><div class="bzrv-mgr-detail-grid">
+      <div class="bzrv-mgr-detail-stat"><b>${esc(dueLine(item))}</b><span>${t('drawer.nextDue')}</span></div>
+      <div class="bzrv-mgr-detail-stat"><b>${Number.isFinite(stability) ? t('drawer.dayUnit', { n: stability.toFixed(1) }) : '—'}</b><span>${t('drawer.stability')}</span></div>
+      <div class="bzrv-mgr-detail-stat"><b>${Number.isFinite(difficulty) ? `${difficulty.toFixed(1)} / 10` : '—'}</b><span>${t('drawer.difficulty')}</span></div>
+      <div class="bzrv-mgr-detail-stat"><b>${t('mgr.reviewTimes', { n: Number(item.totalReviews) || 0 })}</b><span>${item.lastReviewed ? t('drawer.lastReview', { date: dateText(item.lastReviewed) }) : t('drawer.neverReviewed')}</span></div>
+    </div></div>
+    <div class="bzrv-mgr-detail-sec"><h4>${t('drawer.recent')}</h4><div class="bzrv-mgr-detail-hist">${
+      hist.length
+        ? hist.map((h) => `<div class="bzrv-mgr-detail-hrow"><time>${esc(dateText(h.timestamp))}</time><span class="bzrv-mgr-detail-rate">${esc(ratingText(h.rating))}</span>${histHasR && h.R != null ? `<em>R ${Math.round(Number(h.R) * 100)}%</em>` : ''}</div>`).join('')
+        : `<div class="bzrv-mgr-detail-empty">${t('drawer.noHistory')}</div>`
+    }</div></div>
+    <div class="bzrv-mgr-detail-sec"><h4>${t('drawer.belong')}</h4><div class="bzrv-mgr-detail-tags"><span class="bzrv-mgr-detail-tag is-deck">${esc(deck)}</span>${tags.map((tag) => `<span class="bzrv-mgr-detail-tag">${esc(tag)}</span>`).join('')}</div><div class="bzrv-mgr-detail-source">${esc(card ? t('drawer.source', { source: [card.bookTitle || 'Reader', card.chapterTitle].filter(Boolean).join(' · ') }) : t('drawer.file', { path: item.filePath }))}</div></div>
+  </div>`;
 
-  const escHandle = escManager.register('bzrv-review-mgr-drawer', {
-    isVisible: () => drawer.isConnected,
-    close: () => close(),
+  let closeDialog = (): void => {};
+  const dialog = openRichDialog({
+    kicker: card ? t('drawer.card') : t('drawer.note'),
+    title,
+    sub,
+    size: 'wide',
+    bodyHtml,
+    actions: [
+      { label: t('drawer.remove'), kind: 'danger', onClick: () => { closeDialog(); handlers.onRemove(); } },
+      { label: t('drawer.regen'), icon: 'sparkles', disabled: !card, onClick: () => { if (!card) return; closeDialog(); handlers.onRegen(); } },
+      { label: card ? t('drawer.edit') : t('drawer.openSource'), kind: 'primary', icon: 'pencil', onClick: () => { closeDialog(); if (card) handlers.onEdit(); else handlers.onOpenSource(); } },
+    ],
   });
-  let closed = false;
-  function close(): void {
-    if (closed) return;
-    closed = true;
-    escHandle.unregister();
-    scrim.remove();
-    drawer.remove();
-    host.classList.remove('is-mgr-drawer');
-  }
-  scrim.addEventListener('pointerdown', close);
-  drawer.addEventListener('pointerdown', (e) => e.stopPropagation());
-  drawer.querySelectorAll<HTMLElement>('[data-drawer-pane]').forEach((tab) => {
+  closeDialog = dialog.close;
+
+  dialog.body.querySelectorAll<HTMLElement>('[data-drawer-pane]').forEach((tab) => {
     tab.addEventListener('click', () => {
       const pane = tab.dataset.drawerPane;
-      drawer.querySelectorAll<HTMLElement>('[data-drawer-pane]').forEach((x) => x.classList.toggle('is-on', x === tab));
-      drawer.querySelectorAll<HTMLElement>('[data-drawer-preview] [data-pane]').forEach((x) => x.classList.toggle('is-on', x.getAttribute('data-pane') === pane));
+      dialog.body.querySelectorAll<HTMLElement>('[data-drawer-pane]').forEach((x) => x.classList.toggle('is-on', x === tab));
+      dialog.body.querySelectorAll<HTMLElement>('[data-drawer-preview] [data-pane]').forEach((x) => x.classList.toggle('is-on', x.getAttribute('data-pane') === pane));
     });
   });
-  drawer.querySelectorAll<HTMLElement>('[data-drawer-act]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const act = btn.dataset.drawerAct;
-      if (act === 'close') return close();
-      if (act === 'edit') {
-        close();
-        if (card) handlers.onEdit();
-        else handlers.onOpenSource();
-        return;
-      }
-      if (act === 'regen') {
-        if (!card) return;
-        close();
-        handlers.onRegen();
-        return;
-      }
-      if (act === 'more') {
-        handlers.onMore(btn);
-        return;
-      }
-      if (act === 'remove') {
-        close();
-        handlers.onRemove();
-      }
-    });
-  });
-  return close;
+  return dialog.close;
 }
 
 function ratingText(rating: string): string {

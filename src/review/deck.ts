@@ -100,8 +100,10 @@ export interface ItemFilter {
   /** 关键字：匹配标题、文件名、卡片原文 */
   query?: string;
   kind?: 'all' | 'note' | 'card';
-  /** 牌组（文件夹）或 #标签，空 = 不限 */
+  /** 牌组（文件夹），空 = 不限 */
   deck?: string;
+  /** 标签（不含 #），空 = 不限；与牌组是两个独立维度 */
+  tag?: string;
   /** 只看某一状态（与三区列同口径的粗筛） */
   status?: StatusFilter;
 }
@@ -126,20 +128,21 @@ export function applyFilter(items: readonly ReviewItem[], filter: ItemFilter = {
   const q = String(filter.query ?? '').trim();
   const kind = filter.kind ?? 'all';
   const deck = String(filter.deck ?? '').trim();
+  const tag = String(filter.tag ?? '').trim().replace(/^#/, '').toLowerCase();
   const kept = items.filter((it) => {
     if (kind === 'note' && isCardItem(it)) return false;
     if (kind === 'card' && !isCardItem(it)) return false;
     if (deck) {
       if (deck.startsWith('#')) {
-        /* #标签筛选：按条目自己的标签匹配（自建 tags + 运行时元数据标签由调用方
-           合并进 item.tags，见 data.loadItems）。旧代码这里只按牌组名比，
-           以 # 开头的筛选把所有条目过滤光——真实 bug，2026-11-20 修复。 */
+        /* 兼容旧调用：deck 字段里带 # 仍按标签匹配。新界面把「牌组」和「标签」
+           拆成两个筛选字段，不再让同一个下拉混装两种维度。 */
         const want = deck.slice(1).trim().toLowerCase();
-        if (!tagsOf(it).some((t) => t.toLowerCase() === want)) return false;
+        if (!tagsOf(it).some((tagName) => tagName.toLowerCase() === want)) return false;
       } else if (deckOf(it) !== deck) {
         return false;
       }
     }
+    if (tag && !tagsOf(it).some((tagName) => tagName.toLowerCase() === tag)) return false;
     if (!matchesQuery(it, q)) return false;
     return true;
   });

@@ -92,7 +92,7 @@ export interface ReviewCardInput {
    */
   aiText?: string;
   comment?: string;
-  /** 回到原文的链接（obsidian:// 协议串） */
+  /** 出处链接（obsidian:// 协议串）；复习界面 2026-12-02 起不放入口，字段保留 */
   backlink?: string;
   /** 笔记选段出处（path + 字符范围）：bz Reader 文件夹/选字入口交来的卡带它 */
   sourceNote?: { path: string; from: number; to: number };

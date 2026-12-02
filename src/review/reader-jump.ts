@@ -5,8 +5,8 @@
  * 所以这里补一条兜底链。真正的协议拼装仍由 core/reader-link.readerJumpUrl 负责，
  * 通过参数注入进来，避免纯层 import obsidian。
  *
- * 注意：协议只能按原文片段定位到那一句，不能按高亮 id 还原高亮色——
- * 界面文案用「回到原文」，不要说成「高亮定位」。
+ * 注意：协议只能按原文片段定位到那一句，不能按高亮 id 还原高亮色。
+ * 复习界面 2026-12-02 起不再放「回到原文」入口；本模块保留，数据结构不变。
  */
 
 const KEY_PREFIX = 'reader:';
@@ -33,7 +33,7 @@ export interface JumpCardLike {
   text?: string;
   chapterTitle?: string;
   backlink?: string;
-  /** 笔记选段出处：有它也能「回到原文」，不该因为没 reader key 就不显示按钮 */
+  /** 笔记选段出处：有它也能拼出链接（复习界面已不放入口，数据仍保留） */
   sourceNote?: { path: string; from: number; to: number };
 }
 

@@ -84,11 +84,11 @@ export interface ReviewCard {
   frontHint?: string;
   /** 用户当时的想法 */
   comment?: string;
-  /** 回到原文的链接（obsidian:// 协议串） */
+  /** 出处链接（obsidian:// 协议串）；复习界面 2026-12-02 起不放入口，字段保留 */
   backlink?: string;
   /**
    * 笔记选段的出处：库里笔记路径 + 加入时的字符范围（review/note-source.ts）。
-   * 有它「回到原文」才不只是打开文件，而是把那一段重新选中给人看。
+   * 有它才能把选中那一段重新选中；入口已撤，出处数据保留。
    */
   sourceNote?: { path: string; from: number; to: number };
   /**

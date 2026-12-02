@@ -319,6 +319,19 @@
 .bzrv-input:disabled { opacity: 0.5; cursor: not-allowed; }
 .bzrv-input--error { border-color: var(--bzrv-danger); }
 .bzrv-input--error:focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--bzrv-danger) 20%, transparent); }
+/* 原生 select 统一补下拉指示：text-3 画 V，不依赖图标字体，明暗主题都跟随 */
+select.bzrv-input {
+  appearance: none;
+  padding-right: 27px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(50% - 1px),
+    calc(100% - 9px) calc(50% - 1px);
+  background-size: 6px 6px, 6px 6px;
+  background-repeat: no-repeat;
+}
 textarea.bzrv-input { height: auto; min-height: 80px; padding: 8px 10px; line-height: var(--bzrv-leading-normal); resize: vertical; }
 
 /* 带前缀图标的输入框 */
@@ -352,7 +365,7 @@ textarea.bzrv-input { height: auto; min-height: 80px; padding: 8px 10px; line-he
 }
 .bzrv-empty-ic { width: 36px; height: 36px; color: var(--bzrv-text-3); margin-bottom: 4px; }
 .bzrv-empty-title { font-size: var(--bzrv-font-body); font-weight: 600; color: var(--bzrv-text-2); }
-.bzrv-empty-desc { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); max-width: 280px; }
+.bzrv-empty-desc { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); max-width: 280px; text-wrap: pretty; }
 /* 空态按钮多（视频 / Anki / 阅读器）：窄屏必须能折行，
    否则整行溢出、最右那颗被裁掉点不到 */
 .bzrv-empty .bzrv-btn-row { margin-top: 12px; flex-wrap: wrap; justify-content: center; }
@@ -713,7 +726,7 @@ textarea.bzrv-input { height: auto; min-height: 80px; padding: 8px 10px; line-he
   margin-bottom: 12px;
   flex-shrink: 0;
 }
-.bzrv-dialog-title { font-size: var(--bzrv-font-emphasis); font-weight: var(--bzrv-weight-semibold); color: var(--bzrv-text-1); }
+.bzrv-dialog-title { font-size: 15.5px; line-height: 1.35; letter-spacing: -.01em; font-weight: var(--bzrv-weight-semibold); color: var(--bzrv-text-1); }
 .bzrv-dialog-body { display: flex; flex-direction: column; min-height: 0; }
 
 /* 弹窗宽度档 + 统一头尾（[data-bzrv] 锚点，特异性压过 core/styles.css 的第二版壳） */
@@ -3021,7 +3034,7 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
 }
 .bzrv-su-label {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   font-size: var(--bzrv-font-caption);
   font-weight: 500;
   letter-spacing: 0.02em;
