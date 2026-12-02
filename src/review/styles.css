@@ -727,6 +727,12 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-review-bar-act { flex: 1 1 100%; justify-content: center; gap: 8px; flex-wrap: wrap; }
   .bzrv-review-bar-btn { font-size: 14.5px; padding: 10px 12px; min-height: 44px; }
 
+  /* 所有内嵌页统一让出底部浮动导航（52px + 8px 呼吸）+ 安全区：垫在面板壳上，
+     队列 / 统计 / 设置 / 历史都吃同一份，不再逐页各加。 */
+  .bzrv-panel-frame { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .bzrv-page-body { padding-bottom: 8px; }
+  .bzrv-page-body > .bzrv-settings-content.bzs-set-page { padding-bottom: 0; }
+
   /* ---- 数据内置页 / 复习历史弹窗（底行两条入口的落点，rem 小字同档抬升） ---- */
   .bzrv-stats-body .stat-cards { grid-template-columns: repeat(2, 1fr); }
   .bzrv-stats-body .stat-card .v { font-size: 22px; }

@@ -34,8 +34,9 @@ import { trapPanelFocus } from '../core/ui/focus-trap';
 import { notice, notify, notifyUndo, notifySaveError } from '../core/notice';
 import { openFlowDialog } from '../core/flow-dialog';
 import { escManager } from '../core/esc-manager';
-import { getSettings, tryGetSettings, panelSizePersist } from '../core/settings-provider';
-import { createAI } from '../core/ai';
+import { getSettings, tryGetSettings, panelSizePersist, saveSettings } from '../core/settings-provider';
+import { currentAnnouncement, refreshBzrData } from './ui/bzr-data';
+import { openAnnouncementDialog } from './ui/announcement-dialog';import { createAI } from '../core/ai';
 import { isMobileEnv } from '../core/mobile';
 import { uiEmpty, mountIcons, uiResizable } from '../core/ui';
 import { openVideoTutorial } from './ui/links-bridge';
@@ -437,6 +438,29 @@ export class UIManager {
     }
     this.motionBootPending = true; // 动效首屏编排由紧随的 renderEntries 消费
     await this.showQueue();
+    void this.maybeShowAnnouncement();
+  }
+
+  /** 公告：与更新日志同一份在线数据，按 id 只弹一次；过截止日不弹 */
+  private async maybeShowAnnouncement(): Promise<void> {
+    let announcement = currentAnnouncement();
+    if (!announcement) {
+      await refreshBzrData();
+      announcement = currentAnnouncement();
+    }
+    if (!announcement) return;
+    const s = tryGetSettings();
+    if (!s) return;
+    if (announcement.id === String(s.announcementSeenId || '')) return;
+    const prevSeen = s.announcementSeenId;
+    s.announcementSeenId = announcement.id;
+    try {
+      await saveSettings();
+    } catch {
+      s.announcementSeenId = prevSeen;
+      return;
+    }
+    openAnnouncementDialog(announcement);
   }
 
   hideMain(): void {

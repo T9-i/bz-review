@@ -86,6 +86,9 @@ export default interface BzSettings {
    */
   licenseSeenAt?: number;
 
+  /** 公告「已经给到哪一条」（本设备）；按 id 只弹一次，空串 = 没记过 */
+  announcementSeenId?: string;
+
   // ===== 复习 =====
   /** 有笔记到期待复习时自动提醒 */
   enableAutoNotify: boolean;
@@ -232,6 +235,7 @@ export const DEFAULT_SETTINGS: BzSettings = {
   accent: DEFAULT_ACCENT,
   licenseKey: '',
   revokedMark: null,
+  announcementSeenId: '',
 
   enableAutoNotify: true,
   forceQuizForReview: true,

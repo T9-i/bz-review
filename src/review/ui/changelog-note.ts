@@ -20,7 +20,7 @@ import { uiModal } from '../../core/ui/modal';
 import { escManager } from '../../core/esc-manager';
 import { allocZAbove } from '../../core/z-order';
 import { markOwned } from '../../core/scope';
-import { openVideoTutorial, openExternalUrl, REVIEW_REPO_URL, BZ_REPO_URL, GROUP_ID } from './links-bridge';
+import { openVideoTutorial, openExternalUrl, REVIEW_REPO_URL, BZ_REPO_URL, currentQqGroupNumber } from './links-bridge';
 import { changelogLang, isChinesePurchase } from '../../i18n';
 import { setHtml } from './set-html';
 import { esc, githubIcon } from './html-bridge';
@@ -644,7 +644,7 @@ function linksHtml(): string {
        ——与 bz Reader 的更新日志 footer 同款。 */
     ...(isChinesePurchase()
       ? [
-          { act: 'chgnqq', label: c.qqHint(GROUP_ID), icon: QQ_SVG },
+          { act: 'chgnqq', label: c.qqHint(currentQqGroupNumber()), icon: QQ_SVG },
           { act: 'chgnvideo', label: c.video, icon: BILI_SVG },
         ]
       : []),
