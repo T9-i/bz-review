@@ -179,7 +179,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
   const addRegionBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
   addRegionBtn.type = 'button';
   addRegionBtn.createSpan({ text: t('create.occl.add') });
-  occlTop.createSpan({ cls: 'bzrv-create-hint', text: t('create.occl.hint') });
+  occlPane.createDiv({ cls: 'bzrv-create-hint', text: t('create.occl.hint') });
 
   const canvas = occlPane.createDiv({ cls: 'bzrv-create-canvas' });
   const canvasImg = canvas.createEl('img', { cls: 'bzrv-create-canvas-img' });

@@ -43,7 +43,7 @@ export function openRichDialog(opts: {
 }): RichDialogHandle {
   document.querySelector<HTMLElement>('[data-mgd-overlay]')?.remove();
 
-  const overlay = document.createElement('div');
+  const overlay = createDiv();
   overlay.className = 'bzrv-mgd-overlay';
   overlay.dataset.mgdOverlay = '1';
   const size = opts.size && opts.size !== 'default' ? ` is-${opts.size}` : '';
@@ -69,12 +69,12 @@ export function openRichDialog(opts: {
   function setActions(actions: readonly RichDialogAction[]): void {
     footer.querySelectorAll('.bzrv-mgd-btn').forEach((el) => el.remove());
     for (const a of actions) {
-      const btn = document.createElement('button');
+      const btn = createEl('button');
       btn.type = 'button';
       btn.className = `bzrv-mgd-btn${a.kind && a.kind !== 'plain' ? ` is-${a.kind}` : ''}`;
       btn.disabled = !!a.disabled;
       if (a.icon) {
-        const i = document.createElement('i');
+        const i = createEl('i');
         i.dataset.lucide = a.icon;
         btn.appendChild(i);
       }

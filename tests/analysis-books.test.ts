@@ -74,16 +74,27 @@ describe('按书档案视图', () => {
 describe('卡片管理器视图', () => {
   const items = [card('a', '围城', '第一章'), { ...card('n', '', '', {}), kind: 'note', filePath: '课程/笔记.md', card: undefined } as unknown as ReviewItem];
 
-  it('管理器有搜索、筛选、牌组、批量与行内更多入口', () => {
-    const html = managerViewHtml(items, { now: NOW.getTime(), decks: ['围城', '课程'] });
-    for (const fld of ['mgr-q', 'mgr-pop-kind', 'mgr-pop-deck', 'mgr-pop-status']) {
+  it('管理器有搜索、筛选、排序入口、布局切换与批量入口', () => {
+    const html = managerViewHtml(items, { now: NOW.getTime(), decks: ['围城', '课程'], tags: ['重点'] });
+    for (const fld of ['mgr-q', 'mgr-pop-kind', 'mgr-pop-deck', 'mgr-pop-tag', 'mgr-pop-status', 'mgr-sort']) {
       expect(html).toContain(fld);
     }
-    for (const act of ['mgr-edit', 'mgr-more', 'mgr-filter', 'mgr-deck', 'mgr-bulk']) {
+    for (const act of ['mgr-sort', 'mgr-filter', 'mgr-layout', 'mgr-bulk']) {
       expect(html).toContain(`data-act="${act}"`);
     }
+    expect(html).not.toContain('data-act="mgr-deck"');
+    expect(html).not.toContain('data-act="mgr-edit"');
+    expect(html).not.toContain('data-act="mgr-more"');
     expect(html).toContain('围城');
     expect(html).toContain('课程');
+    expect(html).toContain('重点');
+  });
+
+  it('批量模式可在分类布局按牌组整组勾选', () => {
+    const html = managerViewHtml(items, { now: NOW.getTime(), decks: ['围城', '课程'], bulk: true });
+    expect(html).toContain('data-mgr-group-check="围城"');
+    expect(html).toContain('aria-checked="false"');
+    expect(managerViewHtml(items, { now: NOW.getTime(), decks: ['围城', '课程'] })).not.toContain('data-mgr-group-check');
   });
 
   it('纯图标控件用 bzrv-sr-only 藏名字，不挂悬停气泡属性', () => {

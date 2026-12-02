@@ -114,6 +114,27 @@ function rankListHTML(items: Array<{ name: string; sub: string; meta: string }>)
     </div>`).join('');
 }
 
+/** 近 7 天柱列：日期做 x 轴，次数标在柱顶。比 7 条全宽横条更像趋势，而不是一张表。 */
+function weekBarsHTML(days: DayCount[]): string {
+  const max = Math.max(1, ...days.map((d) => d.count));
+  const wd = locale() === 'zh'
+    ? ['日', '一', '二', '三', '四', '五', '六']
+    : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const cols = days.map((d, i) => {
+    const h = d.count > 0 ? Math.max(7, Math.round((d.count / max) * 100)) : 0;
+    const dt = new Date(`${d.date}T00:00:00`);
+    const dateLabel = `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8, 10))}`;
+    const isToday = i === days.length - 1;
+    return `<div class="week-col${isToday ? ' is-today' : ''}">
+      <span class="week-val">${d.count}</span>
+      <span class="week-track"><span class="week-fill" style="height:${h}%"></span></span>
+      <span class="week-date">${dateLabel}</span>
+      <span class="week-wd">${wd[dt.getDay()]}</span>
+    </div>`;
+  }).join('');
+  return `<div class="week-bars">${cols}</div>`;
+}
+
 /** 迷你柱列：24 小时 / 12 个月 / 未来 30 天都用它。高度按各自最大值归一 */
 function stripHTML(values: number[], labels: Array<string | null>): string {
   const max = Math.max(1, ...values);
@@ -394,9 +415,8 @@ function buildStatsHTML(app: App, items: ReviewItem[], stats: ReturnType<typeof 
   const timelineHTML = sectionHTML(t('stats.timeline'), 'history',
     rankListHTML(tlItems) + `<div class="bzrv-stats-hint">${t('stats.timelineHint')}</div>`);
 
-  // 最近 7 天（bar-row 水平条）
-  const daily7 = stats.daily7.map((d) => ({ label: d.date.slice(5).replace('-', '/'), value: d.count }));
-  const weekHTML = sectionHTML(t('stats.last7'), 'bar-chart-3', barRowHTML(daily7));
+  // 最近 7 天（柱列趋势）
+  const weekHTML = sectionHTML(t('stats.last7'), 'bar-chart-3', weekBarsHTML(stats.daily7));
 
   /* ── 加厚层 ──
      全部由 stats-rich 一次算完，这里只排版。口径与上面 6 张卡同一份数据，
