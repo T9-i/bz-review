@@ -1,0 +1,604 @@
+/* ============================================================
+ * bz · Anki 整包导入界面（review/apkg-import-ui.ts，2026-12-02）
+ *
+ * 两屏：设置（选牌组 / 遮罩 / 进度 / 归属）→ 预览（把差异摊开）→ 写盘。
+ * 解析、遮罩、排期都在 apkg-model.ts；这里只管把选择收上来、
+ * 把媒体落进 anki-media、把卡交给 addCards。
+ *
+ * 和「笔记纯文本」导入共用入口：那边只有文本，这边是整包，媒体随包带。
+ * ============================================================ */
+import type { App } from 'obsidian';
+import { notice } from '../core/notice';
+import { uiModal } from '../core/ui/modal';
+import { esc } from './ui/html-bridge';
+import { isPaid } from '../data/entitlement';
+import { t } from '../i18n/strings';
+import {
+  attachApkgMedia,
+  buildApkgCards,
+  computeApkgStats,
+  loadApkgMasks,
+  readApkgCollection,
+  type ApkgCollection,
+  type ApkgStats,
+  type ParsedApkgCard,
+} from './apkg-model';
+import { ApkgError, readApkgMedia, readApkgPackage, type ApkgPackage } from './apkg-package';
+import { ankiMediaDir, chooseApkgMediaTarget } from './anki-media';
+import type { ReviewDataManager } from './data';
+
+export interface PickedApkg {
+  name: string;
+  bytes: Uint8Array;
+}
+
+interface SetupState {
+  app: App;
+  dm: ReviewDataManager;
+  pkg: ApkgPackage;
+  col: ApkgCollection;
+  name: string;
+  selected: Set<number>;
+  keepMasks: boolean;
+  keepProgress: boolean;
+  placement: 'original' | 'merge';
+  mergeName: string;
+}
+
+const MAX_DECK_NAMES = 3;
+
+function deckNames(col: ApkgCollection): string {
+  const names = col.decks.slice(0, MAX_DECK_NAMES).map((d) => d.name);
+  return names.join('、') + (col.decks.length > MAX_DECK_NAMES ? ` 等 ${col.decks.length} 个` : '');
+}
+
+function selectedCollection(state: SetupState): ApkgCollection {
+  const notes = state.col.notes.filter((n) => state.selected.has(n.deckId));
+  const cids = new Set(notes.flatMap((n) => n.cards.map((c) => c.cid)));
+  const decks = state.col.decks.filter((d) => state.selected.has(d.id));
+  const revlog = state.col.revlog.filter((r) => cids.has(r.cid));
+  const col: ApkgCollection = { ...state.col, notes, decks, revlog, stats: state.col.stats };
+  col.stats = computeApkgStats(col);
+  return col;
+}
+
+function effective(state: SetupState, stats: ApkgStats): { masks: boolean; progress: boolean } {
+  return {
+    masks: state.keepMasks && stats.maskImages > 0,
+    progress: state.keepProgress && (stats.scheduledCards > 0 || stats.history > 0),
+  };
+}
+
+function cardsFor(state: SetupState, col: ApkgCollection, stats: ApkgStats): ParsedApkgCard[] {
+  const flags = effective(state, stats);
+  return buildApkgCards(col, { keepMasks: flags.masks, keepProgress: flags.progress });
+}
+
+function optionButton(
+  act: string,
+  value: string,
+  on: boolean,
+  title: string,
+  desc: string,
+): string {
+  return `
+    <button type="button" class="bzrv-apkg-opt${on ? ' is-on' : ''}" data-act="${act}" data-value="${value}" aria-pressed="${on}">
+      <span class="bzrv-apkg-opt-title">${esc(title)}</span>
+      <span class="bzrv-apkg-opt-desc">${esc(desc)}</span>
+      <span class="bzrv-apkg-opt-mark" aria-hidden="true">${on ? '✓' : ''}</span>
+    </button>`;
+}
+
+function setupHtml(state: SetupState): string {
+  const col = selectedCollection(state);
+  const stats = col.stats;
+  const cards = cardsFor(state, col, stats);
+  const flags = effective(state, stats);
+  const allOn = state.selected.size === state.col.decks.length;
+  const maskReady = stats.maskImages > 0;
+  const progressReady = stats.scheduledCards > 0 || stats.history > 0;
+
+  const deckRows = state.col.decks
+    .map((d) => {
+      const on = state.selected.has(d.id);
+      return `
+        <label class="bzrv-apkg-deck">
+          <input type="checkbox" data-act="apkg-deck" data-id="${d.id}" ${on ? 'checked' : ''}>
+          <span class="bzrv-apkg-deck-name">${esc(d.name)}</span>
+          <span class="bzrv-apkg-deck-count">${t('apkg.deckCount', { n: d.count })}</span>
+        </label>`;
+    })
+    .join('');
+
+  const maskSection = maskReady
+    ? `
+      <section class="bzrv-apkg-sec">
+        <div class="bzrv-apkg-sec-head">
+          <span class="bzrv-apkg-sec-title">${t('apkg.maskTitle')}</span>
+          <span class="bzrv-apkg-sec-hint">${t('apkg.maskIntro', { images: stats.maskImages, regions: stats.maskRegions })}</span>
+        </div>
+        <div class="bzrv-apkg-options">
+          ${optionButton('apkg-mask', 'keep', flags.masks, t('apkg.maskKeep'), t('apkg.maskKeepDesc'))}
+          ${optionButton('apkg-mask', 'drop', !flags.masks, t('apkg.maskDrop'), t('apkg.maskDropDesc'))}
+        </div>
+        ${stats.approxRegions ? `<p class="bzrv-apkg-note">${t('apkg.maskApprox', { n: stats.approxRegions })}</p>` : ''}
+      </section>`
+    : `
+      <section class="bzrv-apkg-sec">
+        <div class="bzrv-apkg-sec-head"><span class="bzrv-apkg-sec-title">${t('apkg.noMaskTitle')}</span></div>
+        <p class="bzrv-apkg-reason">${
+          stats.emptySvg > 0
+            ? t('apkg.noMaskEmpty', { n: stats.emptySvg })
+            : t('apkg.noMaskNone')
+        }</p>
+      </section>`;
+
+  const progressSection = progressReady
+    ? `
+      <section class="bzrv-apkg-sec">
+        <div class="bzrv-apkg-sec-head">
+          <span class="bzrv-apkg-sec-title">${t('apkg.progressTitle')}</span>
+          <span class="bzrv-apkg-sec-hint">${t('apkg.progressIntro', { scheduled: stats.scheduledCards, history: stats.history })}</span>
+        </div>
+        <div class="bzrv-apkg-options">
+          ${optionButton('apkg-progress', 'keep', flags.progress, t('apkg.progressKeep'), t('apkg.progressKeepDesc'))}
+          ${optionButton('apkg-progress', 'drop', !flags.progress, t('apkg.progressDrop'), t('apkg.progressDropDesc'))}
+        </div>
+        ${stats.overdue ? `<p class="bzrv-apkg-warn">${t('apkg.progressOverdue', { n: stats.overdue })}</p>` : ''}
+      </section>`
+    : `
+      <section class="bzrv-apkg-sec">
+        <div class="bzrv-apkg-sec-head"><span class="bzrv-apkg-sec-title">${t('apkg.noProgressTitle')}</span></div>
+        <p class="bzrv-apkg-reason">${t('apkg.noProgress', { n: stats.cards })}</p>
+      </section>`;
+
+  return `
+    <div class="bzrv-apkg">
+      <div class="bzrv-apkg-head">
+        <span class="bzrv-apkg-tag">APKG</span>
+        <div class="bzrv-apkg-head-text">
+          <p class="bzrv-apkg-name">${esc(state.name)}</p>
+          <p class="bzrv-apkg-meta">${t('apkg.fileMeta', {
+            decks: state.col.decks.length,
+            notes: state.col.notes.length,
+            cards: state.col.stats.cards,
+          })}</p>
+        </div>
+      </div>
+
+      <div class="bzrv-apkg-nums">
+        <span class="bzrv-apkg-num"><b>${stats.notes}</b><em>${t('apkg.statNotes')}</em></span>
+        <span class="bzrv-apkg-num"><b>${cards.length}</b><em>${t('apkg.statCards')}</em></span>
+        <span class="bzrv-apkg-num"><b>${state.pkg.media.size}</b><em>${t('apkg.statMedia')}</em></span>
+        <span class="bzrv-apkg-num"><b>${stats.history}</b><em>${t('apkg.statHistory')}</em></span>
+      </div>
+
+      <section class="bzrv-apkg-sec">
+        <div class="bzrv-apkg-sec-head bzrv-apkg-sec-head--row">
+          <span class="bzrv-apkg-sec-title">${t('apkg.pickDecks')}</span>
+          <button type="button" class="bzrv-apkg-link" data-act="apkg-all">${allOn ? t('apkg.noneDecks') : t('apkg.allDecks')}</button>
+        </div>
+        <div class="bzrv-apkg-decks">${deckRows}</div>
+      </section>
+
+      ${maskSection}
+      ${progressSection}
+
+      <section class="bzrv-apkg-sec">
+        <div class="bzrv-apkg-sec-head"><span class="bzrv-apkg-sec-title">${t('apkg.placement')}</span></div>
+        <div class="bzrv-apkg-seg" role="group">
+          <button type="button" class="${state.placement === 'original' ? 'is-on' : ''}" data-act="apkg-place" data-value="original">${t('apkg.placeOriginal')}</button>
+          <button type="button" class="${state.placement === 'merge' ? 'is-on' : ''}" data-act="apkg-place" data-value="merge">${t('apkg.placeMerge')}</button>
+        </div>
+        ${
+          state.placement === 'merge'
+            ? `<label class="bzrv-apkg-field"><span>${t('apkg.mergeName')}</span>
+                 <input type="text" class="bzrv-apkg-input" data-act="apkg-merge" value="${esc(state.mergeName)}" placeholder="${esc(t('apkg.mergePlaceholder'))}">
+               </label>`
+            : `<p class="bzrv-apkg-note">${esc(t('apkg.placeOriginalDesc'))}</p>`
+        }
+      </section>
+
+      <div class="bzrv-apkg-actions">
+        <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="apkg-cancel">${t('apkg.cancel')}</button>
+        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-next" ${cards.length ? '' : 'disabled'}>${t('apkg.next', { n: cards.length })}</button>
+      </div>
+    </div>`;
+}
+
+function mediaLine(stats: ApkgStats, flags: { masks: boolean }): string {
+  const audio = stats.audios ? t('apkg.audioPart', { n: stats.audios }) : '';
+  let svg = '';
+  if (!flags.masks) {
+    if (stats.emptySvg) svg = t('apkg.svgEmpty', { n: stats.emptySvg });
+    else if (stats.svgs) svg = t('apkg.svgDropped', { n: stats.svgs });
+  } else if (stats.svgs) {
+    svg = t('apkg.svgKept', { n: stats.svgs });
+  }
+  return t('apkg.previewMediaLine', {
+    images: stats.images,
+    refs: stats.refs,
+    audio,
+    svg,
+  });
+}
+
+function typeChips(cards: ParsedApkgCard[]): string {
+  const counts = {
+    qa: 0,
+    cloze: 0,
+    occlusion: 0,
+    media: 0,
+    image: 0,
+  };
+  for (const c of cards) {
+    if (c.syntax === 'occlusion') counts.occlusion += 1;
+    else if (c.syntax === 'cloze') counts.cloze += 1;
+    else if (c.syntax === 'qa') counts.qa += 1;
+    else if (c.card.text.trim()) counts.media += 1;
+    else counts.image += 1;
+  }
+  const rows: Array<[string, number]> = [
+    [t('apkg.typeQa'), counts.qa],
+    [t('apkg.typeCloze'), counts.cloze],
+    [t('apkg.typeOcclusion'), counts.occlusion],
+    [t('apkg.typeMedia'), counts.media],
+    [t('apkg.typeImage'), counts.image],
+  ];
+  return rows
+    .filter(([, n]) => n > 0)
+    .map(([label, n]) => `<span class="bzrv-apkg-chip">${esc(label)} <b>${n}</b></span>`)
+    .join('');
+}
+
+function previewHtml(state: SetupState, col: ApkgCollection, cards: ParsedApkgCard[]): string {
+  const stats = col.stats;
+  const flags = effective(state, stats);
+  const warnings: string[] = [];
+  const srcCards = stats.cards;
+  if (cards.length !== srcCards) warnings.push(t('apkg.warnExtraCards', { src: srcCards, out: cards.length }));
+  if (!isPaid() && cards.length > 50) warnings.push(t('apkg.warnQuota', { n: cards.length }));
+
+  const deck =
+    state.placement === 'merge'
+      ? t('apkg.previewDeckMerge', { name: state.mergeName.trim() || t('apkg.mergePlaceholder') })
+      : t('apkg.previewDeckOriginal', { names: deckNames(col) });
+
+  return `
+    <div class="bzrv-apkg bzrv-apkg--preview">
+      <div class="bzrv-apkg-head">
+        <span class="bzrv-apkg-tag">APKG</span>
+        <div class="bzrv-apkg-head-text">
+          <p class="bzrv-apkg-name">${esc(state.name)}</p>
+          <p class="bzrv-apkg-meta">${t('apkg.previewSummary', { notes: stats.notes, cards: cards.length })}</p>
+        </div>
+      </div>
+
+      <div class="bzrv-apkg-chips">${typeChips(cards)}</div>
+
+      <div class="bzrv-apkg-rows">
+        <div class="bzrv-apkg-row"><span>${t('apkg.previewDeck')}</span><b>${esc(deck)}</b></div>
+        <div class="bzrv-apkg-row"><span>${t('apkg.previewMedia')}</span><b>${esc(mediaLine(stats, flags))}</b></div>
+        <div class="bzrv-apkg-row"><span>${t('apkg.previewMask')}</span><b>${
+          flags.masks
+            ? esc(t('apkg.previewMaskKeep', { regions: stats.maskRegions, cards: cards.filter((c) => c.syntax === 'occlusion').length }))
+            : esc(t('apkg.previewMaskDrop'))
+        }</b></div>
+        <div class="bzrv-apkg-row"><span>${t('apkg.previewProgress')}</span><b>${
+          flags.progress
+            ? esc(t('apkg.previewProgressKeep', { n: stats.scheduledCards, history: stats.history }))
+            : esc(t('apkg.previewProgressDrop'))
+        }</b></div>
+      </div>
+
+      ${warnings.map((w) => `<p class="bzrv-apkg-warn">${esc(w)}</p>`).join('')}
+      ${
+        flags.masks && stats.approxRegions
+          ? `<p class="bzrv-apkg-note">${esc(t('apkg.maskApprox', { n: stats.approxRegions }))}</p>`
+          : ''
+      }
+
+      <div class="bzrv-apkg-actions">
+        <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="apkg-back">${t('apkg.previewAgain')}</button>
+        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-confirm">${t('apkg.confirm', { n: cards.length })}</button>
+      </div>
+    </div>`;
+}
+
+async function occupiedPaths(app: App, dir: string): Promise<string[]> {
+  try {
+    const listed = (await app.vault.adapter.list(dir)) as { files?: string[] };
+    return listed?.files ?? [];
+  } catch {
+    return [];
+  }
+}
+
+async function existingBytes(app: App, path: string): Promise<Uint8Array | null> {
+  try {
+    const buf = await app.vault.adapter.readBinary(path);
+    return new Uint8Array(buf);
+  } catch {
+    return null;
+  }
+}
+
+/** 把包里的媒体按卡片实际引用落盘；返回引用名 → 库内路径。 */
+async function writePackageMedia(
+  app: App,
+  pkg: ApkgPackage,
+  cards: ParsedApkgCard[],
+): Promise<{ written: Map<string, string>; failed: number }> {
+  const refs: string[] = [];
+  for (const c of cards) {
+    for (const r of c.mediaRefs) {
+      if (pkg.media.has(r) && !refs.includes(r)) refs.push(r);
+    }
+  }
+  const written = new Map<string, string>();
+  if (!refs.length) return { written, failed: 0 };
+
+  const dir = ankiMediaDir();
+  const occupied = await occupiedPaths(app, dir);
+  const exists = new Set(occupied.map((p) => p.toLowerCase()));
+  const taken = new Set(exists);
+  try {
+    if (!(await app.vault.adapter.exists(dir))) await app.vault.adapter.mkdir(dir);
+  } catch {
+    /* 已存在 / 并发创建：writeBinary 会给真实错误 */
+  }
+
+  let failed = 0;
+  for (const ref of refs) {
+    const bytes = await readApkgMedia(pkg, ref);
+    if (!bytes) {
+      failed += 1;
+      continue;
+    }
+    const { target, reuse } = await chooseApkgMediaTarget({
+      ref,
+      bytes,
+      dir,
+      taken,
+      exists,
+      readExisting: (path) => existingBytes(app, path),
+    });
+    if (reuse) {
+      written.set(ref, target);
+      continue;
+    }
+    try {
+      await app.vault.adapter.writeBinary(target, bytes.slice().buffer as ArrayBuffer);
+      written.set(ref, target);
+      taken.add(target.toLowerCase());
+    } catch {
+      failed += 1;
+    }
+  }
+  return { written, failed };
+}
+
+async function commitApkg(state: SetupState, col: ApkgCollection, cards: ParsedApkgCard[]): Promise<{
+  added: number;
+  skipped: number;
+  rejected: number;
+  mediaMatched: number;
+  mediaMissing: number;
+  mediaFailed: number;
+  overLimitMessage: string;
+}> {
+  const media = await writePackageMedia(state.app, state.pkg, cards);
+  attachApkgMedia(cards, media.written);
+  const refs = new Set(cards.flatMap((c) => c.mediaRefs));
+  const mediaMissing = [...refs].filter((r) => !media.written.has(r)).length;
+  const schedules = new Map(
+    cards.filter((c) => c.schedule).map((c) => [c.card.key, c.schedule!] as const),
+  );
+  const deck = state.placement === 'merge' ? state.mergeName.trim() : undefined;
+  const res = await state.dm.addCards(cards.map((c) => c.card), schedules, deck);
+  return {
+    added: res.added,
+    skipped: res.skipped,
+    rejected: res.rejected,
+    mediaMatched: media.written.size,
+    mediaMissing,
+    mediaFailed: media.failed,
+    overLimitMessage: res.overLimitMessage,
+  };
+}
+
+function openDone(res: Awaited<ReturnType<typeof commitApkg>>): void {
+  const body = `
+    <div class="bzrv-apkg bzrv-apkg--done">
+      <p class="bzrv-apkg-done-body">${esc(
+        t('apkg.doneBody', {
+          added: res.added,
+          skipped: res.skipped ? t('apkg.doneSkipped', { n: res.skipped }) : '',
+          rejected: res.rejected ? t('apkg.doneRejected', { n: res.rejected }) : '',
+        }),
+      )}</p>
+      ${
+        res.mediaMatched || res.mediaMissing
+          ? `<p class="bzrv-apkg-note">${esc(t('apkg.doneMedia', { matched: res.mediaMatched, missing: res.mediaMissing }))}</p>`
+          : ''
+      }
+      ${res.overLimitMessage ? `<p class="bzrv-apkg-warn">${esc(res.overLimitMessage)}</p>` : ''}
+      ${res.mediaFailed ? `<p class="bzrv-apkg-warn">${esc(t('apkg.mediaWriteFailed', { n: res.mediaFailed }))}</p>` : ''}
+      <div class="bzrv-apkg-actions">
+        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-done">${t('apkg.doneClose')}</button>
+      </div>
+    </div>`;
+  const modal = uiModal({ content: body, title: t('apkg.doneTitle'), head: true, size: 'lg', className: 'bzrv-apkg-modal' });
+  modal.popup.addEventListener('click', (e) => {
+    if ((e.target as HTMLElement | null)?.closest('[data-act="apkg-done"]')) modal.close();
+  });
+  void import('./app').then(({ reviewApp }) => reviewApp.refreshPanel());
+}
+
+function openPreview(state: SetupState): void {
+  const col = selectedCollection(state);
+  const stats = col.stats;
+  const cards = cardsFor(state, col, stats);
+  const modal = uiModal({
+    content: previewHtml(state, col, cards),
+    title: t('apkg.previewTitle'),
+    head: true,
+    size: 'lg',
+    className: 'bzrv-apkg-modal',
+  });
+  let busy = false;
+  modal.popup.addEventListener('click', (e) => {
+    const act = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (act === 'apkg-back') {
+      modal.close();
+      openSetup(state);
+    } else if (act === 'apkg-confirm' && !busy) {
+      busy = true;
+      const btn = modal.popup.querySelector<HTMLButtonElement>('[data-act="apkg-confirm"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = t('apkg.importing');
+      }
+      void commitApkg(state, col, cards)
+        .then((res) => {
+          modal.close();
+          openDone(res);
+        })
+        .catch((err: unknown) => {
+          busy = false;
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = t('apkg.confirm', { n: cards.length });
+          }
+          notice(err instanceof Error ? err.message : String(err), 'warning');
+        });
+    }
+  });
+}
+
+/** 设置屏：改选项时整块重绘；牌组勾选、遮罩/进度、归属都在这里收。 */
+export function openSetup(state: SetupState): void {
+  const modal = uiModal({
+    content: setupHtml(state),
+    title: t('apkg.title'),
+    head: true,
+    size: 'lg',
+    className: 'bzrv-apkg-modal',
+  });
+  const rerender = (): void => {
+    const root = modal.popup.querySelector<HTMLElement>('.bzrv-apkg');
+    if (root) root.outerHTML = setupHtml(state);
+    bind();
+  };
+
+  const bind = (): void => {
+    const root = modal.popup.querySelector<HTMLElement>('.bzrv-apkg');
+    if (!root) return;
+    root.addEventListener('click', onClick);
+    root.addEventListener('change', onChange);
+    root.addEventListener('input', onInput);
+  };
+
+  const onClick = (e: Event): void => {
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-act]');
+    if (!el) return;
+    const act = el.dataset.act;
+    if (act === 'apkg-cancel') {
+      modal.close();
+    } else if (act === 'apkg-all') {
+      if (state.selected.size === state.col.decks.length) state.selected.clear();
+      else state.selected = new Set(state.col.decks.map((d) => d.id));
+      rerender();
+    } else if (act === 'apkg-mask') {
+      state.keepMasks = el.dataset.value === 'keep';
+      rerender();
+    } else if (act === 'apkg-progress') {
+      state.keepProgress = el.dataset.value === 'keep';
+      rerender();
+    } else if (act === 'apkg-place') {
+      state.placement = el.dataset.value === 'merge' ? 'merge' : 'original';
+      rerender();
+    } else if (act === 'apkg-next') {
+      next();
+    }
+  };
+
+  const onChange = (e: Event): void => {
+    const el = e.target as HTMLElement | null;
+    if (!el?.matches('[data-act="apkg-deck"]')) return;
+    const id = Number((el as HTMLInputElement).dataset.id);
+    if (!Number.isFinite(id)) return;
+    if ((el as HTMLInputElement).checked) state.selected.add(id);
+    else state.selected.delete(id);
+    rerender();
+  };
+
+  const onInput = (e: Event): void => {
+    const el = e.target as HTMLInputElement | null;
+    if (!el?.matches('[data-act="apkg-merge"]')) return;
+    state.mergeName = el.value;
+  };
+
+  const next = (): void => {
+    if (!state.selected.size) {
+      notice(t('apkg.noSelection'), 'warning');
+      return;
+    }
+    const col = selectedCollection(state);
+    const stats = col.stats;
+    const cards = cardsFor(state, col, stats);
+    if (!cards.length) {
+      notice(t('apkg.noCards'), 'warning');
+      return;
+    }
+    if (state.placement === 'merge' && !state.mergeName.trim()) {
+      notice(t('apkg.mergeEmpty'), 'warning');
+      return;
+    }
+    modal.close();
+    openPreview(state);
+  };
+
+  bind();
+}
+
+/** 开包 + 读库 + 还原遮罩，再交给设置屏。失败用通知说清楚。 */
+export async function startApkgImport(
+  app: App,
+  dm: ReviewDataManager,
+  picked: PickedApkg,
+): Promise<void> {
+  let pkg: ApkgPackage;
+  let col: ApkgCollection;
+  try {
+    pkg = await readApkgPackage(picked.bytes);
+    col = readApkgCollection(pkg.collection);
+    await loadApkgMasks(pkg, col);
+  } catch (err) {
+    notice(apkgErrorMessage(err), 'warning');
+    return;
+  }
+  if (!col.notes.length) {
+    notice(t('apkg.noCards'), 'warning');
+    return;
+  }
+  const state: SetupState = {
+    app,
+    dm,
+    pkg,
+    col,
+    name: picked.name,
+    selected: new Set(col.decks.map((d) => d.id)),
+    keepMasks: col.stats.maskImages > 0,
+    keepProgress: col.stats.scheduledCards > 0 || col.stats.history > 0,
+    placement: 'original',
+    mergeName: '',
+  };
+  openSetup(state);
+}
+
+/** 给入口层用的错误文案（ApkgError 自带人话，其它错误兜底）。 */
+export function apkgErrorMessage(err: unknown): string {
+  if (err instanceof ApkgError) return err.message;
+  return err instanceof Error ? err.message : t('apkg.readFailed');
+}

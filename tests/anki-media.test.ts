@@ -3,7 +3,13 @@
  * 按文件名配对、撞名改名、一处文件多处引用共用一份、缺文件单列。
  */
 import { describe, expect, it } from 'vitest';
-import { isAudioName, isImageName, mediaBaseName, planAnkiMedia } from '../src/review/anki-media';
+import {
+  chooseApkgMediaTarget,
+  isAudioName,
+  isImageName,
+  mediaBaseName,
+  planAnkiMedia,
+} from '../src/review/anki-media';
 
 describe('anki-media 文件名识别', () => {
   it('图片 / 音频后缀各自的分类', () => {
@@ -59,5 +65,29 @@ describe('planAnkiMedia 配对与落盘计划', () => {
   it('非法文件名字符被替换成下划线', () => {
     const plan = planAnkiMedia({ ...base, refs: ['a:b.png'], selectedNames: ['a:b.png'] });
     expect(plan.matched.get('a:b.png')).toBe('bz-review/storage/anki-media/a_b.png');
+  });
+});
+
+describe('chooseApkgMediaTarget 整包重复导入', () => {
+  const dir = 'bz-review/storage/anki-media';
+  const original = new Uint8Array([1, 2, 3]);
+  const existing = new Map([[`${dir}/pic.jpg`, original]]);
+  const exists = new Set(existing.keys());
+  const taken = new Set(existing.keys());
+  const readExisting = async (path: string): Promise<Uint8Array | null> =>
+    existing.get(path.toLowerCase()) ?? null;
+
+  it('同名同内容复用原文件，不再堆 -1 副本', async () => {
+    const picked = await chooseApkgMediaTarget({
+      ref: 'pic.jpg', bytes: original, dir, taken, exists, readExisting,
+    });
+    expect(picked).toEqual({ target: `${dir}/pic.jpg`, reuse: true });
+  });
+
+  it('同名但内容不同才加序号，且不覆盖原文件', async () => {
+    const picked = await chooseApkgMediaTarget({
+      ref: 'pic.jpg', bytes: new Uint8Array([9]), dir, taken, exists, readExisting,
+    });
+    expect(picked).toEqual({ target: `${dir}/pic-1.jpg`, reuse: false });
   });
 });

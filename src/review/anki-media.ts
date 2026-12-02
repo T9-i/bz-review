@@ -10,6 +10,13 @@
  *
  * 不碰 DOM / Obsidian：目标目录、已占用路径都由调用方传进来，方便单测。
  * ============================================================ */
+import { storageDir } from '../core/storage';
+
+/** 媒体落盘目录（vault 相对），跟数据目录一起走、跟着库走 */
+export function ankiMediaDir(): string {
+  return `${storageDir().replace(/\/+$/, '')}/anki-media`;
+}
+
 
 /** 图片 / 音频文件名（判断只用于预览文案与提示，不做内容校验） */
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
@@ -38,10 +45,52 @@ function safeName(name: string): string {
   );
 }
 
+/** 给整包导入复用：把包内媒体名变成库内安全文件名 */
+export function safeAnkiMediaName(name: string): string {
+  return safeName(name);
+}
+
 /** 拆成「主干 + 扩展名」，加序号时保住扩展名 */
 function splitExt(name: string): { stem: string; ext: string } {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? { stem: name.slice(0, dot), ext: name.slice(dot) } : { stem: name, ext: '' };
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+export interface ApkgMediaTargetInput {
+  ref: string;
+  bytes: Uint8Array;
+  dir: string;
+  /** 本目录下所有已占用路径（小写） */
+  taken: ReadonlySet<string>;
+  /** 本目录下原本就存在的路径（小写）；taken 里的新写路径不在其中 */
+  exists: ReadonlySet<string>;
+  readExisting: (path: string) => Promise<Uint8Array | null>;
+}
+
+/**
+ * 整包媒体落盘时选目标路径：同名且内容一致就复用，内容不同才加 -1 / -2。
+ * 重复导入同一个包不会在 anki-media 里堆出 pic-1.jpg、pic-2.jpg。
+ */
+export async function chooseApkgMediaTarget(
+  input: ApkgMediaTargetInput,
+): Promise<{ target: string; reuse: boolean }> {
+  const dir = String(input.dir ?? '').replace(/\/+$/, '');
+  const { stem, ext } = splitExt(safeName(input.ref));
+  for (let n = 0; ; n += 1) {
+    const target = `${dir}/${n ? `${stem}-${n}` : stem}${ext}`;
+    const lower = target.toLowerCase();
+    if (!input.taken.has(lower)) return { target, reuse: false };
+    if (input.exists.has(lower)) {
+      const old = await input.readExisting(target);
+      if (old && sameBytes(old, input.bytes)) return { target, reuse: true };
+    }
+  }
 }
 
 export interface AnkiMediaPlanInput {

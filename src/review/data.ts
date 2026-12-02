@@ -6,7 +6,7 @@
  * 并发写同文件时按序落盘，后写者不再用陈旧基线覆盖先写者；坏文件由 jsonFileStore
  * 留档降级（原语 3）。read/saveItems 保持无锁原语（队列内调用，勿再入队——不可重入）。
  */
-import { hasOcclusionContent } from './card-input';
+import { hasMediaContent, hasOcclusionContent } from './card-input';
 import { stripMdExt } from '../core/utils';
 import { TFile, type App } from 'obsidian';
 import { cardTitleOf } from './card-title';
@@ -144,6 +144,30 @@ export interface ReviewHistoryEntry {
   stabilityShort?: number;
   difficulty?: number;
   R?: number;
+}
+
+/**
+ * 从 .apkg 带进来的排期（2026-12-02）。
+ *
+ * 只在「保留进度」时由导入层生成；字段与 ReviewItem 的排期段一一对应，
+ * 不包含 id / card / filePath 这些身份字段——身份由 addCards 自己生成。
+ * 历史记录只进统计，不参与 FSRS 参数拟合；stability/difficulty 是估算值。
+ */
+export interface ImportedSchedule {
+  reviewStart?: string;
+  stage?: number;
+  phase?: ReviewItem['phase'];
+  stability?: number;
+  stabilityShort?: number;
+  difficulty?: number;
+  reviewHistory?: ReviewHistoryEntry[];
+  totalReviews?: number;
+  averageConfidence?: number;
+  nextReviewDate?: string | null;
+  lastReviewed?: string | null;
+  lastDifficulty?: string | null;
+  suspended?: boolean;
+  buriedUntil?: string;
 }
 
 export interface ReviewItem {
@@ -446,6 +470,8 @@ export class ReviewDataManager {
    */
   addCards(
     cards: readonly ReviewCard[],
+    schedules?: ReadonlyMap<string, ImportedSchedule>,
+    deck?: string,
   ): Promise<{ added: number; skipped: number; rejected: number; keys: string[]; overLimitMessage: string }> {
     return this.mutate((items) => {
       const have = new Set(items.map((i) => i.filePath));
@@ -459,9 +485,9 @@ export class ReviewDataManager {
       for (const raw of list) {
         const key = String(raw?.key ?? '').trim();
         const text = String(raw?.text ?? '').trim();
-        /* 图片遮挡卡没有正文（内容就是图 + 区域），别按「白纸卡」跳过 */
-        const hasOccl = hasOcclusionContent(raw?.occlusion);
-        if (!key || (!text && !hasOccl) || have.has(key)) {
+        /* 图片遮挡卡没有正文（内容就是图 + 区域），纯图/音频卡也可能没有正文 */
+        const hasContent = hasOcclusionContent(raw?.occlusion) || hasMediaContent(raw?.media);
+        if (!key || (!text && !hasContent) || have.has(key)) {
           skipped++;
           continue;
         }
@@ -475,7 +501,11 @@ export class ReviewDataManager {
         return { added: 0, skipped, rejected: fresh.length, keys, overLimitMessage: msg };
       }
       for (const raw of fresh) {
-        items.push(this.newCardItem(raw));
+        const item = this.newCardItem(raw);
+        const schedule = schedules?.get(raw.key);
+        if (schedule) Object.assign(item, schedule);
+        if (deck) item.deck = deck;
+        items.push(item);
         keys.push(raw.key);
       }
       return { added: fresh.length, skipped, rejected: 0, keys, overLimitMessage: msg };

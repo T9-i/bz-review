@@ -21,26 +21,29 @@ import { notice } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
 import { openFlowDialog } from '../core/flow-dialog';
 import { markOwned } from '../core/scope';
-import { storageDir } from '../core/storage';
 import { esc } from './ui/html-bridge';
 import { parseAnkiFile, type AnkiParseStats, type ParsedAnkiCard } from './anki-cards';
-import { isAudioName, isImageName, mediaBaseName, planAnkiMedia } from './anki-media';
+import { ankiMediaDir, isAudioName, isImageName, mediaBaseName, planAnkiMedia } from './anki-media';
+import { startApkgImport } from './apkg-import-ui';
 import type { ReviewDataManager } from './data';
 import { t } from '../i18n/strings';
 
-/* 文本导出后缀；text/* 兜住浏览器/移动端把 .tsv 报成 text/tab-separated-values 的情况 */
-const ANKI_ACCEPT = '.txt,.tsv,.csv,text/plain,text/tab-separated-values';
+/* 文本导出后缀；text/* 兜住浏览器/移动端把 .tsv 报成 text/tab-separated-values 的情况。
+   .apkg / .colpkg 走整包导入，不读 File.text()。 */
+const ANKI_ACCEPT = '.txt,.tsv,.csv,.apkg,.colpkg,text/plain,text/tab-separated-values';
 /* 补选的媒体文件后缀；image/* / audio/* 兜住移动端 MIME 上报 */
 const MEDIA_ACCEPT =
   '.png,.jpg,.jpeg,.gif,.webp,.bmp,.svg,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,image/*,audio/*';
 
 /** 媒体落盘目录（vault 相对），跟数据目录一起走、跟着库走 */
-export function ankiMediaDir(): string {
-  return `${storageDir().replace(/\/+$/, '')}/anki-media`;
-}
+export { ankiMediaDir } from './anki-media';
 
-/** 选一份 Anki 导出文本（系统对话框）：返回文件名与内容；取消 / 读不到 → null */
-function pickAnkiTextFile(): Promise<{ name: string; raw: string } | null> {
+type PickedAnkiFile =
+  | { kind: 'text'; name: string; raw: string }
+  | { kind: 'package'; name: string; bytes: Uint8Array };
+
+/** 选一份 Anki 导出（文本或整包）：系统对话框；取消 / 读不到 → null */
+function pickAnkiFile(): Promise<PickedAnkiFile | null> {
   return new Promise((resolve) => {
     const input = createEl('input');
     input.type = 'file';
@@ -50,7 +53,7 @@ function pickAnkiTextFile(): Promise<{ name: string; raw: string } | null> {
     document.body.appendChild(input);
 
     let settled = false;
-    const finish = (value: { name: string; raw: string } | null): void => {
+    const finish = (value: PickedAnkiFile | null): void => {
       if (settled) return;
       settled = true;
       window.removeEventListener('focus', onFocus);
@@ -70,10 +73,15 @@ function pickAnkiTextFile(): Promise<{ name: string; raw: string } | null> {
         finish(null);
         return;
       }
-      void file.text().then(
-        (raw) => finish({ name: file.name || t('anki.exportTitle'), raw }),
+      const lower = (file.name || '').toLowerCase();
+      const isPackage = lower.endsWith('.apkg') || lower.endsWith('.colpkg');
+      const read = isPackage
+        ? file.arrayBuffer().then((buf) => ({ kind: 'package' as const, name: file.name, bytes: new Uint8Array(buf) }))
+        : file.text().then((raw) => ({ kind: 'text' as const, name: file.name || t('anki.exportTitle'), raw }));
+      void read.then(
+        (value) => finish(value),
         () => {
-          notice(t('anki.readFailed'), 'warning');
+          notice(t(isPackage ? 'apkg.readFailed' : 'anki.readFailed'), 'warning');
           finish(null);
         },
       );
@@ -268,7 +276,7 @@ function previewHtml(name: string, stats: AnkiParseStats): string {
         ${stats.multiCloze ? t('anki.statMultiCloze', { n: stats.multiCloze }) : ''}
       </div>
       ${lines.length ? `<ul class="bzrv-anki-list">${lines.join('')}</ul>` : ''}
-      <p class="bzrv-anki-note">只认 Anki「笔记纯文本」导出（.txt / .tsv / .csv）；.apkg / .colpkg 请回 Anki 重新导出。挖空按编号拆成多张卡、含反向卡的笔记出正反两张，与 Anki 的卡数一致。</p>
+      <p class="bzrv-anki-note">这是「笔记纯文本」导出的预览（.txt / .tsv / .csv）。.apkg / .colpkg 整包会在导入时单独显示牌组、遮罩与进度选项。挖空按编号拆成多张卡、含反向卡的笔记出正反两张，与 Anki 的卡数一致。</p>
       ${stats.mediaMissing ? '<p class="bzrv-anki-warn">缺文件的卡片保留 [图片：文件名] / [音频：文件名] 占位文字，图不会显示。需要的话，重新导入一次再补选文件。</p>' : ''}
       <div class="bzrv-btn-row bzrv-anki-acts">
         <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="anki-cancel">取消</button>
@@ -301,8 +309,13 @@ async function commitAnkiCards(cards: ParsedAnkiCard[], dm: ReviewDataManager): 
  * 选完先解析，有媒体引用就问要不要补选，最后弹预览，用户点「确认导入」才写盘。
  */
 export async function importAnkiFromPicker(app: App, dm: ReviewDataManager): Promise<void> {
-  const picked = await pickAnkiTextFile();
+  const picked = await pickAnkiFile();
   if (!picked) return;
+
+  if (picked.kind === 'package') {
+    await startApkgImport(app, dm, { name: picked.name, bytes: picked.bytes });
+    return;
+  }
 
   const { cards, stats } = parseAnkiFile(picked.raw, picked.name);
   if (!cards.length) {

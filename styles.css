@@ -7525,6 +7525,163 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-anki-acts:is([data-bzrv], [data-bzrv] *) { justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .bzrv-anki-acts .bzrv-btn--primary:is([data-bzrv], [data-bzrv] *) { background: var(--bzrv-accent); border-color: transparent; }
 
+/* ==================== Anki 整包导入（.apkg / .colpkg，2026-12-02） ====================
+   两屏共用一套纵向节奏：文件头 → 数字块 → 分区（牌组 / 遮罩 / 进度 / 归属）→ 底部动作。
+   分区之间靠留白与浅底分开，不用横线；选项用两张并排卡，选中态只染强调色。 */
+.bzrv-apkg-modal .bzrv-dialog-body:is([data-bzrv], [data-bzrv] *) { padding: 0; }
+.bzrv-apkg:is([data-bzrv], [data-bzrv] *) {
+  display: flex; flex-direction: column; gap: 18px;
+  max-height: min(72vh, 660px); overflow-y: auto;
+  padding: 18px 20px 16px;
+  font-size: var(--bzrv-font-label); color: var(--bzrv-text-1);
+}
+.bzrv-apkg-head:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+.bzrv-apkg-tag:is([data-bzrv], [data-bzrv] *) {
+  flex: none; margin-top: 1px; padding: 3px 7px;
+  border-radius: var(--bzrv-radius-xs);
+  background: var(--bzrv-accent-soft);
+  color: var(--bzrv-accent);
+  font-family: var(--bzrv-font-mono);
+  font-size: var(--bzrv-font-caption); font-weight: var(--bzrv-weight-semibold); letter-spacing: .04em;
+}
+.bzrv-apkg-head-text:is([data-bzrv], [data-bzrv] *) { min-width: 0; }
+.bzrv-apkg-name:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-emphasis); font-weight: var(--bzrv-weight-semibold); overflow-wrap: anywhere; }
+.bzrv-apkg-meta:is([data-bzrv], [data-bzrv] *) { margin: 3px 0 0; color: var(--bzrv-text-2); font-size: var(--bzrv-font-meta); }
+
+.bzrv-apkg-nums:is([data-bzrv], [data-bzrv] *) {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  padding: 12px; border-radius: var(--bzrv-radius-md);
+  background: var(--bzrv-surface-2); border: 1px solid var(--bzrv-border);
+}
+.bzrv-apkg-num:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.bzrv-apkg-num b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-display); line-height: 1; color: var(--bzrv-accent); font-variant-numeric: tabular-nums; }
+.bzrv-apkg-num em:is([data-bzrv], [data-bzrv] *) { font-style: normal; color: var(--bzrv-text-3); font-size: var(--bzrv-font-caption); }
+
+.bzrv-apkg-sec:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.bzrv-apkg-sec-head:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.bzrv-apkg-sec-title:is([data-bzrv], [data-bzrv] *) { font-weight: var(--bzrv-weight-semibold); }
+.bzrv-apkg-sec-hint:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-3); font-size: var(--bzrv-font-meta); text-align: right; line-height: 1.5; }
+.bzrv-apkg-link:is([data-bzrv], [data-bzrv] *) {
+  padding: 2px 0; border: 0; background: none; cursor: pointer;
+  color: var(--bzrv-accent); font: inherit; font-size: var(--bzrv-font-meta);
+}
+.bzrv-apkg-link:is([data-bzrv], [data-bzrv] *):hover { text-decoration: underline; }
+
+.bzrv-apkg-decks:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; }
+.bzrv-apkg-deck:is([data-bzrv], [data-bzrv] *) {
+  display: flex; align-items: center; gap: 9px; min-width: 0;
+  padding: 7px 8px; border-radius: var(--bzrv-radius-sm); cursor: pointer;
+}
+.bzrv-apkg-deck:is([data-bzrv], [data-bzrv] *):hover { background: var(--bzrv-surface-hover); }
+.bzrv-apkg-deck input:is([data-bzrv], [data-bzrv] *) {
+  flex: none; margin: 0;
+  accent-color: var(--bzrv-accent);
+  --checkbox-color: var(--bzrv-accent);
+  --checkbox-color-hover: var(--bzrv-accent);
+}
+.bzrv-apkg-deck-name:is([data-bzrv], [data-bzrv] *) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bzrv-apkg-deck-count:is([data-bzrv], [data-bzrv] *) { flex: none; color: var(--bzrv-text-3); font-size: var(--bzrv-font-meta); font-variant-numeric: tabular-nums; }
+
+.bzrv-apkg-options:is([data-bzrv], [data-bzrv] *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.bzrv-apkg-opt:is([data-bzrv], [data-bzrv] *) {
+  position: relative; display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+  min-width: 0; padding: 11px 30px 11px 12px;
+  border: 1px solid var(--bzrv-border); border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-1); color: var(--bzrv-text-1);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.bzrv-apkg-opt:is([data-bzrv], [data-bzrv] *):hover { border-color: var(--bzrv-border-hover); background: var(--bzrv-surface-2); }
+.bzrv-apkg-opt.is-on:is([data-bzrv], [data-bzrv] *) { border-color: var(--bzrv-accent-line); background: var(--bzrv-accent-soft); }
+.bzrv-apkg-opt-title:is([data-bzrv], [data-bzrv] *) { font-weight: var(--bzrv-weight-semibold); }
+.bzrv-apkg-opt-desc:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-2); font-size: var(--bzrv-font-meta); line-height: 1.5; }
+.bzrv-apkg-opt-mark:is([data-bzrv], [data-bzrv] *) {
+  position: absolute; top: 9px; right: 9px;
+  display: flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 50%;
+  border: 1px solid var(--bzrv-border-strong); color: transparent;
+  font-size: 10px; line-height: 1;
+}
+.bzrv-apkg-opt.is-on .bzrv-apkg-opt-mark:is([data-bzrv], [data-bzrv] *) { border-color: transparent; background: var(--bzrv-accent); color: var(--bzrv-on-accent); }
+
+.bzrv-apkg-reason:is([data-bzrv], [data-bzrv] *) {
+  margin: 0; padding: 9px 11px;
+  border-radius: var(--bzrv-radius-sm); background: var(--bzrv-surface-2);
+  color: var(--bzrv-text-2); line-height: 1.6;
+}
+.bzrv-apkg-note:is([data-bzrv], [data-bzrv] *) { margin: 0; color: var(--bzrv-text-3); line-height: 1.6; }
+.bzrv-apkg-warn:is([data-bzrv], [data-bzrv] *) { margin: 0; color: var(--bzrv-warning); line-height: 1.6; }
+
+.bzrv-apkg-seg:is([data-bzrv], [data-bzrv] *) {
+  display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px;
+  border-radius: var(--bzrv-radius-sm); background: var(--bzrv-surface-2); border: 1px solid var(--bzrv-border);
+}
+.bzrv-apkg-seg button:is([data-bzrv], [data-bzrv] *) {
+  padding: 6px 12px; border: 0; border-radius: var(--bzrv-radius-xs);
+  background: transparent; color: var(--bzrv-text-2); font: inherit; cursor: pointer;
+}
+.bzrv-apkg-seg button.is-on:is([data-bzrv], [data-bzrv] *) {
+  background: var(--bzrv-accent-soft); color: var(--bzrv-accent);
+  box-shadow: inset 0 0 0 1px var(--bzrv-accent-line);
+}
+.bzrv-apkg-field:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 5px; color: var(--bzrv-text-2); font-size: var(--bzrv-font-meta); }
+.bzrv-apkg-input:is([data-bzrv], [data-bzrv] *) {
+  width: 100%; box-sizing: border-box; padding: 8px 10px;
+  border: 1px solid var(--bzrv-border-strong); border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-1); color: var(--bzrv-text-1); font: inherit;
+}
+.bzrv-apkg-input:is([data-bzrv], [data-bzrv] *):focus { outline: 2px solid var(--bzrv-accent-line); outline-offset: 1px; border-color: var(--bzrv-accent); }
+
+.bzrv-apkg-chips:is([data-bzrv], [data-bzrv] *) { display: flex; flex-wrap: wrap; gap: 6px; }
+.bzrv-apkg-chip:is([data-bzrv], [data-bzrv] *) {
+  padding: 4px 9px; border-radius: var(--bzrv-radius-full);
+  background: var(--bzrv-surface-2); color: var(--bzrv-text-2);
+  font-size: var(--bzrv-font-meta);
+}
+.bzrv-apkg-chip b:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); font-weight: var(--bzrv-weight-semibold); }
+
+.bzrv-apkg-rows:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; }
+.bzrv-apkg-row:is([data-bzrv], [data-bzrv] *) {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 18px;
+  padding: 8px 10px; border-radius: var(--bzrv-radius-sm);
+}
+.bzrv-apkg-row:is([data-bzrv], [data-bzrv] *):nth-child(odd) { background: var(--bzrv-surface-1); }
+.bzrv-apkg-row span:is([data-bzrv], [data-bzrv] *) { flex: none; color: var(--bzrv-text-3); font-size: var(--bzrv-font-meta); }
+.bzrv-apkg-row b:is([data-bzrv], [data-bzrv] *) { min-width: 0; font-weight: var(--bzrv-weight-regular, 400); color: var(--bzrv-text-1); text-align: right; overflow-wrap: anywhere; }
+
+.bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) {
+  position: sticky; bottom: -16px; z-index: 1;
+  display: flex; justify-content: flex-end; gap: 8px;
+  margin: 0 -20px -16px; padding: 12px 20px 16px;
+  background: var(--bzrv-surface-3);
+}
+.bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *)::before {
+  content: ''; position: absolute; left: 0; right: 0; top: -14px;
+  height: 14px; pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--bzrv-surface-3));
+}
+.bzrv-apkg-actions .bzrv-btn--primary:is([data-bzrv], [data-bzrv] *) {
+  background: var(--bzrv-accent); border-color: transparent; color: var(--bzrv-on-accent);
+}
+.bzrv-apkg-actions .bzrv-btn--primary:is([data-bzrv], [data-bzrv] *):hover {
+  background: color-mix(in srgb, var(--bzrv-accent) 85%, black);
+}
+.bzrv-apkg--done:is([data-bzrv], [data-bzrv] *) { gap: 12px; }
+.bzrv-apkg-done-body:is([data-bzrv], [data-bzrv] *) { margin: 0; color: var(--bzrv-text-2); line-height: 1.7; }
+
+@media (max-width: 560px) {
+  .bzrv-apkg:is([data-bzrv], [data-bzrv] *) { padding: 14px 14px 12px; gap: 15px; }
+  .bzrv-apkg-nums:is([data-bzrv], [data-bzrv] *) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bzrv-apkg-options:is([data-bzrv], [data-bzrv] *) { grid-template-columns: 1fr; }
+  .bzrv-apkg-sec-head:is([data-bzrv], [data-bzrv] *) { flex-direction: column; gap: 3px; }
+  .bzrv-apkg-sec-head--row:is([data-bzrv], [data-bzrv] *) { flex-direction: row; align-items: baseline; gap: 12px; }
+  .bzrv-apkg-sec-hint:is([data-bzrv], [data-bzrv] *) { text-align: left; }
+  .bzrv-apkg-row:is([data-bzrv], [data-bzrv] *) { flex-direction: row; align-items: flex-start; gap: 10px; padding: 7px 10px; }
+  .bzrv-apkg-row span:is([data-bzrv], [data-bzrv] *) { flex: 0 0 3em; }
+  .bzrv-apkg-row b:is([data-bzrv], [data-bzrv] *) { flex: 1; text-align: left; }
+  .bzrv-apkg-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: 1; }
+  .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { margin: 0 -14px -12px; padding: 12px 14px 12px; }
+}
+
 /* ==================== 空态「看视频教程」按钮强调色（2026-11-20） ====================
    通用 .bzrv-btn--primary 吃 --bzrv-brand（部分强调档下该变量缺失 → 背景透明、按钮
    看着像没样式）。这颗是空态唯一的行动号召，单独钉到确定有值的 --bzrv-accent，

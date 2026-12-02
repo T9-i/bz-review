@@ -59,6 +59,14 @@ export function hasOcclusionContent(raw: unknown): boolean {
     && Array.isArray(o.regions)
     && o.regions.length > 0;
 }
+
+/** 纯图/音频卡：没有正文也应允许入库（2026-12-02，Anki 整包导入用） */
+export function hasMediaContent(raw: unknown): boolean {
+  const m = raw as { images?: unknown; audio?: unknown } | null | undefined;
+  return !!m
+    && ((Array.isArray(m.images) && m.images.some((p) => typeof p === 'string' && p.trim() !== ''))
+      || (typeof m.audio === 'string' && m.audio.trim() !== ''));
+}
 function cleanOcclusion(
   raw: ReviewCardInput['occlusion'],
 ): ReviewCard['occlusion'] | null {

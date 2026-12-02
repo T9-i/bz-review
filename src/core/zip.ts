@@ -145,6 +145,60 @@ export interface ZipDeps {
 }
 
 /**
+ * 异步 inflateRaw：优先桌面 Node（快），没有再走标准 DecompressionStream。
+ *
+ * .apkg 导入不能只靠 Node：手机端没有 window.require，而 Obsidian 移动端的
+ * WebView 自带 DecompressionStream('deflate-raw')。两条都不可用时才报错，
+ * 错误文案要说人话，别把「设备不支持」说成「文件坏了」。
+ */
+async function defaultInflateRawAsync(data: Uint8Array): Promise<Uint8Array> {
+  try {
+    return defaultInflateRaw(data);
+  } catch {
+    /* 桌面 Node 不可用（移动端）或被注入失败：继续走 Web 标准 */
+  }
+  if (typeof DecompressionStream === 'undefined') throw new Error(t('zip.err.inflate'));
+  try {
+    const part = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    const stream = new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const buf = await new Response(stream).arrayBuffer();
+    return new Uint8Array(buf);
+  } catch {
+    throw new Error(t('zip.err.inflate'));
+  }
+}
+
+/**
+ * 异步解出**一条**条目（移动端可用）。校验口径与同步版完全一致：
+ * 声明长度 + crc32 都对才返回。stored 条目不需要解压，直接切片。
+ */
+export async function extractZipEntryAsync(
+  bytes: Uint8Array,
+  entry: ZipEntry,
+  deps: { inflateRawAsync?: (data: Uint8Array) => Promise<Uint8Array> } = {},
+): Promise<Uint8Array> {
+  const o = entry.localOffset;
+  if (o + 30 > bytes.length || u32(bytes, o) !== SIG_LOC) throw new Error(t('zip.err.entryHead', { name: entry.name }));
+  const nameLen = u16(bytes, o + 26);
+  const extraLen = u16(bytes, o + 28);
+  const start = o + 30 + nameLen + extraLen;
+  const end = start + entry.compressedSize;
+  if (end > bytes.length) throw new Error(t('zip.err.entryRange', { name: entry.name }));
+  const raw = bytes.subarray(start, end);
+
+  let out: Uint8Array;
+  if (entry.method === 0) out = raw.slice();
+  else if (entry.method === 8) out = await (deps.inflateRawAsync ?? defaultInflateRawAsync)(raw);
+  else throw new Error(t('zip.err.method', { method: entry.method, name: entry.name }));
+
+  if (entry.size && out.byteLength !== entry.size) {
+    throw new Error(t('zip.err.size', { name: entry.name, want: entry.size, got: out.byteLength }));
+  }
+  if (entry.crc && crc32(out) !== entry.crc) throw new Error(t('zip.err.crc', { name: entry.name }));
+  return out;
+}
+
+/**
  * 解出**一条**条目。长度与 crc32 都校验通过才返回；否则抛错（宁可重下，不写坏文件）。
  */
 export function extractZipEntry(bytes: Uint8Array, entry: ZipEntry, deps: ZipDeps = {}): Uint8Array {

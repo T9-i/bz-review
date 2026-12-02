@@ -121,7 +121,7 @@ const SEPARATOR_LABEL: Record<string, string> = {
 /** Anki 挖空标记：{{c1::答案}} 或 {{c1::答案::提示}} */
 const ANKI_CLOZE_RE = /\{\{c(\d+)::([\s\S]*?)\}\}/g;
 
-interface ClozeToken {
+export interface ClozeToken {
   start: number;
   end: number;
   num: number;
@@ -129,7 +129,7 @@ interface ClozeToken {
 }
 
 /** 把一段文本里的 Anki 挖空标记找出来（答案与提示按第一个 :: 分开） */
-function clozeTokens(text: string): ClozeToken[] {
+export function clozeTokens(text: string): ClozeToken[] {
   const out: ClozeToken[] = [];
   ANKI_CLOZE_RE.lastIndex = 0;
   let m: RegExpExecArray | null;
@@ -146,7 +146,7 @@ function clozeTokens(text: string): ClozeToken[] {
  * 按「保留哪些挖空编号」渲染一段文本。
  * keep 为空 = 全部填上答案（用于卡片的正文）；keep 有值 = 这些编号变成 {{n}}，其余填答案。
  */
-function renderCloze(
+export function renderCloze(
   text: string,
   tokens: ClozeToken[],
   keep: ReadonlySet<number> | null,
@@ -277,17 +277,25 @@ function decodeEntities(raw: string): string {
   });
 }
 
-function baseName(path: string): string {
+export function baseName(path: string): string {
   const s = String(path ?? '').replace(/\\/g, '/');
   return s.slice(s.lastIndexOf('/') + 1);
 }
 
 /**
- * Anki 的网页格式转纯文字：换行保留成 \n，图片/音频留可读占位，
+ * Anki 的网页格式转纯文字：换行保留成 \n，图片/音频默认留可读占位，
  * 其余标签剥掉、实体解码。卡片在复习界面按纯文本显示（不会渲染 HTML），
  * 所以这一步不是「美化」，而是不做就会看到一堆 <div>&nbsp;。
+ *
+ * `opts.mediaPlaceholder === false` 供整包导入用：图片/音频已经单独落成
+ * media 字段，正文里再塞一行「[图片：x]」反而会挡住真正的备注文字。
  */
-function htmlToText(raw: string, onMedia: (name: string) => void): string {
+export function htmlToText(
+  raw: string,
+  onMedia: (name: string) => void,
+  opts: { mediaPlaceholder?: boolean } = {},
+): string {
+  const placeholder = opts.mediaPlaceholder !== false;
   let s = raw;
   s = s.replace(/<!--[\s\S]*?-->/g, '');
   s = s.replace(/<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi, '');
@@ -295,12 +303,12 @@ function htmlToText(raw: string, onMedia: (name: string) => void): string {
     const m = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(tag);
     const name = baseName(m?.[1] || m?.[2] || m?.[3] || '');
     if (name) onMedia(name);
-    return name ? t('anki.imgPlaceholder', { name }) : t('anki.imgPlaceholderBare');
+    return placeholder ? (name ? t('anki.imgPlaceholder', { name }) : t('anki.imgPlaceholderBare')) : '';
   });
   s = s.replace(/\[sound:([^\]]+)\]/gi, (_all, name: string) => {
     const file = baseName(name);
     if (file) onMedia(file);
-    return t('anki.audioPlaceholder', { file });
+    return placeholder ? t('anki.audioPlaceholder', { file }) : '';
   });
   s = s.replace(/<br\s*\/?>/gi, '\n');
   s = s.replace(/<\/(div|p|li|tr|h[1-6]|blockquote|table|section|article)>/gi, '\n');
@@ -319,7 +327,7 @@ function looksLikeHtml(raw: string): boolean {
 /* ---------------- 稳定钥匙 ---------------- */
 
 /** FNV-1a 32 位：同一段内容在任何机器上算出同一把钥匙，重复导入才能按钥匙去重 */
-function fnv1a(raw: string): string {
+export function fnv1a(raw: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < raw.length; i++) {
     h ^= raw.charCodeAt(i);
