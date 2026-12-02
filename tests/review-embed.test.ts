@@ -1,13 +1,14 @@
 /**
- * bz-reader 嵌入门面的纯契约（2026-11-19 起，2026-11-20 改「更多」菜单形态）。
+ * bz-reader 嵌入门面的纯契约（2026-11-19 起，2026-12-02 二改「更多」菜单形态）。
  *
  * 嵌入时 Review 面板的品牌/标题头行让位给 bz-reader 自己的「复习」页签，入口图标
  * 改渲染进宿主的动作栏。按钮 HTML 与高亮口径必须和面板内那套一致，否则同一个功能
- * 会在两个位置长出两套文案、两套高亮规则。这里先把口径钉住，再接 DOM 与嵌入门面。
+ * 会在两个位置长出两套文案、两套高亮规则。
  *
- * 2026-11-20：头行从 7 颗瘦到 4 颗（filter/data/more/settings），arch/trash/books/manager
- * 收进 more 下拉菜单（MORE_MENU_ACTS）。菜单项与头行图标共用 panelActIsOn 高亮口径，
- * 四个入口都是基础版功能（entitlement 恒放行），没有门控文案。
+ * 2026-12-02 二改：头行四颗（create/filter/more/settings），创建升成图标、统计收进
+ * 菜单；菜单只留顶栏没有的入口（batch/trash/stats/books/close），创建 / 筛选 / 设置
+ * 保留为 is-head-dup 的窄屏副本。悬停提示由 ui.bindPanelHead 用 setTooltip 挂载后补，
+ * 所以纯 HTML 里仍然不出现 aria-label / title。
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -29,22 +30,22 @@ function onActsOf(html: string): string[] {
 }
 
 describe('嵌入动作栏 · 头行图标 HTML', () => {
-  it('头行 3 颗身份固定，顺序不漂移', () => {
-    expect([...PANEL_HEAD_ACTS]).toEqual(['filter', 'more', 'settings']);
+  it('头行 4 颗身份固定，顺序不漂移', () => {
+    expect([...PANEL_HEAD_ACTS]).toEqual(['create', 'filter', 'more', 'settings']);
   });
 
   it('头行按钮 + 菜单项合起来覆盖全部入口，顺序固定', () => {
     expect(actsOf(panelHeadBtnsHtml())).toEqual([
-      'filter', 'more',
-      'create', 'batch', 'trash', 'books', 'filter', 'settings', 'close',
+      'create', 'filter', 'more',
+      'create', 'batch', 'trash', 'stats', 'books', 'filter', 'settings', 'close',
       'settings',
     ]);
-    expect([...MORE_MENU_ACTS]).toEqual(['create', 'batch', 'trash', 'books', 'filter', 'settings', 'close']);
+    expect([...MORE_MENU_ACTS]).toEqual(['create', 'batch', 'trash', 'stats', 'books', 'filter', 'settings', 'close']);
   });
 
   it('批量选择与关闭只留在更多菜单，底栏不再画这些入口', () => {
     const menu = panelMoreMenuHtml();
-    for (const act of ['create', 'batch', 'filter', 'settings', 'close']) {
+    for (const act of ['batch', 'trash', 'stats', 'books', 'close']) {
       expect(menu, act).toContain(`data-act="${act}"`);
     }
     expect(menu).toContain('批量选择');
@@ -55,28 +56,45 @@ describe('嵌入动作栏 · 头行图标 HTML', () => {
     expect(footer).not.toContain('data-act="create"');
   });
 
-  it('头行图标有 sr-only 可读名，菜单项用真实文本，都不挂悬停气泡属性', () => {
+  it('头行图标有 sr-only 可读名，菜单项用真实文本，HTML 不挂悬停气泡属性', () => {
     const html = panelHeadBtnsHtml();
-    // 头行 3 颗各有 sr-only；菜单项靠真实标题文本而非 sr-only
+    /* 头行 4 颗各有 sr-only；菜单项靠真实标题文本而非 sr-only */
     expect((html.match(/bzrv-sr-only/g) ?? []).length).toBe(PANEL_HEAD_ACTS.length);
     expect((html.match(/data-lucide=/g) ?? []).length).toBe(PANEL_HEAD_ACTS.length + MORE_MENU_ACTS.length);
+    /* 提示在挂载后由 setTooltip 补，markup 里仍不写这些属性 */
     expect(html).not.toMatch(/aria-label|setTooltip|\btitle\s*=/);
   });
 
-  it('菜单默认隐藏，留下的入口各有标题与说明', () => {
+  it('菜单默认隐藏，只列顶栏没有的入口，创建/筛选/设置是窄屏副本', () => {
     const menu = panelMoreMenuHtml();
     expect(menu).toContain('class="bzrv-more-menu" hidden');
-    /* 2026-12-02：管理 / 已完成 / 统计 / 成就升成页签，菜单里只剩动作与低频入口 */
-    for (const text of ['创建', '文字 / 媒体 / 图片遮挡', '批量选择', '已移出', '按书档案', '筛选', '设置', '关闭']) {
+    for (const text of ['创建', '批量选择', '已移出', '统计', '按书档案', '筛选', '设置', '关闭']) {
       expect(menu).toContain(text);
     }
+    /* 副标题已撤，菜单更紧凑 */
+    expect(menu).not.toContain('文字 / 媒体 / 图片遮挡');
+    /* 全菜单只在关闭前留一条横线 */
+    expect((menu.match(/bzrv-more-sep/g) ?? []).length).toBe(1);
+    /* 顶栏已有的三项带副本标记，桌面由 CSS 收起 */
+    for (const act of ['create', 'filter', 'settings']) {
+      expect(menu).toMatch(new RegExp(`class="bzrv-more-item is-head-dup" data-act="${act}"`));
+    }
+    expect(menu).not.toMatch(/is-head-dup[^"]*" data-act="batch"/);
     expect(menu).not.toContain('卡片管理器');
   });
 
   it('传入 activePage 时 HTML 自带高亮，和纯函数口径一致', () => {
-    for (const page of [null, 'arch', 'trash', 'stats', 'books', 'manager', 'settings']) {
-      const expected = [...PANEL_HEAD_ACTS, ...MORE_MENU_ACTS].filter((a) => panelActIsOn(a, page));
-      expect(onActsOf(panelHeadBtnsHtml(page))).toEqual(expected);
+    const expectedByPage: Record<string, string[]> = {
+      arch: [],
+      manager: [],
+      trash: ['trash'],
+      stats: ['stats'],
+      books: ['books'],
+      settings: ['settings', 'settings'],
+    };
+    expect(onActsOf(panelHeadBtnsHtml())).toEqual([]);
+    for (const [page, expected] of Object.entries(expectedByPage)) {
+      expect(onActsOf(panelHeadBtnsHtml(page)), page).toEqual(expected);
     }
   });
 });
@@ -91,8 +109,9 @@ describe('嵌入动作栏 · 高亮计算', () => {
     expect(panelActIsOn('settings', 'settings')).toBe(true);
   });
 
-  it('统计 / 已完成 / 管理 / 创建这些页签页不再有图标入口可亮', () => {
-    for (const page of [null, undefined, 'achv', 'stats', 'arch', 'manager']) {
+  it('统计收进菜单后仍会亮，已完成 / 管理 / 创建没有头行入口可亮', () => {
+    expect(panelActIsOn('stats', 'stats')).toBe(true);
+    for (const page of [null, undefined, 'achv', 'arch', 'manager']) {
       expect([...PANEL_HEAD_ACTS, ...MORE_MENU_ACTS].filter((a) => panelActIsOn(a, page))).toEqual([]);
     }
   });

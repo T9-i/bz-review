@@ -27,7 +27,7 @@
  *
  * 公共面（对外契约不变）：UIManager / reviewSettingsSchema（re-export）/ isPlayable / isDueToday
  */
-import { TFile, type App } from 'obsidian';
+import { setTooltip, TFile, type App } from 'obsidian';
 import { topifyZ, allocZ } from '../core/z-order';
 import { bindMaskDismiss } from '../core/mask-dismiss';
 import { trapPanelFocus } from '../core/ui/focus-trap';
@@ -1316,10 +1316,10 @@ export class UIManager {
   }
 
   /**
-   * 头行图标点击（2026-11-20 口径：点哪个图标直接打开对应页，幂等；只有「复习」
-   * 页签回主列表）。主队列与内置页共用 panelHeadHtml，绑定也共用这一份。
-   * 四个次级入口（arch/trash/books/manager）收进「更多」下拉菜单：点 more 开合，
-   * 点菜单项进页，点外部/ESC/切页关菜单。嵌入态外置动作栏也走这一份绑定。
+   * 头行图标点击（2026-12-02 二改口径：四颗 = 创建 / 筛选 / 更多 / 设置，创建升成图标，
+   * 统计收进「更多」）。点哪个图标直接打开对应页，幂等；只有「复习」页签回主列表。
+   * 主队列与内置页共用 panelHeadHtml，绑定也共用这一份。菜单里只剩顶栏没有的入口
+   * （批量选择 / 已移出 / 统计 / 按书档案 / 关闭）；嵌入态外置动作栏也走这一份绑定。
    */
   private bindPanelHead(container: HTMLElement): void {
     const go = (clicked: PanelPage): void => {
@@ -1380,6 +1380,21 @@ export class UIManager {
       this.keepFilterFocus = true;
       void this.refreshPanel();
     }));
+    /* 头行四颗图标的 Obsidian 原生悬停提示（2026-12-02 用户点名要）：HTML 里不写
+       aria-label / title，挂载后交给 setTooltip，气泡样式和 Obsidian 自己的按钮一致。 */
+    const headTips: Partial<Record<string, string>> = {
+      create: t('more.create'),
+      filter: t('more.filter'),
+      more: t('more.more'),
+      settings: t('more.settings'),
+    };
+    container.querySelectorAll<HTMLElement>('.bzrv-icon-btn[data-act]').forEach((btn) => {
+      const label = headTips[btn.dataset.act ?? ''];
+      /* 同一颗按钮若被重复 bind（节点复用），别叠第二份监听 */
+      if (!label || btn.dataset.tipBound) return;
+      btn.dataset.tipBound = '1';
+      setTooltip(btn, label);
+    });
     /* 点菜单外任意处关闭：挂一次 document 监听，靠数据集去重避免每次重绘叠层。
        延迟到下一个 tick 注册，避开本次 click 刚冒泡的目标判定。 */
     if (!this.moreOutsideBound) {
