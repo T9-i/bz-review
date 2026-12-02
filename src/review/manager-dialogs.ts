@@ -343,7 +343,7 @@ export function openRegenerateDialog(opts: {
       dlg.setActions([
         { label: t('mgd.regen.backEdit'), kind: 'ghost', onClick: () => renderSetup() },
         { label: t('mgd.regen.again'), icon: 'rotate-cw', onClick: () => void generate() },
-        { label: t('mgd.regen.use'), kind: 'primary', onClick: () => void use(entries[picked]) },
+        { label: t('mgd.regen.use'), kind: 'primary', onClick: () => use(entries[picked], entries) },
       ]);
     };
     pane.querySelectorAll<HTMLElement>('[data-mgd-cand]').forEach((btn) => {
@@ -371,9 +371,26 @@ export function openRegenerateDialog(opts: {
     }
   }
 
-  async function use(entry: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>): Promise<void> {
-    /* 2026-12-02 合并后：旧 card-flow 确认窗已按主仓口径退役。
-       候选卡本身就是最后一眼，点「采用并确认」直接写回；写盘前仍不碰原卡。 */
+  function use(
+    entry: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>,
+    entries: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>[],
+  ): void {
+    const pane = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-pane="cand"]')!;
+    setMarkup(pane, `
+      <div class="bzrv-mgd-callout">${iconSpan('info')}<span>${t('mgd.regen.confirmLead')}</span></div>
+      <div class="bzrv-mgd-h3"><span>${t('mgd.regen.confirmNew')}</span><span class="bzrv-mgd-sp"></span><span class="bzrv-mgd-cnt">${t('mgd.regen.confirmHint')}</span></div>
+      <div class="bzrv-mgd-prev">${draftHtml(entry)}</div>
+      ${hintLineHtml(t('mgd.regen.confirmNote'), 'is-top')}`);
+    dlg.setHint(t('mgd.regen.confirmHint'));
+    dlg.setActions([
+      { label: t('mgd.regen.backCand'), kind: 'ghost', onClick: () => renderCandidates(entries) },
+      { label: t('mgd.regen.confirmUse'), kind: 'primary', onClick: () => void commit(entry) },
+    ]);
+  }
+
+  async function commit(
+    entry: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>,
+  ): Promise<void> {
     const { applyCardRegenerateDraft } = await import('./index');
     const ok = await applyCardRegenerateDraft(entry);
     notice(ok ? t('mgd.regen.applied') : t('mgd.regen.failed'), ok ? 'success' : 'warning');
