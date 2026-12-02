@@ -2,81 +2,28 @@
  * 复习设置页 · 纯渲染零件（src/review/ui/settings-page-pure.ts）
  *
  * 只吃参数、吐字符串/数组，不 import obsidian、不碰全局。
- * 原型 prototypes/settings-page.html 的关于条按 1:1 搬运：
- *   R 品牌 / Review / 版本 / 身份徽章 / 五个出口（GitHub、视频、群、支持作者、更新日志）。
+ *
+ * 2026-12-02 折叠化（与 bz Reader 同一套版式）：
+ *   · 两列列流与编号 / 英文副标一起退场，改成一列折叠组；
+ *   · 组头一行交代「图标 · 组名 · 当前值 · 项数 · 箭头」，收起时整页只剩
+ *     十几行，点开才铺内容；
+ *   · 关于条改成品牌头：铜底卡片图标 + bz Review + 版本 + 授权徽章 + 出口。
  * 读屏名字一律走 bzs-sr-only，不挂 title / aria-label（仓库禁令）。
  * 文案走 `../../i18n/strings`（纯核心，不拉 obsidian）。
  * ============================================================ */
-import { locale, t } from '../../i18n/strings';
-
-/** 分组英文副标：原型 h3::after 的 data-en，桌面两列都要有 */
-export const GROUP_SUBTITLES: Record<string, string> = {
-  授权: 'License',
-  数据: 'Data',
-  界面: 'Appearance',
-  检查提醒: 'Reminders',
-  划线卡: 'Cards',
-  挖空卡: 'Cloze',
-  做题家: 'Quiz',
-  复习节奏: 'Schedule',
-  记忆算法: 'Algorithm',
-  自动化: 'Automation',
-  AI: 'AI',
-  探索: 'Explore',
-  插件: 'Plugins',
-};
+import { t } from '../../i18n/strings';
 
 /**
- * 设置页分组的阅读顺序（左侧从上到下、再右侧从上到下）。
+ * 设置页分组的阅读顺序（单列自上而下）。
  *
  * 授权 → 数据 → 自动化 → 检查提醒 → 界面（先账号、数据、自动收编与提醒，再外观）
  * → 划线卡 → 挖空卡 → 做题家（怎么把内容做成卡、挖空怎么考）
  * → 复习节奏 → 记忆算法 → AI → 探索（怎么复习、算间隔，最后是进阶与实验）。
- * 这一顺序也决定两列的切分点：读起来连贯，编号才不会跳。
  */
 export const GROUP_ORDER: readonly string[] = [
   '授权', '数据', '自动化', '检查提醒', '界面',
   '划线卡', '挖空卡', '做题家', '复习节奏', '记忆算法', 'AI', '探索',
 ] as const;
-
-/**
- * 真机（1024×800、默认设置）量出来的各组高度，单位 px，只作配平权重，
- * 不参与布局。用实测值而不是行数：AI 组 24 行里绝大多数按服务商显隐，
- * 界面组的强调色自绘行比普通开关高一截——按行数算永远配不平。
- * 窄栏（单列）与弹窗两列各 452px 两种宽度都量过，切分点相同；
- * 两列实测列高约 1895 / 2007px，差 112px（约 6%）。
- */
-export const GROUP_WEIGHTS: Record<string, number> = {
-  授权: 306, 数据: 211, 自动化: 217, 检查提醒: 175, 界面: 276,
-  划线卡: 134, 挖空卡: 134, 做题家: 352, 复习节奏: 761, 记忆算法: 326, AI: 388, 探索: 247,
-};
-
-/**
- * 两列分栏：在保持阅读顺序的前提下找一个切分点，使两列总高度尽量接近。
- *
- * 以前的贪心「谁矮往谁那放」会把末尾的「探索」塞进左列，编号 5 直接跳到实验功能，
- * 数据组却排到 6——视觉配平了，顺序乱了。现在只切一刀：前 k 组在左、其余在右，
- * 列内保持原顺序、同组不拆；CSS 计数器按 DOM 顺序出号，所以编号连贯。
- * weights 缺省时按组数均分（纯测试与无 schema 场景用）。
- */
-export function groupColumns(names: readonly string[], weights: readonly number[] = []): [string[], string[]] {
-  if (names.length === 0) return [[], []];
-  const w = names.map((_, i) => Math.max(1, Number(weights[i]) || 1));
-  const total = w.reduce((a, b) => a + b, 0);
-  let best = 0;
-  let bestDiff = Infinity;
-  let leftSum = 0;
-  /* k = 左列最后一组的下标；并列时取更靠后的切分点（左列多一组，与旧口径一致） */
-  for (let k = 0; k < names.length - 1; k++) {
-    leftSum += w[k];
-    const diff = Math.abs(total - 2 * leftSum);
-    if (diff <= bestDiff) {
-      bestDiff = diff;
-      best = k;
-    }
-  }
-  return [names.slice(0, best + 1), names.slice(best + 1)];
-}
 
 /** 按 GROUP_ORDER 重排（未知组保持相对顺序追加在末尾），返回新数组，不改入参。 */
 export function orderGroups<T extends { name: string }>(groups: readonly T[]): T[] {
@@ -89,6 +36,136 @@ export function orderGroups<T extends { name: string }>(groups: readonly T[]): T
     .sort((a, b) => rank(a.g.name) - rank(b.g.name) || a.i - b.i)
     .map((x) => x.g);
 }
+
+/**
+ * 组名 → 折叠 id（落点 `bz-set-<id>`，与 reader 的 `bz-set-<id>` 同口径）。
+ *
+ * id 只做锚点与折叠状态的键，不参与文案；改名不影响已存状态——状态只活在
+ * 本次会话里，本来也不落盘。
+ */
+export const GROUP_IDS: Record<string, string> = {
+  授权: 'lic',
+  数据: 'data',
+  界面: 'ui',
+  检查提醒: 'remind',
+  划线卡: 'cards',
+  挖空卡: 'cloze',
+  做题家: 'quiz',
+  复习节奏: 'schedule',
+  记忆算法: 'algo',
+  自动化: 'auto',
+  AI: 'ai',
+  探索: 'explore',
+  插件: 'plugins',
+  快捷键: 'keys',
+};
+
+/**
+ * 不在 schema 里的两组（插件 / 快捷键）的图标。schema 组自带 `icon`，
+ * 页面渲染时以 schema 为准，这里只补两枚缺口。
+ */
+export const GROUP_ICONS: Record<string, string> = {
+  插件: 'puzzle',
+  快捷键: 'keyboard',
+};
+
+/** 摘要读的设置面：结构化类型，pure 模块不 import settings.ts（那边带 obsidian 侧效果） */
+export interface SummarySource {
+  storagePath?: string;
+  accent?: string;
+  reviewPanelMode?: string;
+  enableAutoNotify?: boolean;
+  reviewCardDefaultMethod?: string;
+  reviewClozeStyle?: string;
+  forceQuizForReview?: boolean;
+  reviewDailyLimit?: number;
+  reviewNewLimit?: number;
+  reviewEnableFit?: boolean;
+  reviewRThreshold?: number;
+  reviewWatchedFolders?: string[];
+  aiProvider?: string;
+}
+
+/** 强调色档位的短名（摘要用；与界面组的分段按钮同一套词） */
+function accentSummary(v: string | undefined): string {
+  switch (v) {
+    case 'indigo':
+      return t('settings.ui.accentIndigo');
+    case 'moss':
+      return t('settings.ui.accentMoss');
+    case 'copper':
+      return t('settings.ui.accentCopper');
+    default:
+      return t('settings.ui.accentAuto');
+  }
+}
+
+/** 打开方式的短名（摘要用） */
+function openModeSummary(v: string | undefined): string {
+  return v === 'popup' ? t('settings.ui.openPopup') : t('settings.ui.openNative');
+}
+
+/**
+ * 组头摘要：收起时也交代这一组的现状（「铜金 · 面板」）。
+ *
+ * 只放「一眼能读懂的当前值」，不放解释；没有合适短句的组（探索）返回空串，
+ * 组头就只显示组名——硬凑一句反而多一行噪音。
+ */
+export function groupSummary(name: string, s: SummarySource): string {
+  switch (name) {
+    case '数据':
+      return String(s.storagePath || 'bz-review/storage');
+    case '界面':
+      return `${accentSummary(s.accent)} · ${openModeSummary(s.reviewPanelMode)}`;
+    case '检查提醒':
+      return s.enableAutoNotify === false ? t('settings.fold.sum.off') : t('settings.fold.sum.on');
+    case '划线卡':
+      switch (s.reviewCardDefaultMethod) {
+        case 'flashcard':
+          return t('mode.flashcard');
+        case 'quiz':
+          return t('mode.quiz');
+        case 'cloze':
+          return t('mode.cloze');
+        default:
+          return t('settings.fold.sum.manual');
+      }
+    case '挖空卡':
+      return s.reviewClozeStyle === 'veil' ? t('settings.cloze.veil') : t('settings.cloze.input');
+    case '做题家':
+      return s.forceQuizForReview === false ? t('settings.fold.sum.off') : t('settings.fold.sum.on');
+    case '复习节奏': {
+      const n = Number(s.reviewDailyLimit) || 0;
+      return n > 0 ? t('settings.fold.sum.daily', { n: String(n) }) : t('settings.fold.sum.unlimited');
+    }
+    case '记忆算法':
+      return s.reviewEnableFit === false ? t('settings.fold.sum.off') : t('settings.fold.sum.on');
+    case '自动化': {
+      const n = (s.reviewWatchedFolders ?? []).length;
+      return t('settings.fold.sum.folders', { n: String(n) });
+    }
+    case 'AI':
+      return s.aiProvider ? String(s.aiProvider) : t('settings.fold.sum.unset');
+    default:
+      return '';
+  }
+}
+
+/** 统一转义（组名 / 摘要 / 版本号都从这里过） */
+const esc = (s: string | number | null | undefined): string =>
+  String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/* 折叠箭头：与 reader 的 ico('chevron') 同形（15px 描边箭头，展开时 CSS 转 180°） */
+const CHEVRON_SVG =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="m6 9 6 6 6-6"/></svg>';
+
+/** 品牌头图标：两张叠起来的卡片（「复习卡」；reader 用书页，这里用卡） */
+const BRAND_SVG =
+  '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<rect x="3" y="6" width="13" height="15" rx="2.5"/>' +
+  '<path d="M7.5 6V4.5A2.5 2.5 0 0 1 10 2h8a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 18 18h-2"/>' +
+  '<path d="M7 11h4.5M7 15h4.5"/></svg>';
 
 const GITHUB_SVG =
   '<svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">' +
@@ -107,16 +184,14 @@ const HISTORY_SVG =
   '<svg class="ic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
   '<path d="M3.4 12a8.6 8.6 0 1 0 2.9-6.4L3.4 8"/><path d="M3.2 3.4v4.9h4.9"/><path d="M12 7.4v5l3.1 2"/></svg>';
 
-const esc = (s: string | number | null | undefined): string =>
-  String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
 /**
- * 关于条 HTML（通栏，位于两列网格之上）。
+ * 品牌头 HTML（通栏，位于折叠组之上）。
+ *
+ * 2026-12-02 与 reader 同款：铜底卡片图标 + 品牌名与版本 + 授权徽章 + 五个出口。
  * 身份徽章三种：赞助人（带昵称则用昵称）/ 高级版 / 基础版，与 reader 同一口径。
  *
  * `chinese` = 真简体用户（与购买分流同一判定）：只有简体界面才挂「视频教程 +
- * QQ 交流群」两个中文生态出口，其余语言只留 GitHub / 支持作者 / 更新日志——
- * 与 bz Reader 的 aboutBar 完全同款（2026-11-25）。
+ * QQ 交流群」两个中文生态出口，其余语言只留 GitHub / 支持作者 / 更新日志。
  */
 export function aboutBarHtml(
   version: string,
@@ -130,12 +205,12 @@ export function aboutBarHtml(
   const seal = paid ? '<span class="seal">✦</span>' : '';
   const sr = paid ? `<span class="bzs-sr-only">${esc(name ? t('about.patron') : t('about.pro'))}</span>` : '';
   return `<div class="bzs-setgrp wide bzs-about">
-      <span class="bzs-brand-txt"><h3>bz Review</h3></span>
-      <span class="bzs-about-meta">
-        <span class="bzs-about-ver">v${esc(version)}</span>
-        <span class="${cls}">${seal}${sr}${label}</span>
-      </span>
+      <h3>${esc(t('settings.about'))}</h3>
+      <span class="bzs-about-logo">${BRAND_SVG}</span>
+      <span class="bzs-about-t"><b>bz Review</b><span class="bzs-about-ver">v${esc(version)}</span></span>
+      <span class="${cls}">${seal}${sr}<span class="bzs-about-badgetx">${label}</span></span>
       <span class="sp"></span>
+      <span class="bzs-about-links">
       <button class="bzs-about-link" type="button" data-act="aboutgithub">${GITHUB_SVG}<b>GitHub</b><span class="bzs-sr-only">${esc(t('about.githubSr'))}</span></button>
       ${
         chinese
@@ -149,7 +224,44 @@ export function aboutBarHtml(
       <button class="bzs-about-link" type="button" data-act="support">${HEART_SVG}<b>${esc(t('settings.about.support'))}</b><span class="bzs-sr-only">${esc(t('settings.about.supportTip'))}</span></button>
       <span class="dot"></span>
       <button class="bzs-about-link" type="button" data-act="changelog">${HISTORY_SVG}<b>${esc(t('settings.about.changelog'))}</b><span class="bzs-sr-only">${esc(t('settings.about.changelogTip'))}</span></button>
+      </span>
     </div>`;
+}
+
+export interface FoldHeadOptions {
+  /** 折叠落点 id（`bz-set-<id>` 的后半段） */
+  id: string;
+  title: string;
+  /** 收起时也看得见的当前值；空串不渲染 */
+  summary?: string;
+  /** 组内设置项数 */
+  count: number;
+  open: boolean;
+  /** 组头右侧的「看教程」按钮 HTML（可选） */
+  tut?: string;
+}
+
+/**
+ * 折叠组头（与 reader 的 `.bzs-foldhead` 同结构）。
+ *
+ * 四项：图标 / 组名 + 摘要 / 项数 / 箭头。图标位留空（`data-fold-icon`），
+ * 由页面用 Obsidian 的 setIcon 填——pure 模块不 import obsidian。
+ */
+export function foldHeadHtml(o: FoldHeadOptions): string {
+  return `<div class="bzs-foldhead" role="button" tabindex="0" data-act="setfold" data-k="${esc(o.id)}" aria-expanded="${o.open}">
+      <span class="bzs-foldico"></span>
+      <div class="bzs-foldtx"><h3>${esc(o.title)}</h3>${o.summary ? `<span class="bzs-foldsum">${esc(o.summary)}</span>` : ''}</div>
+      ${o.tut || ''}
+      <span class="bzs-foldnum">${o.count}</span>
+      <span class="bzs-foldchev">${CHEVRON_SVG}</span>
+    </div>`;
+}
+
+export interface ReaderPluginState {
+  installed: boolean;
+  enabled: boolean;
+  broken: boolean;
+  version: string;
 }
 
 const READER_ICON_SVG =
@@ -159,20 +271,18 @@ const DOWNLOAD_SVG =
   '<svg class="ic" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">' +
   '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>';
 
-export interface ReaderPluginState {
-  installed: boolean;
-  enabled: boolean;
-  broken: boolean;
-  version: string;
+/** 插件组的状态摘要（收起时显示「已安装 / 未启用 / 未安装」） */
+function pluginSummary(reader?: ReaderPluginState): string {
+  if (!reader?.installed || reader?.broken) return t('settings.fold.sum.notInstalled');
+  return reader.enabled ? t('settings.fold.sum.installed') : t('settings.fold.sum.disabled');
 }
 
 /**
- * 插件组 HTML（2026-11-20；2026-11-21 改成真安装）：
- * 未装 → 「安装」，点击后按钮原地 loading、直接下载三件套并启用；
- * 已装未启用 → 「启用」，点击直接调宿主启用，不用再去找第三方插件开关；
- * 已装已启用 → 「打开」，点击直接开 bz Reader 书架。版本号只做展示，不参与判断。
+ * 插件组 HTML（2026-12-02 改折叠组）：
+ * 未装 → 「安装」，点击后把人送到插件市场；已装未启用 → 「启用」；
+ * 已装已启用 → 「打开」，点击直接开 bz Reader 书架。
  */
-export function pluginGroupHtml(reader?: ReaderPluginState): string {
+export function pluginGroupHtml(reader?: ReaderPluginState, open = false): string {
   const installed = !!reader?.installed && !reader?.broken;
   const enabled = installed && !!reader?.enabled;
   const version = String(reader?.version || '').replace(/[^\w.+-]/g, '');
@@ -189,20 +299,20 @@ export function pluginGroupHtml(reader?: ReaderPluginState): string {
     : enabled
       ? t('plugin.open')
       : t('plugin.enable');
-  /* 组名英文副标只在中文界面挂：英文界面里 h3 本身就是英文，再挂一遍会显示两次。 */
-  const sub = locale() === 'zh' ? ' data-en="Plugins"' : '';
-  return `<div class="bzs-setgrp wide bzs-plugin-grp" data-group="插件">
-      <h3${sub}>${esc(t('plugin.title'))}</h3>
-      <div class="bzs-cap is-on">
-        <span class="bzs-capico">${READER_ICON_SVG}</span>
-        <div class="bzs-capmain">
-          <div class="bzs-cap-t"><b>bz Reader</b><span class="bzs-capchip">${esc(t('plugin.readerChip'))}</span></div>
-          <p>${esc(desc)}</p>
-          <div class="bzs-captags"><span class="bzs-tag">${esc(t('plugin.tag.formats'))}</span><span class="bzs-tag">${esc(t('plugin.tag.qa'))}</span><span class="bzs-tag">${esc(t('plugin.tag.tts'))}</span></div>
-          <div class="bzs-capfoot">
-            <button class="bzs-btn sm pri" type="button" data-act="${act}">${DOWNLOAD_SVG}<span class="bzs-btn-label">${label}</span></button>
+  return `<div class="bzs-setgrp bzs-fold${open ? ' is-open' : ''}" id="bz-set-plugins" data-group="插件">
+      ${foldHeadHtml({ id: 'plugins', title: t('plugin.title'), summary: pluginSummary(reader), count: 1, open })}
+      <div class="bzs-foldbody"><div class="bzs-foldinner"><div class="bzs-foldpad">
+        <div class="bzs-cap is-on">
+          <span class="bzs-capico">${READER_ICON_SVG}</span>
+          <div class="bzs-capmain">
+            <div class="bzs-cap-t"><b>bz Reader</b><span class="bzs-capchip">${esc(t('plugin.readerChip'))}</span></div>
+            <p>${esc(desc)}</p>
+            <div class="bzs-captags"><span class="bzs-tag">${esc(t('plugin.tag.formats'))}</span><span class="bzs-tag">${esc(t('plugin.tag.qa'))}</span><span class="bzs-tag">${esc(t('plugin.tag.tts'))}</span></div>
+            <div class="bzs-capfoot">
+              <button class="bzs-btn sm pri" type="button" data-act="${act}">${DOWNLOAD_SVG}<span class="bzs-btn-label">${label}</span></button>
+            </div>
           </div>
         </div>
-      </div>
+      </div></div></div>
     </div>`;
 }

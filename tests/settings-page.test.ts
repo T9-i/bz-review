@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { aboutBarHtml, groupColumns, GROUP_ORDER, GROUP_SUBTITLES, GROUP_WEIGHTS, orderGroups, pluginGroupHtml } from '../src/review/ui/settings-page-pure';
+import { aboutBarHtml, foldHeadHtml, GROUP_IDS, GROUP_ORDER, groupSummary, orderGroups, pluginGroupHtml } from '../src/review/ui/settings-page-pure';
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 
-describe('复习设置页 · 两列骨架与关于条', () => {
+describe('复习设置页 · 折叠骨架与关于条', () => {
   it('关于条五个出口齐全（GitHub / 视频 / 群 / 支持作者 / 更新日志）', () => {
     const html = aboutBarHtml('1.0.0', false, '');
     for (const act of ['aboutgithub', 'aboutvideo', 'copygroup', 'support', 'changelog']) {
@@ -14,9 +14,9 @@ describe('复习设置页 · 两列骨架与关于条', () => {
     }
   });
 
-  it('关于条带品牌、版本号与身份徽章', () => {
+  it('关于条带品牌、版本号与身份徽章（品牌头，与 reader 同款）', () => {
     const html = aboutBarHtml('1.0.0', false, '');
-    expect(html).not.toContain('bzs-brand"');
+    expect(html).toContain('bzs-about-logo');
     expect(html).toContain('>bz Review<');
     expect(html).toContain('v1.0.0');
     expect(html).toContain('基础版');
@@ -30,42 +30,44 @@ describe('复习设置页 · 两列骨架与关于条', () => {
     expect(html).toContain('bzs-sr-only');
   });
 
-  it('两列按体量均衡：重的组不会都堆在一列', () => {
-    const names = ['A', 'B', 'C', 'D', 'E'];
-    const weights = [5, 1, 5, 1, 1];
-    const [left, right] = groupColumns(names, weights);
-    const sum = (col: string[]) => col.reduce((n, name) => n + weights[names.indexOf(name)], 0);
-    expect(Math.abs(sum(left) - sum(right))).toBeLessThanOrEqual(Math.max(...weights));
-    expect([...left, ...right].sort()).toEqual([...names].sort());
+  it('每个分组都有折叠 id（落点 bz-set-<id>）', () => {
+    for (const name of GROUP_ORDER) expect(GROUP_IDS[name]).toBeTruthy();
+    expect(new Set(Object.values(GROUP_IDS)).size).toBe(Object.keys(GROUP_IDS).length);
   });
 
-  it('同组不拆、列内保持原顺序', () => {
-    const names = ['授权', '数据', '界面', '检查提醒', '划线卡', '做题家', '复习节奏', '记忆算法', '自动化', 'AI', '探索'];
-    const weights = [5, 5, 5, 4, 6, 7, 12, 5, 4, 4, 7];
-    const [left, right] = groupColumns(names, weights);
-    const indexIn = (col: string[]) => col.map((name) => names.indexOf(name));
-    const ascending = (xs: number[]) => xs.every((x, i) => i === 0 || x > xs[i - 1]);
-    expect(ascending(indexIn(left))).toBe(true);
-    expect(ascending(indexIn(right))).toBe(true);
-    expect(left.length + right.length).toBe(names.length);
-    expect(new Set([...left, ...right]).size).toBe(names.length);
+  it('折叠组头：图标位 / 组名 / 摘要 / 项数 / 箭头，键盘可达', () => {
+    const html = foldHeadHtml({ id: 'data', title: '数据', summary: 'bz-review/storage', count: 3, open: false });
+    expect(html).toContain('data-act="setfold"');
+    expect(html).toContain('data-k="data"');
+    expect(html).toContain('role="button"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('bzs-foldico');
+    expect(html).toContain('bz-review/storage');
+    expect(html).toContain('>3<');
+    expect(html).toContain('bzs-foldchev');
+  });
+
+  it('展开状态进 aria-expanded，收起时摘要仍在', () => {
+    const html = foldHeadHtml({ id: 'ui', title: '界面', summary: '铜金 · 面板', count: 4, open: true });
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('铜金 · 面板');
+  });
+
+  it('组摘要读当前值：开关 / 每日上限 / 文件夹数 / AI 服务商', () => {
+    expect(groupSummary('检查提醒', { enableAutoNotify: false })).toBe('关');
+    expect(groupSummary('检查提醒', { enableAutoNotify: true })).toBe('开');
+    expect(groupSummary('复习节奏', { reviewDailyLimit: 30 })).toContain('30');
+    expect(groupSummary('复习节奏', { reviewDailyLimit: 0 })).toBe('不限');
+    expect(groupSummary('自动化', { reviewWatchedFolders: ['a', 'b'] })).toContain('2');
+    expect(groupSummary('AI', { aiProvider: 'deepseek' })).toBe('deepseek');
+    expect(groupSummary('AI', {})).toBe('未配置');
   });
 
   it('阅读顺序：自动收编紧跟数据，实验功能沉到最后', () => {
     expect(GROUP_ORDER.indexOf('自动化')).toBeLessThan(GROUP_ORDER.indexOf('检查提醒'));
     expect(GROUP_ORDER.indexOf('检查提醒')).toBeLessThan(GROUP_ORDER.indexOf('划线卡'));
     expect(GROUP_ORDER[GROUP_ORDER.length - 1]).toBe('探索');
-  });
-
-  it('切一刀配平：复习核心组不跨列拆散，两列高度接近', () => {
-    const names = [...GROUP_ORDER];
-    const weights = names.map((n) => GROUP_WEIGHTS[n]);
-    const [left, right] = groupColumns(names, weights);
-    expect(left[left.length - 1]).toBe('做题家');
-    expect(right[0]).toBe('复习节奏');
-    const sum = (col: string[]) => col.reduce((n, name) => n + GROUP_WEIGHTS[name], 0);
-    expect(Math.abs(sum(left) - sum(right))).toBeLessThan(120);
-    expect([...left, ...right]).toEqual(names);
   });
 
   it('orderGroups 按阅读顺序排，未知组追加末尾且不改入参', () => {
@@ -75,16 +77,11 @@ describe('复习设置页 · 两列骨架与关于条', () => {
     expect(input.map((g) => g.name)).toEqual(['探索', '新组', '数据']);
   });
 
-  it('不传权重时按组数均分（11 组 → 6/5）', () => {
-    const names = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
-    const [left, right] = groupColumns(names);
-    expect(left.length).toBe(6);
-    expect(right.length).toBe(5);
-  });
-
-  it('每个分组都有原型里的英文副标题', () => {
-    const names = ['授权', '数据', '界面', '检查提醒', '划线卡', '做题家', '复习节奏', '记忆算法', '自动化', 'AI', '探索'];
-    for (const name of names) expect(GROUP_SUBTITLES[name]).toBeTruthy();
+  it('折叠状态记在模块级，重绘不丢（用户采纳的增强）', () => {
+    const page = read('src/review/ui/settings-page.ts');
+    expect(page).toContain('const FOLD_OPEN = new Set<string>()');
+    expect(page).toContain('FOLD_OPEN.add(id)');
+    expect(page).toContain('FOLD_OPEN.delete(id)');
   });
 
   it('设置页入口接上新渲染器，五个出口接上真功能', () => {
@@ -101,11 +98,14 @@ describe('复习设置页 · 两列骨架与关于条', () => {
     const off = pluginGroupHtml({ installed: false, enabled: false, broken: false, version: '' });
     expect(off).toContain('data-act="readerinstall"');
     expect(off).toContain('data-group="插件"');
+    expect(off).toContain('未安装');
     const disabled = pluginGroupHtml({ installed: true, enabled: false, broken: false, version: '1.0.0' });
     expect(disabled).toContain('data-act="readerenable"');
     expect(disabled).toContain('（未启用）');
+    expect(disabled).toContain('未启用');
     const on = pluginGroupHtml({ installed: true, enabled: true, broken: false, version: '1.0.0' });
     expect(on).toContain('data-act="readeropen"');
+    expect(on).toContain('已安装');
   });
 
   it('授权组有高级功能对照弹窗入口（免费版行，与 reader 同款）', () => {
@@ -129,6 +129,17 @@ describe('复习设置页 · 两列骨架与关于条', () => {
     expect(schema).toContain('await saveSettings()');
     const css = read('src/review/ui/styles/settings-page.css');
     expect(css).toContain('.bzs-pickdir-path');
+  });
+
+  it('折叠组体用 0fr→1fr 过渡，组间只隔 8px（与 reader 同款）', () => {
+    const css = read('src/review/ui/styles/settings-page.css');
+    expect(css).toContain('.bzs-set-folds');
+    expect(css).toContain('grid-template-rows: 0fr');
+    expect(css).toContain('.bzs-setgrp.is-open .bzs-foldbody');
+    expect(css).toContain('gap: 8px');
+    /* 旧两列的编号与英文副标不再回来 */
+    expect(css).not.toContain('counter(bzsp-grp');
+    expect(css).not.toContain('data-en');
   });
 
   it('合计满 50 条弹同一份对照窗，只引导购买，激活码统一在授权组填', () => {

@@ -1332,10 +1332,23 @@ export const EN: Record<MsgKey, string> = {
 
 
   /* ── Settings: about bar ────────────────────────────────── */
+  'settings.about': 'About',
   'settings.about.support': 'Support the author',
   'settings.about.supportTip': 'See ways to support the author',
   'settings.about.changelog': 'Changelog',
   'settings.about.changelogTip': 'See what changed in each release',
+  /* ── Settings: fold summary ─────────────────────────────── */
+  'settings.fold.sum.on': 'On',
+  'settings.fold.sum.off': 'Off',
+  'settings.fold.sum.manual': 'Manual',
+  'settings.fold.sum.daily': '{n}/day',
+  'settings.fold.sum.unlimited': 'No limit',
+  'settings.fold.sum.folders': '{n} folders',
+  'settings.fold.sum.unset': 'Not set',
+  'settings.fold.sum.installed': 'Installed',
+  'settings.fold.sum.disabled': 'Disabled',
+  'settings.fold.sum.notInstalled': 'Not installed',
+  'settings.fold.items': '{n} items',
   'about.video': 'Video tutorials',
   'about.group': 'QQ group',
   'about.githubSr': 'Open the GitHub repository',
