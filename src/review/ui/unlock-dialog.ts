@@ -4,7 +4,8 @@
  * 弹窗只做引导（去购买 / 交流群）；填激活码统一走设置页「授权」组，别在两处各做一份。
  * ============================================================ */
 import { uiModal } from '../../core/ui/modal';
-import { FREE_ITEM_LIMIT, GROUP_ID, isPaid } from '../../data/entitlement';
+import { FREE_ITEM_LIMIT, isPaid } from '../../data/entitlement';
+import { currentQqGroupNumber } from './bzr-data';
 import { openExternalUrl } from './links-bridge';
 import { activePurchaseUrl } from './bzr-data';
 import { copyReviewGroupId } from './group-bridge';
@@ -148,7 +149,7 @@ export function openReviewUnlockDialog(opts: { reason?: string } = {}): void {
     const group = createEl('button', { cls: 'bzs-btn' });
     group.type = 'button';
     group.dataset.act = 'unlockgroup';
-    group.textContent = t('unlock.group', { id: GROUP_ID });
+    group.textContent = t('unlock.group', { id: currentQqGroupNumber() });
     foot.appendChild(group);
   }
   modal.popup.appendChild(foot);

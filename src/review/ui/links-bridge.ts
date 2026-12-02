@@ -1,7 +1,7 @@
 /* 照搬 reader 的对外链接与外链打开方式，地址换成 bz-review 自己的 */
 import { notice } from '../../core/notice';
 import { REPO_SLUG } from '../../core/remote-base';
-import { GROUP_ID } from '../../data/entitlement';
+import { currentQqGroupNumber } from './bzr-data';
 
 /** 本插件自己的仓库：关于条、Star、更新日志图标都指这里 */
 export const REVIEW_REPO_URL = 'https://github.com/yeshimei/bz-review';
@@ -27,7 +27,7 @@ export function openVideoTutorial(): void {
   openExternalUrl(VIDEO_TUTORIAL_URL);
 }
 
-export { GROUP_ID };
+export { currentQqGroupNumber };
 
 /** 桌面优先 Electron shell，移动端退回 window.open（与 reader 逐字同口径） */
 export function openExternalUrl(url: string): void {

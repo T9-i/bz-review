@@ -13,8 +13,9 @@
 import { setIcon, type App } from 'obsidian';
 import manifest from '../../../manifest.json';
 import { notice } from '../../core/notice';
-import { getLicenseState, GROUP_ID, isPaid, licenseTierText } from '../../data/entitlement';
+import { getLicenseState, isPaid, licenseTierText } from '../../data/entitlement';
 import { tryGetSettings } from '../../core/settings-provider';
+import { currentQqGroupNumber } from './bzr-data';
 import { openExternalUrl, openVideoTutorial, REVIEW_REPO_URL } from './links-bridge';
 import { openHotkeySettings, readHotkeys } from '../../core/hotkeys';
 import { openPluginMarket, watchPluginAppear } from '../../core/plugin-market';
@@ -196,7 +197,7 @@ export async function renderReviewSettingsPage(
   const about = createDiv();
   /* 徽章用 isPaid() 而不是 license.paid：停用名单命中后 state.paid 还是 true
      （验签过了，只是码被叫停），直接读它会把被封的用户显示成高级版。 */
-  setHtml(about, aboutBarHtml(manifest.version, isPaid(), license.name || '', GROUP_ID, isChinesePurchase()));
+  setHtml(about, aboutBarHtml(manifest.version, isPaid(), license.name || '', currentQqGroupNumber(), isChinesePurchase()));
   if (about.firstElementChild) container.appendChild(about.firstElementChild);
   if (!licenseBound.has(container)) {
     licenseBound.add(container);
@@ -204,7 +205,7 @@ export async function renderReviewSettingsPage(
       if (!container.isConnected) return;
       const current = getLicenseState();
       const fresh = createDiv();
-      setHtml(fresh, aboutBarHtml(manifest.version, isPaid(), current.name || '', GROUP_ID, isChinesePurchase()));
+      setHtml(fresh, aboutBarHtml(manifest.version, isPaid(), current.name || '', currentQqGroupNumber(), isChinesePurchase()));
       const old = container.querySelector('.bzs-about');
       if (old && fresh.firstElementChild) old.replaceWith(fresh.firstElementChild);
       refreshSummaries();

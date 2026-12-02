@@ -11,10 +11,11 @@ const mode = process.argv[2] === "production" ? "production" : process.argv[2] =
 const prod = mode === "production";
 
 // 日常开发显式把 BZ_REVIEW_VAULT_DIR 指到测试库：
-// 2026-11-17 起测试库是 E:/Obsidian/bz review——bz-reader 与本插件同库
+// 2026-11-17 起测试库是 bz review——bz-reader 与本插件同库
 // 配合测试（复习桥接），书和测试笔记都备在那个库里；旧测试库 bz reader 不再部署。
-//   E:/Obsidian/bz reader/.obsidian/plugins/bz-review
-// 缺省（发版）落主库。
+// 2026-12-01：三个测试库从 E:/Obsidian/ 搬到 D:/ob/，测试库现为 D:/ob/bz review。
+//   D:/ob/bz reader/.obsidian/plugins/bz-review（旧测试库，不再部署）
+// 缺省（发版）落主库 E:/Obsidian/叫我包仔（主库未搬，保持不动）。
 const VAULT_PLUGIN_DIR =
   process.env.BZ_REVIEW_VAULT_DIR || "E:/Obsidian/叫我包仔/.obsidian/plugins/bz-review";
 const RELEASE_MAIN = path.join(process.cwd(), "main.js");

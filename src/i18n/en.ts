@@ -1521,6 +1521,11 @@ export const EN: Record<MsgKey, string> = {
   'support.amountPatron': 'Sponsor',
   'support.codeAlt': 'WeChat tip QR code',
   'support.done': 'Got it',
+  'announce.title': 'Announcement',
+  'announce.close': 'Got it',
+  'announce.onceNote': 'Shown once; revisit it in the changelog',
+  'announce.video': 'Open video',
+  'announce.image': 'Announcement image',
   'support.close': 'Close the support dialog',
 
   /* ── Panel: due / stage tags ─────────────────────────────── */
@@ -1540,6 +1545,7 @@ export const EN: Record<MsgKey, string> = {
 
   /* ── Panel: top tabs ─────────────────────────────────────── */
   'nav.create': 'Create',
+  'nav.queue': 'Queue',
   'nav.manager': 'Manage',
   'nav.arch': 'Completed',
   'nav.stats': 'Stats',
@@ -1557,7 +1563,8 @@ export const EN: Record<MsgKey, string> = {
   'more.group.insight': 'Insights',
   'more.group.tools': 'Tools',
   'more.group.pages': 'Pages',
-  'more.moreSr': 'More (batch select / removed / book report / filter / settings / close)',
+  'more.more': 'More',
+  'more.moreSr': 'More (batch select / removed / stats / book report / close)',
   'more.create': 'Create',
   'more.createDesc': 'Text / media / image occlusion',
   'more.batch': 'Batch select',

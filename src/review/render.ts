@@ -9,7 +9,7 @@
  * 禁 obsidian/moment/core 服务。日期一律「now 参数注入」——可测、可重放。
  */
 import { emptyHtmlStr, esc, iconSpan, stripTitleMarks } from '../core/ui/str';
-import { locale, localeTag, t } from '../i18n/strings';
+import { localeTag, t } from '../i18n/strings';
 import type { ReviewItem } from './data';
 import { TRASH_LIMIT, TRASH_TTL_DAYS, type TrashEntry } from './trash';
 import { applyFilter, deckOf, type ItemFilter } from './deck';
@@ -38,15 +38,6 @@ interface QuestionLike {
 export function markHtml(kind: 'ok' | 'bad', size: '' | 'lg' = ''): string {
   if (kind === 'ok') return `<span class="bzrv-mark-state ok ${size}"><i data-lucide="check"></i></span>`;
   return `<span class="bzrv-mark-state bad ${size}"><i data-lucide="x"></i></span>`;
-}
-
-/** 头行日期副题：9月9日 周三 / Wed, Sep 9 */
-export function todayLabel(now: Date = new Date()): string {
-  if (locale() !== 'zh') {
-    return now.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
-  }
-  const week = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
-  return `${now.getMonth() + 1}月${now.getDate()}日 周${week}`;
 }
 
 // ==================== 到期/阶段口径 ====================
@@ -134,21 +125,22 @@ export function sortColumn(items: ReviewItem[], now: number = Date.now(), w: num
 
 /** 头行常驻图标的身份。抽成单源：面板头与 bz-reader 嵌入的外置动作栏共用，
  *  不然两处各写一份，迟早出现「一边叫数据、一边叫统计」或顺序漂移。
- *  2026-12-02：统计升成顶部页签，头行撤掉 data 图标，只剩筛选 / 更多 / 设置三颗。 */
-export const PANEL_HEAD_ACTS = ['filter', 'more', 'settings'] as const;
+ *  2026-12-02（二改）：创建升成头行图标，统计收进「更多」；四颗 = 创建 / 筛选 / 更多 / 设置。 */
+export const PANEL_HEAD_ACTS = ['create', 'filter', 'more', 'settings'] as const;
 export type PanelHeadAct = (typeof PANEL_HEAD_ACTS)[number];
 
-/** 「更多」菜单里的入口：创建（动作）+ 批量选择 + 已移出 + 按书档案 + 筛选 / 设置 + 关闭。
- *  2026-12-02：管理 / 已完成 / 统计 / 成就四项升成页面与页签，菜单里不再重复；
- *  创建仍是动作（打开制卡面板），嵌入 reader 时没有页签，只能从这里进，所以保留。 */
-export const MORE_MENU_ACTS = ['create', 'batch', 'trash', 'books', 'filter', 'settings', 'close'] as const;
+/** 「更多」菜单里的入口：批量选择 + 已移出 + 统计 + 按书档案 + 关闭。
+ *  顶栏已有的创建 / 筛选 / 设置仍留在清单里，但标记 is-head-dup：桌面由 CSS 收起，
+ *  手机头栏放不下，只靠这几项兜底（窄屏没有第二个入口）。
+ *  2026-12-02（二改）：统计从页签收回菜单；创建升级成头行图标。 */
+export const MORE_MENU_ACTS = ['create', 'batch', 'trash', 'stats', 'books', 'filter', 'settings', 'close'] as const;
 export type MoreMenuAct = (typeof MORE_MENU_ACTS)[number];
 
-/** 嵌入 reader 时菜单要补回的三项：宿主没有这排页签，不补就进不去 */
-export const EMBED_MENU_PAGES = ['manager', 'arch', 'stats'] as const;
+/** 嵌入 reader 时菜单要补回的页：宿主没有这排页签，不补就进不去 */
+export const EMBED_MENU_PAGES = ['manager', 'arch'] as const;
 export type EmbedMenuPage = (typeof EMBED_MENU_PAGES)[number];
 
-/** 菜单里能出现的全部动作：常驻项 + 嵌入态补的三项 */
+/** 菜单里能出现的全部动作：常驻项 + 嵌入态补的页 */
 export type MenuAct = MoreMenuAct | EmbedMenuPage;
 
 /** data-act → 对应内置页；filter/more/create/close 是就地动作，没有「当前页」概念 */
@@ -167,95 +159,102 @@ export function panelActIsOn(act: PanelHeadAct | MenuAct, activePage?: string | 
   return !!page && page === activePage;
 }
 
-/** 下拉菜单里的一项：图标 + 标题 + 一句话说明，全部可读信息走真实文本节点 */
-function moreMenuItem(act: MenuAct, title: string, sub: string, icon: string, activePage?: string | null): string {
-  const danger = act === 'close' ? ' is-danger' : '';
-  return `<button type="button" class="bzrv-more-item${danger}${panelActIsOn(act, activePage) ? ' is-on' : ''}" data-act="${act}">${iconSpan(icon, 'bzrv-more-item-ic')}<span class="bzrv-more-item-txt"><span class="bzrv-more-item-title">${title}</span><span class="bzrv-more-item-sub">${sub}</span></span></button>`;
+/** 下拉菜单里的一项：图标 + 标题（2026-12-02 二改去掉副标题，一行 30px 更紧凑）。
+ *  dup=true 的是顶栏已有入口的副本：桌面不画，窄屏才显形。 */
+function moreMenuItem(
+  act: MenuAct, title: string, icon: string, opts: { dup?: boolean; activePage?: string | null } = {},
+): string {
+  const cls = `bzrv-more-item${act === 'close' ? ' is-danger' : ''}${opts.dup ? ' is-head-dup' : ''}${panelActIsOn(act, opts.activePage) ? ' is-on' : ''}`;
+  return `<button type="button" class="${cls}" data-act="${act}">${iconSpan(icon, 'bzrv-more-item-ic')}<span class="bzrv-more-item-txt"><span class="bzrv-more-item-title">${title}</span></span></button>`;
 }
 
-/** 嵌入 reader 时补回的三项（宿主没有页签栏，管理 / 已完成 / 统计只能从这里进） */
+/** 嵌入 reader 时补回的页（宿主没有页签栏，管理 / 已完成只能从这里进） */
 function embedMenuItems(activePage?: string | null): string {
-  return `<div class="bzrv-more-sep"></div>
-  <div class="bzrv-more-group">${t('more.group.pages')}</div>
-  ${moreMenuItem('manager', t('nav.manager'), t('more.managerDesc'), 'layout-grid', activePage)}
-  ${moreMenuItem('arch', t('nav.arch'), t('more.archDesc'), 'folder-check', activePage)}
-  ${moreMenuItem('stats', t('nav.stats'), t('more.dataDesc'), 'chart-column', activePage)}`;
+  return `<div class="bzrv-more-group">${t('more.group.pages')}</div>
+  ${moreMenuItem('manager', t('nav.manager'), 'layout-grid', { activePage })}
+  ${moreMenuItem('arch', t('nav.arch'), 'folder-check', { activePage })}`;
 }
 
-/** 「更多」下拉菜单的内容（四组 + 关闭）。
+/** 「更多」下拉菜单的内容（动作组 + 统计 + 关闭）。
  *  挂在 .bzrv-panel-head-btns 内、more 按钮旁，开合由 ui.bindPanelHead 管；
- *  默认 hidden，纯 HTML 不碰 DOM。桌面与手机共用这一份：手机上 filter/settings
- *  从头部收起后落到「界面工具」组；关闭放最后一行，深色/危险色提醒它是收场动作。
- *  embed=true 时补回管理 / 已完成 / 统计（宿主动作栏没有这排页签）。 */
+ *  默认 hidden，纯 HTML 不碰 DOM。桌面上只有顶栏没有的入口（批量选择 / 已移出 /
+ *  统计 / 按书档案 / 关闭），创建 / 筛选 / 设置三项标记为 is-head-dup 由 CSS 收起；
+ *  手机头栏只留 more 一颗，这三项照常显形兜底。全菜单只在关闭前留一条分隔线。
+ *  embed=true 时补回管理 / 已完成（宿主动作栏没有这排页签）。 */
 export function panelMoreMenuHtml(activePage?: string | null, opts?: { embed?: boolean }): string {
   return `<div class="bzrv-more-menu" hidden>
   <div class="bzrv-more-group">${t('more.group.review')}</div>
-  ${moreMenuItem('create', t('more.create'), t('more.createDesc'), 'plus', activePage)}
-  ${moreMenuItem('batch', t('more.batch'), t('more.batchDesc'), 'square-check-big', activePage)}
-  <div class="bzrv-more-sep"></div>
+  ${moreMenuItem('create', t('more.create'), 'plus', { dup: true, activePage })}
+  ${moreMenuItem('batch', t('more.batch'), 'square-check-big', { activePage })}
   <div class="bzrv-more-group">${t('more.group.records')}</div>
-  ${moreMenuItem('trash', t('more.trash'), t('more.trashDesc'), 'archive-restore', activePage)}${opts?.embed ? embedMenuItems(activePage) : ''}
-  <div class="bzrv-more-sep"></div>
+  ${moreMenuItem('trash', t('more.trash'), 'archive-restore', { activePage })}${opts?.embed ? embedMenuItems(activePage) : ''}
   <div class="bzrv-more-group">${t('more.group.insight')}</div>
-  ${moreMenuItem('books', t('more.books'), t('more.booksDesc'), 'book-open', activePage)}
+  ${moreMenuItem('stats', t('nav.stats'), 'chart-column', { activePage })}
+  ${moreMenuItem('books', t('more.books'), 'book-open', { activePage })}
+  <div class="bzrv-more-group is-head-dup">${t('more.group.tools')}</div>
+  ${moreMenuItem('filter', t('more.filter'), 'list-filter', { dup: true, activePage })}
+  ${moreMenuItem('settings', t('more.settings'), 'settings', { dup: true, activePage })}
   <div class="bzrv-more-sep"></div>
-  <div class="bzrv-more-group">${t('more.group.tools')}</div>
-  ${moreMenuItem('filter', t('more.filter'), t('more.filterDesc'), 'list-filter', activePage)}
-  ${moreMenuItem('settings', t('more.settings'), t('more.settingsDesc'), 'settings', activePage)}
-  <div class="bzrv-more-sep"></div>
-  ${moreMenuItem('close', t('nav.close'), t('nav.closeDesc'), 'x', activePage)}
+  ${moreMenuItem('close', t('nav.close'), 'x', { activePage })}
 </div>`;
 }
 
 /**
  * 只生成头行图标按钮（不含 .bzrv-panel-head-btns 外壳），给面板头与嵌入门面复用。
- * 可读名只用 sr-only，绝不写 aria-label / title——Obsidian 会把它们变成悬停气泡。
- * 头行三颗（筛选 / 更多 / 设置）+ 默认隐藏的下拉菜单。
+ * 可读名只用 sr-only，HTML 里绝不写 aria-label / title——悬停提示由 ui.bindPanelHead
+ * 用 Obsidian 的 setTooltip 在挂载后补（2026-12-02 用户点名要，属硬约束 10 的单点豁免，
+ * 只这四颗头行图标，别扩散到别处）。
+ * 头行四颗（创建 / 筛选 / 更多 / 设置）+ 默认隐藏的下拉菜单。
  */
 export function panelHeadBtnsHtml(activePage?: string | null, opts?: { embed?: boolean }): string {
   const on = (act: PanelHeadAct): string => (panelActIsOn(act, activePage) ? ' is-on' : '');
-  return `<button data-act="filter" class="bzrv-icon-btn"><span class="bzrv-sr-only">${t('more.filter')}</span>${iconSpan('list-filter', 'bzrv-q-ic')}</button>
+  return `<button data-act="create" class="bzrv-icon-btn bzrv-head-create"><span class="bzrv-sr-only">${t('more.create')}</span>${iconSpan('plus', 'bzrv-q-ic')}</button>
+<button data-act="filter" class="bzrv-icon-btn"><span class="bzrv-sr-only">${t('more.filter')}</span>${iconSpan('list-filter', 'bzrv-q-ic')}</button>
 <button data-act="more" class="bzrv-icon-btn bzrv-more-btn${on('more')}"><span class="bzrv-sr-only">${t('more.moreSr')}</span>${iconSpan('more-vertical', 'bzrv-q-ic')}</button>${panelMoreMenuHtml(activePage, opts)}
 <button data-act="settings" class="bzrv-icon-btn${on('settings')}"><span class="bzrv-sr-only">${t('more.settings')}</span>${iconSpan('settings', 'bzrv-q-ic')}</button>`;
 }
 
-/** 顶部页签：复习 / 创建 / 管理 / 已完成 / 统计。
- *  复习是主列表（无 page），其余三项各自是内置页；创建是动作（打开制卡面板），
- *  不占「当前页」高亮。顺序是用户 2026-12-02 定的，挪动前先问。 */
-export const HEAD_TABS = ['home', 'create', 'manager', 'arch', 'stats'] as const;
+/** 顶部页签：队列 / 管理 / 已完成。
+ *  2026-12-02（三改）用户口径：第一个页签的文字由「复习」改成「队列」，
+ *  仍只留三个带图标的页签；创建在右侧图标，统计在「更多」。
+ *  顺序是用户定的，挪动前先问。 */
+export const HEAD_TABS = ['home', 'manager', 'arch'] as const;
 export type HeadTab = (typeof HEAD_TABS)[number];
+
+/** 页签图标（lucide 名）：队列=回环箭头、管理=宫格、已完成=带勾文件夹 */
+const TAB_ICON: Record<HeadTab, string> = {
+  home: 'rotate-ccw',
+  manager: 'layout-grid',
+  arch: 'folder-check',
+};
 
 function headTabsHtml(activePage?: string | null): string {
   const on = (tab: HeadTab): string => {
     if (tab === 'home') return activePage ? '' : ' is-on';
-    if (tab === 'create') return '';
     return activePage === tab ? ' is-on' : '';
   };
   const label: Record<HeadTab, string> = {
-    home: t('ribbon.review'),
-    create: t('nav.create'),
+    home: t('nav.queue'),
     manager: t('nav.manager'),
     arch: t('nav.arch'),
-    stats: t('nav.stats'),
   };
   return `<nav class="bzrv-head-tabs">${HEAD_TABS.map((tab) =>
-    `<button type="button" class="bzrv-stutab${on(tab)}" data-act="${tab}">${label[tab]}</button>`,
+    `<button type="button" class="bzrv-stutab${on(tab)}" data-act="${tab}">${iconSpan(TAB_ICON[tab], 'bzrv-stutab-ic')}<span class="bzrv-stutab-label">${label[tab]}</span></button>`,
   ).join('')}</nav>`;
 }
 
 /**
  * 面板头行（主列表与内置页共用）。
  *
- * 2026-12-02 用户拍板：页签从左到右「复习、创建、管理、已完成、统计」，创建点开
- * 制卡面板，统计升成页签、数据入口撤掉；右侧只留筛选 / 更多 / 设置三颗。
+ * 2026-12-02 用户拍板（三改）：页签只留「队列、管理、已完成」三项并各带图标，
+ * 头栏去掉底色，选中态改成与头栏底线重叠的下划线；日期副题去掉；
+ * 右侧四颗图标 = 创建 / 筛选 / 更多 / 设置，悬停出 Obsidian 原生提示。
  * 嵌入 bz-reader 时整条页签由宿主画，这里按 .bzrv-head-tabs 整体收起。
  */
-export function panelHeadHtml(opts: { activePage?: string; sub?: string } = {}): string {
+export function panelHeadHtml(opts: { activePage?: string } = {}): string {
   return `
       <div class="bzrv-panel-head">
         ${headTabsHtml(opts.activePage)}
-        <div class="bzrv-panel-head-pipe"></div>
-        <div class="bzrv-panel-head-sub">${opts.sub ?? ''}</div>
         <span class="bzrv-panel-head-sp"></span>
         <div class="bzrv-panel-head-btns">
           ${panelHeadBtnsHtml(opts.activePage)}
@@ -380,7 +379,7 @@ export function queueViewHtml(items: ReviewItem[], ctx: QueueViewCtx = {}): stri
   const full: QueueViewCtx = { ...ctx, now, w, rThreshold: rt };
   const col = partitionQueue(items, rt, w);
 
-  const head = panelHeadHtml({ activePage: ctx.activePage, sub: todayLabel(new Date(now)) });
+  const head = panelHeadHtml({ activePage: ctx.activePage });
 
   /* 筛选区（就地展开，替代原来那个 Obsidian 原生弹窗）：关键字一行、三个下拉一行。
      控件带 data-fld，事件在 ui.bindQueueEvents 里绑；改完即时生效，没有「应用」这一步。 */
