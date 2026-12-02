@@ -417,19 +417,17 @@ export function overLimitMessage(counts: PlanCounts, incoming: number): string {
  * 能力位登记表。仅用于界面文案与口径自查，不再是门控——所有能力恒放行。
  * 名字不在这里塞中文句子，界面文案走 CAPABILITY_LABELS。
  */
-export type ProCapability = 'speech' | 'sourceLink' | 'bookReport' | 'cardManager';
+export type ProCapability = 'speech' | 'bookReport' | 'cardManager';
 
 /** 已知能力清单（只作登记，不参与放行判断） */
 export const PRO_CAPABILITIES: readonly ProCapability[] = [
   'speech',
-  'sourceLink',
   'bookReport',
   'cardManager',
 ] as const;
 
 export const CAPABILITY_LABELS: Record<ProCapability, string> = {
   speech: t('ent.capTts'),
-  sourceLink: t('ent.capJump'),
   bookReport: t('ent.capBookReport'),
   cardManager: t('ent.capManager'),
 };

@@ -27,7 +27,7 @@
  *
  * 公共面（对外契约不变）：UIManager / reviewSettingsSchema（re-export）/ isPlayable / isDueToday
  */
-import { setTooltip, TFile, type App } from 'obsidian';
+import { Menu, setTooltip, TFile, type App } from 'obsidian';
 import { topifyZ, allocZ } from '../core/z-order';
 import { bindMaskDismiss } from '../core/mask-dismiss';
 import { trapPanelFocus } from '../core/ui/focus-trap';
@@ -64,6 +64,9 @@ import { DEFAULT_R_THRESHOLD, isDueToday, partitionQueue } from './queue';
 import { ratingForKey } from './keys';
 import { FILTER_CLICK_STATE, nextPanelPage, type PanelPage } from './panel-nav';
 import { STATS_TAB_STORAGE_KEY, statsTabOf, type StatsTab } from './stats-tabs';
+
+/** 管理页布局偏好（按库隔离）；只影响排列，不影响筛选与数据。 */
+const MGR_LAYOUT_STORAGE_KEY = 'bzrv.manager.layout';
 import { t } from '../i18n';
 import { applyFilter, collectFacets, describeFilter, isEmptyFilter, type ItemFilter } from './deck';
 import { removeNote as planRemoveNote, removeCard as planRemoveCard } from './plan-ops';
@@ -85,7 +88,7 @@ import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
 import { cardModeOf, cardQuizRatioOf } from './card-ai';
 import { openCardEditor } from './card-edit';
-import { openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
+import { guardNativeMenuEscape, openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
 import { getCardQuiz } from './card-quiz-store';
 import { isCardItem } from './data';
 import { QUEUE_BATCH, BOOK_GROUP_BATCH } from './list-window';
@@ -108,6 +111,8 @@ const PANEL = { MIN_W: 640, MIN_H: 440, MAX_W: 1280, MAX_H: 880 };
 /** 面板显隐用的 display 值集中成常量：obsidianmd 只拦「字面量直接写进 style」，
  *  从常量取值是它明确允许的写法（规则源码见 noStaticStylesAssignment），行为与原先逐字相同。 */
 const CSS_DISPLAY_NONE = 'none';
+/** 原生菜单挂 body，低于插件面板层，需要抬到面板之上 */
+const NATIVE_MENU_Z = '100020';
 const CSS_DISPLAY_BLOCK = 'block';
 const CSS_DISPLAY_FLEX = 'flex';
 
@@ -125,6 +130,57 @@ function setMarkup(el: HTMLElement, html: string): void {
 function appendMarkup(el: HTMLElement, html: string): void {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   el.append(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
+}
+
+/**
+ * 条目右键 / 移动端长按：桌面右键在指针位置打开 Obsidian 内置菜单；
+ * 触屏按住 520ms 打开同一个菜单，并压掉长按后补发的 click，避免误进复习。
+ */
+function bindItemMenuTrigger(el: HTMLElement, onOpen: (x: number, y: number) => void): void {
+  let timer: number | null = null;
+  let startX = 0;
+  let startY = 0;
+  let touchMenuAt = 0;
+  let suppressClickUntil = 0;
+  const clear = (): void => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+  };
+  el.addEventListener('contextmenu', (ev) => {
+    clear();
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (Date.now() < touchMenuAt + 500) return;
+    suppressClickUntil = Date.now() + 500;
+    onOpen(ev.clientX, ev.clientY);
+  });
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType !== 'touch') return;
+    clear();
+    startX = ev.clientX;
+    startY = ev.clientY;
+    timer = window.setTimeout(() => {
+      timer = null;
+      touchMenuAt = Date.now();
+      suppressClickUntil = Date.now() + 800;
+      onOpen(startX, startY);
+    }, 520);
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (timer === null) return;
+    if (Math.abs(ev.clientX - startX) > 8 || Math.abs(ev.clientY - startY) > 8) clear();
+  });
+  el.addEventListener('pointerup', clear);
+  el.addEventListener('pointercancel', clear);
+  el.addEventListener('pointerleave', clear);
+  el.addEventListener('click', (ev) => {
+    if (Date.now() < suppressClickUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
 }
 
 /** 单行文本输入：批量加标签等轻量动作用，交互与 promptDate 同壳 */
@@ -200,13 +256,16 @@ export class UIManager {
      2026-11-19 追加「已移出」，移走的条目要在一个页面里找回来；
      2026-12-02 成就并进统计页，不再单独占一页）。 */
   private page: 'stats' | 'settings' | 'arch' | 'books' | 'manager' | 'trash' | null = null;
+  /** 上一次实际画出的内置页：同页重绘（展开牌组 / 刷新摘要 / 换语言）时用它判断要不要还原滚动位置。换页不还原，照旧回顶部。 */
+  private renderedPage: string | null = null;
   /** 统计页当前分页（记住上次停留的那页；App#loadLocalStorage 按库隔离） */
   private statsTab: StatsTab = 'overview';
   /** 卡片管理器自己的筛选（与队列筛选互不干扰） */
   private mgrFilter: ItemFilter = {};
-  /** 管理器的排序与分组收起态 */
+  /** 管理器的排序、布局与展开态。默认全部收起，只记用户手动展开的牌组。 */
   private mgrSort: 'due' | 'name' | 'reviews' = 'due';
-  private mgrCollapsed = new Set<string>();
+  private mgrLayout: 'category' | 'cards' = 'category';
+  private mgrExpanded = new Set<string>();
   /** 管理器批量选择 */
   private mgrBulk = false;
   private mgrSelected = new Set<string>();
@@ -249,6 +308,8 @@ export class UIManager {
     /* 统计页记住上次停留的分页：存在库自己的 localStorage 里（App 的 API），
        重开面板、重启 Obsidian 都还在 */
     this.statsTab = statsTabOf(app.loadLocalStorage(STATS_TAB_STORAGE_KEY));
+    const savedLayout = app.loadLocalStorage(MGR_LAYOUT_STORAGE_KEY) as unknown;
+    if (savedLayout === 'cards' || savedLayout === 'category') this.mgrLayout = savedLayout;
     this.createMainUI();
     this.registerEscLayer();
   }
@@ -758,6 +819,16 @@ export class UIManager {
 
   /** 内置页（批 8）：统计 / 设置 / 已完成 / 已移出——同一个内容区，头行是顶部页签 */
   private renderPage(container: HTMLElement, items: ReviewItem[]): void {
+    /* 内置页每次刷新都换整段 DOM。展开牌组、改设置后刷新摘要、换语言都会走到
+       这里：同页重绘必须把滚动位置接回去，否则页面会像被重新打开一样跳回顶部。
+       换页（page 变了）则保持原来的「新页从顶部开始」。 */
+    const prevBody = container.querySelector<HTMLElement>('[data-page-body]');
+    const page = this.page;
+    const restoreTop = this.renderedPage === page && prevBody ? prevBody.scrollTop : 0;
+    /* 旧内容的高度先记下来：新 body 一开始是空的，直接设 scrollTop 会被夹回 0。
+       设置页要等动态 import / 读安装状态，铺完可能已经过了几帧；先用这个高度
+       把滚动空间撑住并立刻接回旧位置，避免用户看见「先跳到顶部再跳回来」。 */
+    const restoreHeight = restoreTop > 0 && prevBody ? prevBody.scrollHeight : 0;
     setMarkup(container, `<div class="bzrv-q-view bzrv-page">
       ${panelHeadHtml({ activePage: this.page ?? undefined })}
       <div class="bzrv-page-body" data-page-body></div>
@@ -769,7 +840,24 @@ export class UIManager {
     this.syncEmbedActions();
     const body = container.querySelector<HTMLElement>('[data-page-body]');
     if (!body) return;
-    void this.fillPage(body, items);
+    this.renderedPage = page;
+    /* 先把滚动位置接回去，再等异步内容铺完。临时占位块只是撑出滚动空间：
+       内容到位后必须撤掉，否则设置页会比实际内容多出一截空白。 */
+    let spacer: HTMLElement | null = null;
+    if (restoreTop > 0 && restoreHeight > 0) {
+      /* 不能撑 body 自己的 min-height / padding：它是 flex:1 的滚动容器，
+         撑高后 clientHeight 跟着变大，scrollTop 反而设不进去。放一个子块占位，
+         视口高度不变、滚动高度够。 */
+      spacer = body.createDiv();
+      spacer.setCssProps({ height: `${restoreHeight}px`, flex: '0 0 auto' });
+      body.getBoundingClientRect();
+      body.scrollTop = restoreTop;
+    }
+    void this.fillPage(body, items).finally(() => {
+      if (this.page !== page || !body.isConnected) return;
+      spacer?.remove();
+      if (restoreTop > 0) body.scrollTop = restoreTop;
+    });
   }
 
   /** 填内置页内容（动态 import：统计/设置都不在主包里） */
@@ -903,9 +991,11 @@ export class UIManager {
     setMarkup(wrap, managerViewHtml(items, {
       now,
       filter: this.mgrFilter,
-      decks: [...facets.decks, ...facets.tags],
+      decks: facets.decks,
+      tags: facets.tags,
       sort: this.mgrSort,
-      collapsed: [...this.mgrCollapsed],
+      layout: this.mgrLayout,
+      expanded: [...this.mgrExpanded],
       bulk: this.mgrBulk,
       selected: [...this.mgrSelected],
     }));
@@ -933,8 +1023,7 @@ export class UIManager {
       this.mgrFilter = {};
       this.mgrSelected.clear();
       rerender();
-    };
-    root.querySelectorAll('[data-act="mgr-filter-clear"]').forEach((el) => el.addEventListener('click', clearFilter));
+    };    root.querySelectorAll('[data-act="mgr-filter-clear"]').forEach((el) => el.addEventListener('click', clearFilter));
 
     root.querySelectorAll<HTMLElement>('[data-mgr-status]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -947,19 +1036,41 @@ export class UIManager {
     });
 
     const pop = root.querySelector<HTMLElement>('[data-mgr-pop]');
+    const popBtn = root.querySelector<HTMLElement>('[data-act="mgr-filter"]');
+    const placePop = (): void => {
+      if (!pop || !popBtn) return;
+      /* 移动端是 fixed 底部/全宽面板，交给 CSS；桌面端把右边缘对齐到筛选按钮，
+         避免绝对定位默认贴住工具栏左边，看起来像从搜索框底下冒出来。 */
+      if (window.matchMedia('(max-width: 768px)').matches) {
+        pop.style.removeProperty('left');
+        pop.style.removeProperty('right');
+        pop.style.removeProperty('top');
+        return;
+      }
+      const bar = pop.parentElement;
+      if (!bar) return;
+      const br = popBtn.getBoundingClientRect();
+      const tr = bar.getBoundingClientRect();
+      const pw = pop.getBoundingClientRect().width;
+      /* 优先右对齐按钮；按钮左侧空间不够时退回左对齐，再整体夹在工具栏内。 */
+      let left = br.right - tr.left - pw;
+      if (left < 0) left = br.left - tr.left;
+      left = Math.max(0, Math.min(left, tr.width - pw));
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(br.bottom - tr.top + 8)}px`;
+    };
     const openPop = (): void => {
       if (!pop) return;
+      const willOpen = pop.hidden;
       pop.hidden = !pop.hidden;
+      if (willOpen) {
+        placePop();
+        window.requestAnimationFrame(placePop);
+      }
     };
     root.querySelector('[data-act="mgr-filter"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
       openPop();
-    });
-    root.querySelector('[data-act="mgr-deck"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (!pop) return;
-      pop.hidden = false;
-      pop.querySelector<HTMLSelectElement>('[data-mgr-pop-deck]')?.focus();
     });
     root.querySelector('[data-act="mgr-filter-close"]')?.addEventListener('click', () => {
       if (pop) pop.hidden = true;
@@ -968,19 +1079,21 @@ export class UIManager {
       if (!pop || pop.hidden) return;
       const t = e.target as HTMLElement | null;
       if (!t) return;
-      if (pop.contains(t) || t.closest('[data-act="mgr-filter"],[data-act="mgr-deck"]')) return;
+      if (pop.contains(t) || t.closest('[data-act="mgr-filter"]')) return;
       pop.hidden = true;
     });
     for (const [fld, key] of [
       ['mgr-pop-kind', 'kind'],
       ['mgr-pop-status', 'status'],
       ['mgr-pop-deck', 'deck'],
+      ['mgr-pop-tag', 'tag'],
     ] as const) {
       const sel = root.querySelector<HTMLSelectElement>(`[data-${fld}]`);
       sel?.addEventListener('change', () => {
         if (key === 'kind') this.mgrFilter.kind = sel.value as ItemFilter['kind'];
         else if (key === 'status') this.mgrFilter.status = sel.value as ItemFilter['status'];
-        else this.mgrFilter.deck = sel.value;
+        else if (key === 'deck') this.mgrFilter.deck = sel.value;
+        else this.mgrFilter.tag = sel.value;
         this.mgrSelected.clear();
         rerender();
       });
@@ -1008,14 +1121,25 @@ export class UIManager {
         if (key === 'query') delete this.mgrFilter.query;
         else if (key === 'kind') delete this.mgrFilter.kind;
         else if (key === 'deck') delete this.mgrFilter.deck;
+        else if (key === 'tag') delete this.mgrFilter.tag;
         else if (key === 'status') delete this.mgrFilter.status;
         rerender();
       });
     });
 
-    root.querySelector('[data-act="mgr-sort"]')?.addEventListener('click', () => {
-      this.mgrSort = this.mgrSort === 'due' ? 'name' : this.mgrSort === 'name' ? 'reviews' : 'due';
-      rerender();
+    root.querySelector<HTMLElement>('[data-act="mgr-sort"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.openManagerSort(e.currentTarget as HTMLElement);
+    });
+
+    root.querySelectorAll<HTMLElement>('[data-act="mgr-layout"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const layout = btn.dataset.layout === 'cards' ? 'cards' : 'category';
+        if (this.mgrLayout === layout) return;
+        this.mgrLayout = layout;
+        this.app.saveLocalStorage(MGR_LAYOUT_STORAGE_KEY, layout);
+        rerender();
+      });
     });
 
     root.querySelector('[data-act="mgr-bulk"]')?.addEventListener('click', () => {
@@ -1028,17 +1152,56 @@ export class UIManager {
       this.mgrSelected.clear();
       rerender();
     });
+    root.querySelectorAll<HTMLElement>('[data-mgr-group-check]').forEach((groupCk) => {
+      groupCk.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const deck = groupCk.dataset.mgrGroupCheck || '';
+        if (!deck) return;
+        const paths = applyFilter(items, this.mgrFilter)
+          .filter((it) => (deckOf(it) || t('deck.ungrouped')) === deck)
+          .map((it) => it.filePath);
+        if (!paths.length) return;
+        const all = paths.every((path) => this.mgrSelected.has(path));
+        for (const path of paths) {
+          if (all) this.mgrSelected.delete(path);
+          else this.mgrSelected.add(path);
+        }
+        rerender();
+      });
+    });
+
+    /* 组内单条勾选后，把摘要卡上的组复选框同步成 全选 / 半选 / 未选。 */
+    const syncGroupCheck = (group: HTMLElement): void => {
+      const groupCk = group.querySelector<HTMLElement>('[data-mgr-group-check]');
+      if (!groupCk) return;
+      const rowCks = [...group.querySelectorAll<HTMLElement>('.bzrv-mgr-grp-rows [data-mgr-check]')];
+      if (!rowCks.length) return;
+      const on = rowCks.filter((el) => this.mgrSelected.has(el.dataset.mgrCheck || '')).length;
+      const all = on === rowCks.length;
+      const some = on > 0 && !all;
+      groupCk.classList.toggle('is-on', all);
+      groupCk.classList.toggle('is-mix', some);
+      groupCk.setAttribute('aria-checked', all ? 'true' : some ? 'mixed' : 'false');
+      const sr = groupCk.querySelector<HTMLElement>('.bzrv-sr-only');
+      if (sr) {
+        const deck = groupCk.dataset.mgrGroupCheck || '';
+        sr.textContent = t(all ? 'mgr.unselectDeck' : 'mgr.selectDeck', { deck });
+      }
+    };
     root.querySelectorAll<HTMLElement>('[data-mgr-check]').forEach((ck) => {
       ck.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (ck.dataset.mgrGroupCheck) return;
         const path = ck.dataset.mgrCheck || '';
         if (!path) return;
         if (this.mgrSelected.has(path)) this.mgrSelected.delete(path);
         else this.mgrSelected.add(path);
-        const row = ck.closest<HTMLElement>('.bzrv-mgr-row');
+        const row = ck.closest<HTMLElement>('[data-mgr-item]');
         const on = this.mgrSelected.has(path);
         row?.classList.toggle('is-sel', on);
         ck.setAttribute('aria-pressed', on ? 'true' : 'false');
+        const group = ck.closest<HTMLElement>('.bzrv-mgr-grp');
+        if (group) syncGroupCheck(group);
         const bar = root.querySelector<HTMLElement>('.bzrv-mgr-bulkbar b');
         if (bar) bar.textContent = t('mgr.selectedCount', { n: this.mgrSelected.size });
       });
@@ -1049,14 +1212,23 @@ export class UIManager {
         const grp = btn.closest<HTMLElement>('.bzrv-mgr-grp');
         const deck = grp?.dataset.group;
         if (!grp || !deck) return;
-        const collapsed = !grp.classList.contains('is-collapsed');
-        grp.classList.toggle('is-collapsed', collapsed);
-        if (collapsed) this.mgrCollapsed.add(deck);
-        else this.mgrCollapsed.delete(deck);
-        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-        const act = btn.querySelector<HTMLElement>('.bzrv-mgr-grp-act');
-        if (act) act.textContent = collapsed ? t('mgr.expand') : t('mgr.collapse');
+        /* 收起态渲染时不会把行写进 DOM；展开必须整页重绘补行，
+           不能只切 class——那正是「清除筛选后再展开什么都没有」的根因。 */
+        if (this.mgrExpanded.has(deck)) this.mgrExpanded.delete(deck);
+        else this.mgrExpanded.add(deck);
+        rerender();
       });
+    });
+
+    root.querySelector<HTMLElement>('[data-act="mgr-expand-all"]')?.addEventListener('click', (e) => {
+      const btn = e.currentTarget as HTMLElement;
+      const open = btn.dataset.expanded === '1';
+      const decks = [...root.querySelectorAll<HTMLElement>('.bzrv-mgr-grp[data-group]')]
+        .map((el) => el.dataset.group)
+        .filter((d): d is string => !!d);
+      if (open) this.mgrExpanded.clear();
+      else decks.forEach((d) => this.mgrExpanded.add(d));
+      rerender();
     });
 
     const bulkAction = async (kind: 'postpone' | 'tag' | 'suspend' | 'remove'): Promise<void> => {
@@ -1112,50 +1284,76 @@ export class UIManager {
     root.querySelector('[data-act="mgr-bulk-suspend"]')?.addEventListener('click', () => void bulkAction('suspend'));
     root.querySelector('[data-act="mgr-bulk-remove"]')?.addEventListener('click', () => void bulkAction('remove'));
 
-    const rowOf = (el: EventTarget | null): HTMLElement | null => (el instanceof Element ? el.closest<HTMLElement>('.bzrv-mgr-row') : null);
+    const rowOf = (el: EventTarget | null): HTMLElement | null => (el instanceof Element ? el.closest<HTMLElement>('[data-mgr-item]') : null);
     const itemOf = (row: HTMLElement): ReviewItem | undefined => items.find((x) => x.filePath === row.dataset.path || x.id === row.dataset.id);
-    root.querySelectorAll<HTMLElement>('.bzrv-mgr-row[data-path]').forEach((row) => {
+    root.querySelectorAll<HTMLElement>('[data-mgr-item][data-path]').forEach((row) => {
       const it = itemOf(row);
       if (!it) return;
       row.addEventListener('click', (e) => {
         const target = e.target as HTMLElement | null;
-        if (target?.closest('[data-mgr-stop],[data-mgr-check]')) return;
+        if (target?.closest('[data-mgr-check]')) return;
         this.openManagerDrawer(root, it, items);
       });
-      row.querySelector<HTMLElement>('[data-act="mgr-edit"]')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (it.card) this.editManagerCard(it);
-        else this.openManagerSource(it);
-      });
-      row.querySelector<HTMLElement>('[data-act="mgr-more"]')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.openManagerRowMenu(it, e.currentTarget as HTMLElement, root, items);
+      bindItemMenuTrigger(row, (x, y) => {
+        if (this.mgrBulk) return;
+        this.openManagerRowMenu(it, row, root, items, { x, y });
       });
     });
     void rowOf;
   }
 
-  private openManagerDrawer(root: HTMLElement, it: ReviewItem, items: ReviewItem[]): void {
-    const host = root.closest<HTMLElement>('.bzrv-page-body');
-    if (!host) return;
+  private openManagerDrawer(_root: HTMLElement, it: ReviewItem, items: ReviewItem[]): void {
     openManagerDrawer({
-      app: this.app,
       item: it,
-      host,
       handlers: {
         onEdit: () => {
           if (it.card) this.editManagerCard(it);
           else this.openManagerSource(it);
         },
         onRegen: () => void this.regenerateWithConfirm(it),
-        onMore: (anchor) => this.openManagerRowMenu(it, anchor, root, items),
         onRemove: () => void this.removeManagerItem(it),
         onOpenSource: () => this.openManagerSource(it),
       },
     });
+    void items;
   }
 
-  private openManagerRowMenu(it: ReviewItem, anchor: HTMLElement, root: HTMLElement, items: ReviewItem[]): void {
+  private openManagerSort(anchor: HTMLElement): void {
+    const menu = new Menu();
+    const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
+    if (menuEl) menuEl.style.zIndex = NATIVE_MENU_Z;
+    const releaseMenu = guardNativeMenuEscape(menu);
+    const options: readonly ['due' | 'name' | 'reviews', string][] = [
+      ['due', t('mgr.sortDue')],
+      ['name', t('mgr.sortName')],
+      ['reviews', t('mgr.sortReviews')],
+    ];
+    for (const [value, label] of options) {
+      menu.addItem((item) => {
+        item.setTitle(label);
+        item.setChecked(this.mgrSort === value);
+        item.onClick(() => {
+          releaseMenu();
+          if (this.mgrSort === value) return;
+          this.mgrSort = value;
+          void this.refreshPanel();
+        });
+      });
+    }
+    const rect = anchor.getBoundingClientRect();
+    anchor.setAttribute('aria-expanded', 'true');
+    menu.onHide(() => anchor.setAttribute('aria-expanded', 'false'));
+    menu.showAtPosition({
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 4),
+      width: Math.round(rect.width),
+      /* 有 width 时原生菜单默认从右边缘旁开，位置会偏到按钮右侧。
+         overlap 让它以 x 为左边缘从按钮下方展开。 */
+      overlap: true,
+    });
+  }
+
+  private openManagerRowMenu(it: ReviewItem, anchor: HTMLElement, root: HTMLElement, items: ReviewItem[], point?: { x: number; y: number }): void {
     const mode = it.card?.mode ?? 'flashcard';
     const buried = isBuried(it);
     const done = !!(it.completed || it.isCompleted);
@@ -1167,14 +1365,23 @@ export class UIManager {
       { act: 'template', label: t('mgr.template'), icon: 'layout-template', disabled: !canTemplate, reason: !it.card ? t('mgr.reasonNoteEdit') : t('mgr.reasonTemplate') },
       { act: 'reverse', label: t('mgr.reverse'), icon: 'repeat-2', disabled: !canReverse, reason: t('mgr.reasonReverse') },
       { act: 'deck', label: t('mgr.deck'), icon: 'tags', sepBefore: true },
-      { act: 'bury', label: t('mgr.bury'), icon: 'eye-off', sepBefore: true, disabled: done || it.suspended || buried, reason: t('mgr.reasonBury') },
-      { act: 'schedule', label: t('mgr.schedule'), icon: 'calendar' },
-      { act: 'suspend', label: t('mgr.suspendSr'), icon: 'pause', disabled: done || it.suspended || buried, reason: t('mgr.reasonSuspend') },
-      { act: 'restore', label: t('mgr.restore'), icon: 'rotate-ccw', disabled: !it.suspended && !buried, reason: t('mgr.reasonRestore') },
-      { act: 'remove', label: t('mgr.removeAction'), icon: 'trash-2', danger: true, sepBefore: true },
     ];
+    /* 挂起/恢复是互斥状态操作：只摆当前能执行的那一个，别让菜单里同时出现一颗亮、一颗灰。 */
+    if (it.suspended || buried) {
+      actions.push({ act: 'restore', label: t('mgr.restore'), icon: 'rotate-ccw', sepBefore: true });
+    } else if (!done) {
+      actions.push(
+        { act: 'bury', label: t('mgr.bury'), icon: 'eye-off', sepBefore: true },
+        { act: 'suspend', label: t('mgr.suspendSr'), icon: 'pause' },
+      );
+    }
+    actions.push(
+      { act: 'schedule', label: t('mgr.schedule'), icon: 'calendar' },
+      { act: 'remove', label: t('mgr.removeAction'), icon: 'trash-2', danger: true, sepBefore: true },
+    );
     openManagerRowMenu({
       anchor,
+      point,
       actions,
       onAction: (act) => {
         switch (act) {
@@ -1473,6 +1680,7 @@ export class UIManager {
     wrap.className = 'bzrv-arch-list';
 
     if (!done.length) {
+      wrap.classList.add('is-empty');
       wrap.appendChild(
         uiEmpty({
           icon: 'folder-check',
@@ -2031,7 +2239,7 @@ export class UIManager {
         }
       });
     });
-    // 右键/长按抽屉（保留既有统一抽屉：打开原文/查看历史/移出）
+    // 队列卡片右键/长按：与管理单卡共用同一套 Obsidian 菜单
     container.querySelectorAll('.bzrv-q-card[data-id]').forEach((card) => {
       this.attachDrawer(card as HTMLElement, items);
     });
@@ -2257,15 +2465,13 @@ export class UIManager {
     });
   }
 
-  // ================= 抽屉（右键/长按） =================
+  // ================= 条目菜单（右键 / 长按） =================
 
   private attachDrawer(card: HTMLElement, items: ReviewItem[]): void {
     const item = items.find((x) => x.id === card.dataset.id);
     if (!item) return;
-    card.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      void this.openDrawer(item, e.clientX, e.clientY);
+    bindItemMenuTrigger(card, (x, y) => {
+      this.openManagerRowMenu(item, card, card.parentElement ?? card, items, { x, y });
     });
   }
 
@@ -2308,82 +2514,6 @@ export class UIManager {
     }, card);
   }
 
-  private async openDrawer(item: ReviewItem, x: number, y: number): Promise<void> {
-    const { openItemMenu, resetItemMenuClickGuard } = await import('../core/item-actions');
-    const actions: ItemActionLite[] = [
-      /* 划线卡没有文件可开，换成「重新生成」——AI 内容在加入时生成一次，
-         想换只能从这里（或复习会话里）点。 */
-      ...(isCardItem(item)
-        ? [
-            {
-              icon: 'refresh-cw',
-              label: t('mgr.regen'),
-              onClick: () => void this.regenerateWithConfirm(item),
-            } as ItemActionLite,
-          ]
-        : [
-            {
-              icon: 'file-text',
-              label: t('ui.openSource'),
-              onClick: () => void this.openItemFile(item),
-            },
-          ]),
-      {
-        icon: 'history',
-        label: t('ui.viewHistory'),
-        onClick: () => {
-          void (async () => {
-            const { showTimeline } = await import('./stats-ui');
-            void showTimeline(this.app, this.dataManager, item);
-          })();
-        },
-      },
-      {
-        icon: 'trash-2',
-        label: t('ui.removeFromReview'),
-        kind: 'danger',
-        onClick: () => {
-          /* 2026-11-19 用户口径：先二次确认（此处不再走「免确认直达」）。
-             确认后撤销链照旧（notifyUndo + restoreItem 原样插回）——两道都在，不互相替代。 */
-          void (async () => {
-            if (!(await confirmRemovePlan({ name: item.name }))) return;
-            try {
-              /* 卡片走 plan-ops.removeCard：顺手把题库一起清掉，不然反复加/移同一段
-                 划线，旧题会一直堆在 review-quiz.json 里 */
-              if (isCardItem(item)) {
-                const { removeCard } = await import('./plan-ops');
-                await removeCard(this.dataManager, item.filePath);
-              } else {
-                await this.dataManager.removeItem(item.filePath);
-              }
-              await this.refreshPanel();
-              const { reviewApp } = await import('./app');
-              await reviewApp.applyReviewStyles(this.app);
-              notifyUndo(t('ui.removedItem', { name: item.name }), () => {
-                void (async () => {
-                  try {
-                    await this.dataManager.restoreItem(item);
-                    await this.refreshPanel();
-                    const { reviewApp: ra } = await import('./app');
-                    await ra.applyReviewStyles(this.app);
-                  } catch (e) {
-                    notifySaveError(e, t('ui.restoreReview'));
-                  }
-                })();
-              });
-            } catch (e) {
-              notifySaveError(e, t('ui.removeReview'));
-            }
-          })();
-        },
-      },
-    ];
-    // 跟手菜单直开（2026-09-23 修复「要按两次右键」：原先误调 attachItemActions——那是给卡片
-    // 绑定监听的辅助，首按只挂监听不弹层，二按才真正开菜单）；bz-rv-menu = 面板同皮（styles.css）
-    openItemMenu(x, y, actions, true, 'bz-rv-menu');
-    resetItemMenuClickGuard();
-  }
-
   private async openItemFile(item: ReviewItem): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(item.filePath);
     if (!(file instanceof TFile)) {
@@ -2393,14 +2523,6 @@ export class UIManager {
     const leaf = this.app.workspace.getLeaf(false);
     await leaf.openFile(file);
   }
-}
-
-/** 抽屉动作轻类型（避免引 core 类型依赖闭环） */
-interface ItemActionLite {
-  icon: string;
-  label: string;
-  kind?: 'danger';
-  onClick: () => void;
 }
 
 // ================= 普通复习悬浮迷你评级条（item 4） =================

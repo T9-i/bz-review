@@ -11,7 +11,7 @@
  *   · **展开全文**：不碰模型，全文摆出来直接评。
  *
  * 三条共同取舍：
- *   · **答案必须一眼对得上**：全文 + 当时的想法 + 回原文，一个不少。
+ *   · **答案必须一眼对得上**：全文 + 当时的想法，一个不少。
  *   · **卡住也能复习**：没配模型、题库没生成出来，退回「展开全文」，不让用户
  *     卡在空白页上。
  *   · **不碰文件**：这条链路要能在没网、没那本书的情况下跑完。
@@ -34,13 +34,8 @@ import { getSettings } from '../core/settings-provider';
 import { modeMetaOf, modeOfItem, queueRowsOf, switchNoticeOf, typeBucketsOf, type QueueRow } from './review-flow';
 import { CardAudio } from './card-audio';
 import type { TtsConfig } from '../core/tts-client';
-import { backlinkOfCard } from './reader-jump';
-import { noteSourceOf } from './note-source';
-import { jumpToSourceNote } from './note-jump';
-import { readerJumpUrl } from '../core/reader-link';
 import { AutoList } from '../core/ui/autolist';
 import { SESSION_QUEUE_BATCH } from './list-window';
-import { openExternalUrl } from '../core/utils';
 import { ratingName, t } from '../i18n';
 
 /** 追加受控 HTML：DOMParser 解析后导入节点，不直接写 innerHTML/insertAdjacentHTML。 */
@@ -53,13 +48,8 @@ function appendMarkup(el: HTMLElement, html: string): void {
    能直接断言「问过之后必须有字」。此处转出，保持既有引用面不变。 */
 export { promptOf, promptViewFor } from './card-prompt';
 
-/** Obsidian 内部插件注册表（App 类型未公开，只用于「bz-reader 是否安装」判定） */
-interface PluginRegistryHost {
-  plugins?: { plugins?: Record<string, unknown> };
-}
-
-/* ==================== 听卡片 / 跳回原文：可单测的纯逻辑 ====================
-   这两块的 UI 都走 innerHTML 整段替换，真机点击在 node 里不好测；把「文案 / 朗读文本 /
+/* ==================== 听卡片：可单测的纯逻辑 ====================
+   这块的 UI 都走 innerHTML 整段替换，真机点击在 node 里不好测；把「文案 / 朗读文本 /
    按钮要不要出现」抽成纯函数，测试盯住它们，渲染函数只做转义与拼接。 */
 export const SPEAK_CHAR_LIMIT = 200;
 
@@ -88,14 +78,6 @@ export function speakButtonHtml(allowed: boolean, state: SpeakState = 'idle'): s
     return `<button type="button" class="bzrv-cs-speak is-locked" data-act="speak-locked">${t('cs.speak')}</button>`;
   }
   return `<button type="button" class="bzrv-cs-speak" data-act="speak">${speakLabelOf(state)}</button>`;
-}
-
-/** 回到原文按钮：没有链接就不渲染；未解锁只给拦截入口 */
-export function backButtonHtml(hasLink: boolean, allowed: boolean): string {
-  if (!hasLink) return '';
-  return allowed
-    ? `<button type="button" class="bzrv-cs-back" data-act="back">${t('cs.back')}</button>`
-    : `<button type="button" class="bzrv-cs-back is-locked" data-act="back-locked">${t('cs.back')}</button>`;
 }
 
 /** 出处那行：书名 · 章节 */
@@ -791,7 +773,7 @@ export class CardSession {
               </div>
               <div class="bzrv-cs-body">${this.bodyHtml(item)}</div>
               <div class="bzrv-cs-actions">${this.actionHtml(item)}</div>
-              ${this.footActionsHtml(item)}
+              ${this.footActionsHtml()}
             </div>
             <div class="bzrv-cs-foot">${
               this.showRating(item)
@@ -851,7 +833,7 @@ export class CardSession {
     this.ensureClozeContent(item);
   }
 
-  /** 正文：${t('cs.showAnswer')}那一段（全文 + 想法），三种方式共用。跳原文挪到底部一行。 */
+  /** 正文：${t('cs.showAnswer')}那一段（全文 + 想法），三种方式共用。 */
   private answerHtml(card: ReviewCard): string {
     const idea = String(card.comment ?? '').trim();
     return `<blockquote class="bzrv-cs-text">${esc(card.text)}</blockquote>
@@ -1248,12 +1230,11 @@ export class CardSession {
     host.querySelectorAll<HTMLElement>('[data-jump-index]').forEach((btn) => {
       btn.addEventListener('click', () => this.jumpTo(Number(btn.dataset.jumpIndex)));
     });
-    /* 听卡片 / 跳回原文：判定与文案见文件头的纯函数，这里只接线。 */
+    /* 听卡片：判定与文案见文件头的纯函数，这里只接线。 */
     host.querySelector('[data-act="speak"]')?.addEventListener('click', () => this.speak());
-    host.querySelector('[data-act="back"]')?.addEventListener('click', () => this.back());
   }
 
-  // ==================== 听卡片 / 跳回原文 ====================
+  // ==================== 听卡片 ====================
 
   private speakHtml(): string {
     /* 朗读听卡 2026-11-20 暂不展示：入口撤掉，speak()/ttsConfig()/纯函数与接线
@@ -1261,11 +1242,11 @@ export class CardSession {
     return '';
   }
 
-  /** 「回到原文」「听这张」并成一行：复习区只留回忆本身，改卡去卡片管理器。 */
-  private footActionsHtml(item: ReviewItem): string {
-    const card = item.card;
-    const back = card ? backlinkOfCard(card, readerJumpUrl) : '';
-    return `<div class="bzrv-cs-foot-actions">${backButtonHtml(!!back, true)}${this.speakHtml()}</div>`;
+  /** 「听这张」单独一行：复习区只留回忆本身，改卡去卡片管理器。
+      回到原文入口 2026-12-02 按用户要求全部撤掉（出处数据原样保留）。 */
+  private footActionsHtml(): string {
+    const speak = this.speakHtml();
+    return speak ? `<div class="bzrv-cs-foot-actions">${speak}</div>` : '';
   }
 
   private speakState(): SpeakState {
@@ -1314,30 +1295,5 @@ export class CardSession {
       },
     );
     this.render();
-  }
-
-  private back(): void {
-    const card = this.current()?.card;
-    if (!card) return;
-    /* 笔记选段：opens 库里的笔记并重新选中那段（不要求装 bz Reader） */
-    const note = noteSourceOf(card.sourceNote);
-    if (note) {
-      void jumpToSourceNote(this.opts.app, note).then((ok) => {
-        if (!ok) {
-          this.notice = t('cs.noteGone');
-          this.render();
-        }
-      });
-      return;
-    }
-    const url = backlinkOfCard(card, readerJumpUrl);
-    if (!url) return;
-    const plugins = (this.opts.app as PluginRegistryHost | null)?.plugins?.plugins;
-    if (!plugins?.['bz-reader']) {
-      this.notice = t('cs.noReader');
-      this.render();
-      return;
-    }
-    openExternalUrl(this.opts.app, url);
   }
 }

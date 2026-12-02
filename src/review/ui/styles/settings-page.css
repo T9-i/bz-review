@@ -250,8 +250,8 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 7px 0;
-  border-top: 1px solid var(--bzsp-line);
+  padding: 10px 0;
+  border-top: 0;
   border-bottom: 0;
   border-radius: 0;
   margin: 0;
@@ -267,7 +267,7 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
 
 .bzrv-settings-content .bzs-setgrp .setting-item:first-child { border-top: 0; }
 .bzrv-settings-content .bzs-setgrp .setting-item:hover { background: none; }
-.bzrv-settings-content .bzs-setgrp .setting-item-info { min-width: 86px; flex: 0 1 auto; max-width: 44%; gap: 3px; }
+.bzrv-settings-content .bzs-setgrp .setting-item-info { min-width: 86px; flex: 0 1 auto; max-width: 44%; gap: 4px; }
 
 .bzrv-settings-content .bzs-setgrp .setting-item-name {
   color: var(--bzsp-t1);

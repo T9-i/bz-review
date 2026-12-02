@@ -3,7 +3,7 @@
  *
  * 「选中笔记里一段文字 → 加入复习」跟划线卡最大的不同：它的原文不在卡上，
  * 而在库里那篇笔记中。所以要记下笔记路径与选区的字符范围（from/to），
- * 复习点「回到原文」时才能既打开文件、又把那一段选中给人看。
+ * 出处数据才完整；复习界面 2026-12-02 起不再放「回到原文」入口，字段原样保留。
  *
  * 这里只放纯数据与归一：钥匙、backlink、脏值收窄；不碰 DOM、不碰 IO。
  * 真正「打开文件 + 设选区」在 note-jump.ts（注入 App）。
@@ -24,7 +24,7 @@ export function noteCardKey(src: NoteSource): string {
   return `${NOTE_KEY_PREFIX}${src.path}:${src.from}:${src.to}`;
 }
 
-/** 回到原文的 Obsidian 链接：只到文件，具体段落由 note-jump 按范围选中 */
+/** 出处的 Obsidian 链接：只到文件，具体段落由 note-jump 按范围选中（复习界面已不放入口） */
 export function noteBacklink(path: string): string {
   return `obsidian://open?path=${encodeURIComponent(path)}`;
 }

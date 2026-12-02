@@ -586,7 +586,7 @@ export function openDeckTagDialog(opts: {
   function renderChips(): void {
     box.querySelectorAll('.bzrv-mgd-tagchip').forEach((x) => x.remove());
     for (const tag of tags) {
-      const chip = document.createElement('span');
+      const chip = createSpan();
       chip.className = 'bzrv-mgd-tagchip';
       setMarkup(chip, `${esc(tag)}<button type="button" data-tagdel="${esc(tag)}"><span class="bzrv-sr-only">${t('mgd.deck.removeTag', { tag })}</span><span aria-hidden="true">×</span></button>`);
       box.insertBefore(chip, tagInput);

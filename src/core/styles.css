@@ -489,64 +489,62 @@ button.news-close-btn {
 #bzrv-confirm-popup {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  align-items: stretch;
+  text-align: left;
 }
 #bzrv-confirm-popup.bzrv-flow-dialog {
-  /* 宽度走统一小档 token（确认框窄卡），与各内容弹窗同一套宽度体系 */
-  width: min(var(--bzrv-modal-w-sm), calc(100vw - 32px));
-  padding: var(--bzrv-space-xl);           /* 设计手册 §4.1：确认框 24px 内边距 */
+  /* 与 .bzrv-mgd-* 富弹窗同一套阅读宽度和留白：标题左对齐、正文左对齐，
+     不再用「大标题居中 + 按钮居中」的旧确认框语言。 */
+  width: min(480px, calc(100vw - 32px));
+  padding: 20px 22px 16px;
 }
 /* 确认框统一 ✕：跟随弹窗壳定位，不额外改 popup 的 position（避免破坏居中） */
 .bzrv-flow-x { position: absolute; top: 10px; right: 10px; }
 #bzrv-confirm-popup h4 {
-  margin: 0 0 var(--bzrv-space-md) 0;
-  font-size: 18px;
+  margin: 0 0 6px 0;
+  font-size: 16px;
   font-weight: var(--bzrv-weight-semibold);
+  letter-spacing: -0.01em;
   color: var(--bzrv-text-1);
+  padding-right: 28px;
 }
 #bzrv-confirm-popup p {
-  margin: 0 0 20px 0;
-  font-size: var(--bzrv-font-emphasis);
+  margin: 0 0 16px 0;
+  font-size: 11.5px;
   color: var(--bzrv-text-2);
-  line-height: var(--bzrv-leading-normal);
+  line-height: 1.65;
   word-wrap: break-word;
   max-width: 100%;
   white-space: pre-line; /* 消息内 \n 换行按行渲染（B6：删除确认「此操作不可撤销」独立成行） */
 }
 #bzrv-confirm-popup .confirm-actions {
   display: flex;
-  /* 五个动作（评级四档 + 取消）在 400 宽的窄卡里一行放不下：不换行时整排按钮
-     被居中挤出容器，最左边那颗「忘了」直接跑到框外看不见（真机实测）。 */
   flex-wrap: wrap;
-  gap: var(--bzrv-space-md);
-  justify-content: center;
+  gap: 7px;
+  justify-content: flex-end;
   width: 100%;
-  /* 换行后每行要自己成行（不然被上面的 align-items:center 拉成一条） */
   align-content: center;
 }
-/* 按钮几何与组件库 .bzrv-btn 同源（同高/同圆角/同字号），保证确认框与表单弹窗同一套按钮语言 */
+/* 按钮几何与富弹窗 .bzrv-mgd-btn 同源；不再强制等分整行 */
 #bzrv-confirm-cancel,
 #bzrv-confirm-ok,
 button.bzrv-flow-dialog-action {
-  height: var(--bzrv-control-h);
-  padding: 0 var(--bzrv-space-lg);
-  border-radius: var(--bzrv-radius-sm);
-  border: 1px solid transparent;
-  background: var(--bzrv-surface-2);
+  height: 31px;
+  padding: 0 13px;
+  border-radius: 7px;
+  border: 1px solid var(--bzrv-border-strong);
+  background: var(--bzrv-surface-1);
   color: var(--bzrv-text-1);
   font-family: inherit;
-  font-size: var(--bzrv-font-label);
+  font-size: 11.5px;
   font-weight: var(--bzrv-weight-medium);
   line-height: var(--bzrv-leading-tight);
   cursor: pointer;
   box-shadow: none;
-  /* 基准按文字宽（不是 0）：flex-basis:0 时五个按钮「理论上一行放得下」，
-     换行根本不会触发，照样溢出 */
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   white-space: nowrap;
-  transition: background-color var(--bzrv-dur-fast) ease, color var(--bzrv-dur-fast) ease;
+  transition: background-color var(--bzrv-dur-fast) ease, color var(--bzrv-dur-fast) ease, border-color var(--bzrv-dur-fast) ease;
 }@media (hover: hover) {
 
 #bzrv-confirm-cancel:hover,
@@ -554,9 +552,15 @@ button.bzrv-flow-dialog-action:hover {
   background: var(--bzrv-surface-hover);
 }
 }
+#bzrv-confirm-cancel {
+  background: transparent;
+  border-color: transparent;
+  color: var(--bzrv-text-2);
+}
 #bzrv-confirm-ok,
 button.bzrv-flow-dialog-action.bzrv-flow-dialog-cta {
   background: var(--bzrv-brand);
+  border-color: var(--bzrv-brand);
   color: var(--bzrv-on-brand);
 }@media (hover: hover) {
 
@@ -567,6 +571,8 @@ button.bzrv-flow-dialog-action.bzrv-flow-dialog-cta:hover {
 }
 button.bzrv-flow-dialog-action.bzrv-flow-dialog-danger:not(.bzrv-flow-dialog-cta) {
   color: var(--bzrv-danger);
+  border-color: color-mix(in srgb, var(--bzrv-danger) 28%, transparent);
+  background: transparent;
 }
 /* 危险动作与普通确认同一套按钮几何：都是实心主按钮，只差主色（danger / brand）。
    2026-11-21：原先危险动作压成中性底 + 红字，和「迁移 / 备份 / 批量加入」的实心紫
