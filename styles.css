@@ -6727,11 +6727,19 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-occl-layer:is([data-bzrv], [data-bzrv] *) { position: absolute; inset: 0; }
 .bzrv-cs-occl-region:is([data-bzrv], [data-bzrv] *) {
   position: absolute; display: flex; align-items: center; justify-content: center;
-  border: 2px solid var(--bzrv-accent); border-radius: 6px;
-  background: var(--bzrv-accent-soft); color: var(--bzrv-accent);
-  font-size: var(--bzrv-font-label); font-weight: 600; cursor: pointer; padding: 0;
+  border: 0; border-radius: 6px;
+  background: var(--bzrv-accent); color: var(--bzrv-on-accent);
+  font-size: var(--bzrv-font-label); font-weight: 600; cursor: pointer; padding: 2px;
+  overflow: hidden;
 }
-.bzrv-cs-occl-region.is-shown:is([data-bzrv], [data-bzrv] *) { background: var(--bzrv-surface-1); color: var(--bzrv-text-1); border-style: dashed; }
+.bzrv-cs-occl-region:is([data-bzrv], [data-bzrv] *):focus-visible { outline: var(--bzrv-focus-ring); outline-offset: 2px; }
+.bzrv-cs-occl-region.is-opening:is([data-bzrv], [data-bzrv] *) { pointer-events: none; animation: bzrvOcclOpen 160ms ease-out forwards; }
+@keyframes bzrvOcclOpen { to { opacity: 0; transform: scale(.92); } }
+.bzrv-cs-occl-no:is([data-bzrv], [data-bzrv] *) { position: absolute; top: 3px; left: 5px; font-size: 10px; line-height: 1; font-weight: 700; opacity: .72; }
+.bzrv-cs-occl-label:is([data-bzrv], [data-bzrv] *) { max-width: 100%; max-height: 100%; overflow: hidden; padding: 0 3px; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  .bzrv-cs-occl-region.is-opening:is([data-bzrv], [data-bzrv] *) { animation: none; opacity: 0; }
+}
 .bzrv-cs-occl-hint:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
 .bzrv-cs-ctx:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: var(--bzrv-space-sm); }
 .bzrv-cs-ctx > p:is([data-bzrv], [data-bzrv] *), .bzrv-cs-ctx > blockquote:is([data-bzrv], [data-bzrv] *) { margin: 0; }
@@ -7291,21 +7299,47 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1.5px solid var(--bzrv-accent);
+  border: 0;
   border-radius: 4px;
-  background: color-mix(in srgb, var(--bzrv-accent) 74%, var(--bzrv-surface-2));
+  background: var(--bzrv-accent);
   color: var(--bzrv-on-accent);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.15;
   padding: 2px;
-  overflow: hidden;
-  cursor: pointer;
+  overflow: visible;
+  cursor: grab;
+  touch-action: none;
 }
-.bzrv-create-region-no:is([data-bzrv], [data-bzrv] *) { position: absolute; top: 1px; left: 4px; font-size: 9px; opacity: .8; }
-.bzrv-create-region-txt:is([data-bzrv], [data-bzrv] *) { text-align: center; }
+.bzrv-create-region.is-dragging:is([data-bzrv], [data-bzrv] *) { cursor: grabbing; }
+.bzrv-create-region:is([data-bzrv], [data-bzrv] *):focus-visible { outline: var(--bzrv-focus-ring); outline-offset: 2px; }
+.bzrv-create-region-no:is([data-bzrv], [data-bzrv] *) { position: absolute; top: 2px; left: 4px; z-index: 1; font-size: 9px; line-height: 1; opacity: .8; pointer-events: none; }
+.bzrv-create-region-txt:is([data-bzrv], [data-bzrv] *) { display: block; max-width: 100%; max-height: 100%; overflow: hidden; text-align: center; overflow-wrap: anywhere; pointer-events: none; }
+.bzrv-create-region-handle:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  z-index: 2;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--bzrv-accent);
+  border-radius: 50%;
+  background: var(--bzrv-surface-1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18);
+  opacity: .65;
+  touch-action: none;
+}
+.bzrv-create-region:hover .bzrv-create-region-handle:is([data-bzrv], [data-bzrv] *),
+.bzrv-create-region:focus-within .bzrv-create-region-handle:is([data-bzrv], [data-bzrv] *),
+.bzrv-create-region.is-dragging .bzrv-create-region-handle:is([data-bzrv], [data-bzrv] *) { opacity: 1; }
+.bzrv-create-region-handle.is-n:is([data-bzrv], [data-bzrv] *) { top: 0; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.bzrv-create-region-handle.is-s:is([data-bzrv], [data-bzrv] *) { bottom: 0; left: 50%; transform: translateX(-50%); cursor: ns-resize; }
+.bzrv-create-region-handle.is-e:is([data-bzrv], [data-bzrv] *) { right: 0; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.bzrv-create-region-handle.is-w:is([data-bzrv], [data-bzrv] *) { left: 0; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+@media (pointer: coarse) {
+  .bzrv-create-region-handle:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; opacity: 1; }
+}
 .bzrv-create-region-x:is([data-bzrv], [data-bzrv] *) {
   position: absolute;
+  z-index: 3;
   top: 0;
   right: 0;
   width: 18px;
@@ -7367,8 +7401,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-create-regx:is([data-bzrv], [data-bzrv] *) { border: 0; background: none; color: var(--bzrv-text-3); font-size: 12px; cursor: pointer; flex: none; }
 .bzrv-create-regx:is([data-bzrv], [data-bzrv] *):hover { color: var(--bzrv-danger); }
 
-/* 底部：左侧一句状态说明，右侧取消 / 主按钮 */
-.bzrv-create-actions:is([data-bzrv], [data-bzrv] *) { justify-content: flex-end; align-items: center; gap: 8px; }
+/* 底部：左侧一句状态说明，右侧取消 / 主按钮；和上方最后一个输入框留出间距 */
+.bzrv-create-actions:is([data-bzrv], [data-bzrv] *) { justify-content: flex-end; align-items: center; gap: 8px; margin-top: var(--bzrv-space-md); }
 /* 宿主 reset 会把按钮底色 unset：创建弹窗里这颗主按钮自己把品牌底接回来 */
 [data-bzrv] .bzrv-create-actions button.bzrv-btn--primary {
   background: var(--bzrv-brand);
@@ -7388,35 +7422,6 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-create-note:is([data-bzrv], [data-bzrv] *) { flex: none; width: 100%; }
 }
 
-/* 库内文件选择器（创建媒体 / 遮挡用）：搜索 + 列表 */
-.bzrv-create-pick:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 8px; }
-.bzrv-create-pick-search:is([data-bzrv], [data-bzrv] *) {
-  width: 100%;
-  padding: 7px 10px;
-  border: 1px solid var(--bzrv-border);
-  border-radius: var(--bzrv-radius-sm);
-  background: var(--bzrv-surface-1);
-  color: var(--bzrv-text-1);
-  font-size: var(--bzrv-font-label);
-}
-.bzrv-create-pick-list:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; }
-.bzrv-create-pick-row:is([data-bzrv], [data-bzrv] *) {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 9px;
-  border: 0;
-  border-radius: var(--bzrv-radius-sm);
-  background: none;
-  color: var(--bzrv-text-1);
-  text-align: left;
-  cursor: pointer;
-}
-.bzrv-create-pick-row:is([data-bzrv], [data-bzrv] *):hover { background: var(--bzrv-surface-hover); }
-.bzrv-create-pick-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
-.bzrv-create-pick-dir:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bzrv-create-pick-empty:is([data-bzrv], [data-bzrv] *) { padding: 18px 8px; text-align: center; font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); }
 /* 自定义卡片模板：编辑弹窗的字段勾选项 + 复习时的正反面字段 */
 .bzrv-tpl-opt:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--bzrv-font-label); color: var(--bzrv-text-2); cursor: pointer; }
 .bzrv-tpl-opt input:is([data-bzrv], [data-bzrv] *) { margin: 0; }
