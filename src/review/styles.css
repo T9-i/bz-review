@@ -1367,13 +1367,16 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 
 /* ==================== 创建面板（2026-12-02）：文字 / 媒体 / 图片遮挡 ====================
    评审原型 prototypes/create-card.html 的落地。段控件切卡型；媒体是缩略图 + 音频行；
-   遮挡是「图上拖框 + 下方答案列表」，坐标与复习时同一套百分比。桌面居中弹窗、
-   手机全屏（宿主弹窗自己处理），面板内只排版。 */
-/* 弹窗高度有限：内容超出时让 body 自己滚，底部取消 / 加入永远可见 */
+   遮挡是「图上拖框 + 下方答案列表」，坐标与复习时同一套百分比。桌面和手机都走
+   统一居中弹窗，面板内只排版。 */
+/* 弹窗高度有限：内容超出时让 body 自己滚，底部取消 / 加入永远可见。
+   弹窗自身不再滚——两层滚动会把整个窗口内容带走，底部留一屏空白。 */
+.bzrv-overlay-popup.bzrv-create-card-modal { overflow: hidden; }
 .bzrv-overlay-popup.bzrv-create-card-modal .bzrv-dialog-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .bzrv-create { display: flex; flex-direction: column; gap: 12px; }
@@ -1495,7 +1498,18 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-create-audioname { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 图片遮挡：画布 + 区域列表 */
-.bzrv-create-occltop { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bzrv-create-occltop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  padding: 6px 0;
+  margin-top: -6px;
+  background: var(--bzrv-surface-3);
+}
 .bzrv-create-filebtn {
   display: inline-flex;
   align-items: center;
@@ -1509,6 +1523,25 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   cursor: pointer;
 }
 .bzrv-create-filebtn:hover { border-color: var(--bzrv-accent-line); color: var(--bzrv-accent); }
+.bzrv-create-filebtn.is-on {
+  color: var(--bzrv-accent);
+  border-color: var(--bzrv-accent-line);
+  background: var(--bzrv-accent-soft);
+}
+.bzrv-create-modepick { display: inline-flex; gap: 4px; }
+.bzrv-create-modebtn { padding-inline: 9px; }
+.bzrv-create-filename {
+  display: inline-block;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+@media (max-width: 768px) {
+  /* 手机工具条要一行放得下：文件名再短一点 */
+  .bzrv-create-filename { max-width: 96px; }
+}
 .bzrv-create-canvas {
   position: relative;
   border: 1px solid var(--bzrv-border);
@@ -1519,6 +1552,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   user-select: none;
   touch-action: none;
 }
+/* 浏览模式：上下滑交给浏览器滚图；画框模式回到 none，整块画布都用来拖框 */
+.bzrv-create-canvas.is-browse { touch-action: pan-y; }
+/* 浏览时已有色块也不拦手势：手指落在块上仍然是滚图，不会把块拖走 */
+.bzrv-create-canvas.is-browse .bzrv-create-region { pointer-events: none; }
 .bzrv-create-canvas.is-empty { display: grid; place-items: center; border-style: dashed; }
 .bzrv-create-canvas.is-empty .bzrv-create-canvas-img { display: none; }
 .bzrv-create-canvas-img { display: block; width: 100%; height: auto; pointer-events: none; }
@@ -1642,6 +1679,9 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 
 /* 底部：左侧一句状态说明，右侧取消 / 主按钮；和上方最后一个输入框留出间距 */
 .bzrv-create-actions { justify-content: flex-end; align-items: center; gap: 8px; margin-top: var(--bzrv-space-lg); }
+/* 底栏和标题不参与滚动：从「加入」上滑也不会把窗口带走 */
+.bzrv-create-card-modal .bzrv-dialog-head,
+.bzrv-create-card-modal .bzrv-create-actions { touch-action: none; }
 /* 宿主 reset 会把按钮底色 unset：创建弹窗里这颗主按钮自己把品牌底接回来 */
 [data-bzrv] .bzrv-create-actions button.bzrv-btn--primary {
   background: var(--bzrv-brand);

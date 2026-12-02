@@ -17,6 +17,7 @@ import { allocZ } from '../core/z-order';
 import { t } from '../i18n';
 import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from './reader-api';
 import { AUDIO_EXT, IMAGE_EXT } from './media-ext';
+import { regionAtPoint, regionAtViewport, type OcclRect } from './occl-layout';
 import { addHappened, addSummaryText } from './add-flow-model';
 import type { CardWizardSource } from './card-wizard';
 import type { ReviewCard } from './data';
@@ -94,6 +95,9 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
   };
 
   const body = createDiv({ cls: 'bzrv-create' });
+  /** 触屏上「滑动看图」和「拖动画框」会抢同一个手势：默认浏览，显式切画框才画 */
+  const coarse = isCoarsePointer();
+  let drawMode = !coarse;
   /* ── 卡型段控件 ── */
   const modes = body.createDiv({ cls: 'bzrv-create-modes' });
   modes.setAttribute('role', 'tablist');
@@ -176,16 +180,63 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
   const pickImage = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
   pickImage.type = 'button';
   const pickImageName = pickImage.createSpan({ text: t('create.occl.pick') });
+  pickImageName.addClass('bzrv-create-filename');
   const addRegionBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
   addRegionBtn.type = 'button';
   addRegionBtn.createSpan({ text: t('create.occl.add') });
-  occlTop.createSpan({ cls: 'bzrv-create-hint', text: t('create.occl.hint') });
+  const modePick = occlTop.createDiv({ cls: 'bzrv-create-modepick' });
+  modePick.setAttribute('role', 'group');
+  modePick.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.mode') });
+  const browseBtn = modePick.createEl('button', { cls: 'bzrv-create-filebtn bzrv-create-modebtn' });
+  browseBtn.type = 'button';
+  browseBtn.createSpan({ text: t('create.occl.browse') });
+  const drawBtn = modePick.createEl('button', { cls: 'bzrv-create-filebtn bzrv-create-modebtn' });
+  drawBtn.type = 'button';
+  drawBtn.createSpan({ text: t('create.occl.draw') });
+  const hintEl = occlPane.createDiv({ cls: 'bzrv-create-hint' });
 
   const canvas = occlPane.createDiv({ cls: 'bzrv-create-canvas' });
   const canvasImg = canvas.createEl('img', { cls: 'bzrv-create-canvas-img' });
   canvas.createDiv({ cls: 'bzrv-create-canvas-grid' });
   const regionLayer = canvas.createDiv({ cls: 'bzrv-create-regions' });
   const regList = occlPane.createDiv({ cls: 'bzrv-create-reglist' });
+
+  /** 画布可见窗口：滚动容器不是画布本身，默认块要按这个窗口算位置和大小 */
+  function canvasRect(): DOMRect {
+    return canvas.getBoundingClientRect();
+  }
+
+  function viewRect(): OcclRect {
+    const scroller = canvas.closest('.bzrv-dialog-body');
+    if (!scroller) return { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    const r = scroller.getBoundingClientRect();
+    /* 工具条会吸顶盖住画布上沿，可见区从它的下边缘算起，新增块不会藏在按钮下面 */
+    const bar = occlTop.getBoundingClientRect();
+    const top = Math.min(r.top + r.height, Math.max(r.top, bar.bottom));
+    return { left: r.left, top, width: r.width, height: Math.max(0, r.top + r.height - top) };
+  }
+
+  function syncDrawMode(): void {
+    canvas.toggleClass('is-draw', drawMode);
+    canvas.toggleClass('is-browse', !drawMode);
+    browseBtn.toggleClass('is-on', !drawMode);
+    drawBtn.toggleClass('is-on', drawMode);
+    browseBtn.setAttribute('aria-pressed', String(!drawMode));
+    drawBtn.setAttribute('aria-pressed', String(drawMode));
+    hintEl.setText(t(drawMode ? 'create.occl.hintDraw' : 'create.occl.hintBrowse'));
+  }
+
+  browseBtn.addEventListener('click', () => {
+    if (!drawMode) return;
+    drawMode = false;
+    cancelDrawing();
+    syncDrawMode();
+  });
+  drawBtn.addEventListener('click', () => {
+    if (drawMode) return;
+    drawMode = true;
+    syncDrawMode();
+  });
 
   /** 图上的色块：拖动整块移动，拖四边缩放；右上 × 删掉；点一下把光标送到提示输入框 */
   let gesture: RegionGesture | null = null;
@@ -335,10 +386,16 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
     gesture = null;
   }
 
-  function focusRegionInput(index: number): void {
+  function focusRegionInput(index: number, onlyIfVisible = false): void {
     const input = regList.querySelectorAll<HTMLInputElement>('input')[index];
     if (!input) return;
-    input.focus();
+    if (onlyIfVisible) {
+      /* 刚加完块时提示框在长图下方好几屏：不把用户从图上拽走，想填再自己滚过去 */
+      const view = viewRect();
+      const r = input.getBoundingClientRect();
+      if (r.bottom < view.top || r.top > view.top + view.height) return;
+    }
+    input.focus({ preventScroll: onlyIfVisible });
     input.select();
   }
 
@@ -432,13 +489,26 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
       notice(t('create.occl.needImage'), 'info');
       return;
     }
-    /* 多块时错开摆放，不然「新增」两次会叠在同一个位置，看不出加了两块 */
-    const n = state.regions.length;
-    addRegion({ x: 18 + (n % 3) * 26, y: 30 + Math.floor(n / 3) * 16, w: 24, h: 14, label: '' }, true);
+    /* 落在当前看到的中心：长图滚到哪，加出来的块就在哪，不会跑到屏幕外。
+       同屏连点三次以内各错开 12px（换算成整图百分比），既看得出加过，又不偏离中心。 */
+    const box = regionAtViewport(canvasRect(), viewRect());
+    const cr = canvasRect();
+    const n = state.regions.length % 3;
+    const stepX = (12 / Math.max(1, cr.width)) * 100;
+    const stepY = (12 / Math.max(1, cr.height)) * 100;
+    box.x = clamp(box.x + n * stepX, 0, 100 - box.w);
+    box.y = clamp(box.y + n * stepY, 0, 100 - box.h);
+    addRegion(box, !coarse);
   });
 
   /* 拖动画框：坐标是相对图片的百分比，与复习时的覆盖层同一套 */
   let drawing: { x0: number; y0: number; rubber: HTMLElement } | null = null;
+
+  function cancelDrawing(): void {
+    drawing?.rubber.remove();
+    drawing = null;
+  }
+
   const pctOf = (e: PointerEvent): { x: number; y: number } => {
     const box = canvas.getBoundingClientRect();
     return {
@@ -449,6 +519,8 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
   canvas.addEventListener('pointerdown', (e) => {
     if (!state.image) return;
     if (e.button !== undefined && e.button !== 0) return;
+    /* 浏览模式：不拦手势，留给浏览器上下滚图；点按也不再加遮挡 */
+    if (!drawMode) return;
     if ((e.target as HTMLElement).closest('.bzrv-create-region')) return;
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
@@ -473,11 +545,11 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
     drawing.rubber.remove();
     drawing = null;
     if (rect.w < 2 || rect.h < 2) {
-      /* 点一下（不是拖）：给一个默认大小的框，手机上也好按 */
-      addRegion({ x: clamp(rect.x - 12, 0, 76), y: clamp(rect.y - 7, 0, 86), w: 24, h: 14, label: '' }, true);
+      /* 画框模式下点一下：在手指位置给一个当前可见范围大小的框 */
+      addRegion(regionAtPoint(canvasRect(), viewRect(), p.x, p.y), !coarse);
       return;
     }
-    addRegion(rect, true);
+    addRegion(rect, !coarse);
   };
   canvas.addEventListener('pointerup', (e) => finishDraw(e));
   canvas.addEventListener('pointercancel', () => {
@@ -491,7 +563,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
     });
     paintRegions();
     paintRegList();
-    if (focusLabel) focusRegionInput(state.regions.length - 1);
+    if (focusLabel) focusRegionInput(state.regions.length - 1, true);
   }
 
   /* ── 弹窗与底部 ── */
@@ -708,6 +780,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
   }
 
   if (edit) modes.remove();
+  syncDrawMode();
   selectKind(state.kind, false);
   paintImages();
   paintAudio();
@@ -719,6 +792,15 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
+}
+
+/** 触摸优先的设备：手机上默认浏览模式，不把上下滑动当画框 */
+function isCoarsePointer(): boolean {
+  try {
+    return window.matchMedia('(pointer: coarse)').matches;
+  } catch {
+    return false;
+  }
 }
 
 /** 库内路径 → 不带扩展名的文件名（媒体 / 遮挡卡的列表标题用它，别都叫「手动创建」） */
