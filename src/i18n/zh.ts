@@ -1469,6 +1469,7 @@ export const ZH = {
 
   /* ── 复习面板：顶部页签 ──────────────────────────────────── */
   'nav.create': '创建',
+  'nav.queue': '队列',
   'nav.manager': '管理',
   'nav.arch': '已完成',
   'nav.stats': '统计',
@@ -1486,7 +1487,8 @@ export const ZH = {
   'more.group.insight': '统计与洞察',
   'more.group.tools': '界面工具',
   'more.group.pages': '页面',
-  'more.moreSr': '更多（批量选择 / 已移出 / 按书档案 / 筛选 / 设置 / 关闭）',
+  'more.more': '更多',
+  'more.moreSr': '更多（批量选择 / 已移出 / 统计 / 按书档案 / 关闭）',
   'more.create': '创建',
   'more.createDesc': '文字 / 媒体 / 图片遮挡',
   'more.batch': '批量选择',

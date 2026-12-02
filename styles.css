@@ -5781,47 +5781,65 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
   /* 移动端全屏（issue 254 迭代）：钉满视口，不受内容高度收缩（原 max-height:100% 短内容时缩成悬浮卡） */
   #bzrv-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
 }
-/* 独立界面顶部的「复习」页签（2026-11-20，图三形制）：
-   左侧竖栏整条撤掉，那一项挪到头栏成了一个横排页签。图标+文字一行，选中态只靠
-   字色加深——底部强调下划线已撤（2026-11-20 用户口径）。 */
+/* 独立界面顶部的页签（2026-12-02 三改，Reader 形制）：
+   只留 队列 / 管理 / 已完成，各带图标；头栏不上底色，也不再用浅底凸起的小片。
+   选中态是贴着页签底边的 2px 强调色下划线，页签条整体下沉 1px，
+   让下划线与头栏那条 1px 底线刚好重叠成一条线（Reader 的 .bzs-stunav 同法）。 */
 .bzrv-stutab:is([data-bzrv], [data-bzrv] *) {
   position: relative;
   appearance: none;
   border: 0;
   background: none;
   cursor: pointer;
+  height: auto;
+  padding: 8px 2px 12px;
+  border-radius: 0;
   font-size: var(--bzrv-font-body);
-  font-weight: var(--bzrv-weight-semibold);
+  font-weight: var(--bzrv-weight-medium);
   color: var(--bzrv-text-3);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   letter-spacing: 0;
-  /* 与旁边的日期副题同一基线：副题靠 .bzrv-panel-head-sub 的 12px 垫底落在
-     头栏文字线上。页签是 button，选择器没覆盖到那条 padding，得自己补一份，
-     否则它比日期高出一截（2026-11-20 真机量到差 8px），看着像没对齐。 */
-  padding-bottom: var(--bzrv-head-pad-bottom, 12px);
   transition: color var(--bzrv-dur-base) var(--bzrv-ease-out);
 }
-.bzrv-stutab:is([data-bzrv], [data-bzrv] *):hover { color: var(--bzrv-text-2); }
-.bzrv-stutab.is-on:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-1); }
-/* 下划线已撤（2026-11-20 用户口径）：选中态只靠字色加深，不再画底部强调线。
-   与日期副题同基线靠 padding-bottom 12px 保持。 */
-.bzrv-stutab .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; opacity: .72; flex-shrink: 0; }
-/* 2026-12-02：顶部页签排成一行（复习 / 创建 / 管理 / 已完成 / 统计）。
-   间距与页签基线沿用上面那条；不带图标，5 个页签要在 390px 手机上也放得下。
-   创建是动作，没有高亮态（点开的是制卡面板，不是某一页）。 */
-.bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: flex-end; gap: 18px; flex-shrink: 0; }
-@media (max-width: 768px) {
-  .bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { gap: 12px; }
-  .bzrv-head-tabs .bzrv-stutab:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
+@media (hover: hover) {
+  .bzrv-stutab:is([data-bzrv], [data-bzrv] *):hover {
+    color: var(--bzrv-text-2);
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .bzrv-stutab.is-on:is([data-bzrv], [data-bzrv] *):hover { color: var(--bzrv-text-1); background: none; }
 }
-
+.bzrv-stutab.is-on:is([data-bzrv], [data-bzrv] *) {
+  color: var(--bzrv-text-1);
+  font-weight: var(--bzrv-weight-semibold);
+}
+.bzrv-stutab.is-on:is([data-bzrv], [data-bzrv] *)::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--bzrv-accent);
+}
+.bzrv-stutab:is([data-bzrv], [data-bzrv] *):focus-visible { outline: 2px solid var(--bzrv-brand); outline-offset: 2px; }
+.bzrv-stutab .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; opacity: .72; flex-shrink: 0; }
 .bzrv-stutab.is-on .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { opacity: 1; }
-/* 「复习」与日期之间的分隔竖线加长（2026-11-20）：core 默认 14px 比两行文字都矮，
-   看着像一段没画完的短线；抬到 20px 与页签文字行齐平，分隔感才成立。
-   走 --bzrv-head-pipe-h token（头行几何不写死数字），在 popup 根上覆盖即可。 */
-#bzrv-popup { --bzrv-head-pipe-h: 20px; }
+/* 页签条沉到头顶底线：-1px 让选中页签的下划线正好压住 1px 底线 */
+.bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) {
+  display: flex; align-items: flex-end; gap: 22px; flex-shrink: 0;
+  margin-bottom: -1px; padding-bottom: 0;
+}
+@media (max-width: 768px) {
+  .bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { gap: 14px; margin-bottom: -1px; padding-bottom: 0; }
+  .bzrv-head-tabs .bzrv-stutab:is([data-bzrv], [data-bzrv] *) { height: auto; padding: 6px 2px 8px; font-size: 13px; }
+  .bzrv-head-tabs .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; }
+}
+/* 头行四颗图标里的「创建」：品牌色常亮，表示它是这一排里的主操作 */
+#bzrv-popup .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="create"] { color: var(--bzrv-accent); }
 /* 内容区：队列视图与冲刺视图共用宿主（overflow:hidden 由视图内部接管滚动）。
    不再有左栏，内容区独占整宽。 */
 #bzrv-entries { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
@@ -7421,10 +7439,11 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-fc-bar:is([data-bzrv], [data-bzrv] *) { display: block; height: 12px; border-radius: var(--bzrv-radius-xs); background: var(--bzrv-accent); }
 .bzrv-fc-num:is([data-bzrv], [data-bzrv] *) { flex: none; width: 22px; text-align: right; font-weight: var(--bzrv-weight-semibold); color: var(--bzrv-text-1); }
 
-/* ==================== 头行「更多」下拉菜单（2026-11-20） ====================
-   头行只留 filter/data/more/settings 四颗工具，arch/trash/books/manager 四个次级入口收进
-   more 下拉。菜单挂在 .bzrv-panel-head-btns 内、more 按钮旁；面板头不能裁切（overflow
-   可见），嵌入 bz-reader 时外置动作栏那份额外给高 z-index，浮在宿主动作栏之上。 */
+/* ==================== 头行「更多」下拉菜单（2026-12-02 二改） ====================
+   顶栏四颗图标（创建 / 筛选 / 更多 / 设置）已覆盖常用入口，菜单只留顶栏没有的：
+   批量选择 / 已移出 / 统计 / 按书档案，最后一条横线隔开「关闭」。菜单项去掉副标题、
+   行高收到 30，整体更紧凑；创建 / 筛选 / 设置三项保留为 is-head-dup——桌面由 CSS
+   收起，手机头栏放不下，只靠这几项兜底。 */
 .bzrv-panel-head-btns:is([data-bzrv], [data-bzrv] *) { position: relative; }
 .bzrv-more-btn.is-open:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); background: var(--bzrv-accent-soft); }
 .bzrv-more-menu:is([data-bzrv], [data-bzrv] *) {
@@ -7432,8 +7451,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   top: calc(100% + 8px);
   right: 0;
   z-index: 60;
-  /* 收紧宽度：内容最长一行（图标+「挂起 / 排期 / 筛选」）约 135px，232px 时右边空近 100px。
-     196px 让图文占满、留白回归正常，说明文字仍不换行。 */
+  /* 196px：菜单只剩短标题，够图文占满一行又不留大片空白 */
   width: 196px;
   padding: 7px;
   background: var(--bzrv-surface-2);
@@ -7451,7 +7469,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   font-size: var(--bzrv-font-caption);
   color: var(--bzrv-text-3);
   font-weight: 600;
-  padding: 7px 10px 5px;
+  padding: 8px 10px 3px;
   letter-spacing: .04em;
 }
 .bzrv-more-item:is([data-bzrv], [data-bzrv] *) {
@@ -7460,11 +7478,11 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   /* 钉死 button 宿主基线：Obsidian 裸 button 默认 justify-content:center/height:32px/投影，
      不显式覆盖会把「图标+文字」整组居中、左边空一大截（与 .bzrv-popover-item 同一坑）。 */
   justify-content: flex-start;
-  height: auto;
+  height: 30px;
   box-shadow: none;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 9px 10px;
+  padding: 0 10px;
   border: none;
   border-radius: var(--bzrv-radius-sm);
   background: none;
@@ -7477,8 +7495,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-more-item.is-on:is([data-bzrv], [data-bzrv] *) { background: var(--bzrv-accent-soft); }
 .bzrv-more-item.is-on .bzrv-more-item-title:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); }
 .bzrv-more-item-ic:is([data-bzrv], [data-bzrv] *) {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   flex: none;
   color: var(--bzrv-text-2);
   display: inline-flex;
@@ -7486,21 +7504,26 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   justify-content: center;
 }
 .bzrv-more-item.is-on .bzrv-more-item-ic:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); }
-.bzrv-more-item-ic svg:is([data-bzrv], [data-bzrv] *) { width: 17px; height: 17px; }
-.bzrv-more-item-txt:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.bzrv-more-item-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); color: var(--bzrv-text-1); }
-.bzrv-more-item-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
-/* 关闭是收场动作：拆开一组、用危险色，别和上面的浏览入口混在一起 */
+.bzrv-more-item-ic svg:is([data-bzrv], [data-bzrv] *) { width: 15px; height: 15px; }
+.bzrv-more-item-txt:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; min-width: 0; }
+.bzrv-more-item-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); color: var(--bzrv-text-1); line-height: 1; }
+/* 关闭是收场动作：横线隔开、用危险色，别和上面的浏览入口混在一起 */
 .bzrv-more-item.is-danger .bzrv-more-item-title:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-danger); }
 .bzrv-more-item.is-danger .bzrv-more-item-ic:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-danger); }
 .bzrv-more-item.is-danger:is([data-bzrv], [data-bzrv] *):hover { background: color-mix(in srgb, var(--bzrv-danger) 10%, transparent); }
 
-.bzrv-more-sep:is([data-bzrv], [data-bzrv] *) { height: 1px; background: var(--bzrv-border); margin: 6px 6px; }
+.bzrv-more-sep:is([data-bzrv], [data-bzrv] *) { height: 1px; background: var(--bzrv-border); margin: 6px 6px 4px; }
+/* 顶栏已有的入口不在菜单里重复：桌面收起（手机端靠它们兜底，见下面那条媒体查询） */
+@media (min-width: 769px) {
+  .bzrv-more-item.is-head-dup:is([data-bzrv], [data-bzrv] *),
+  .bzrv-more-group.is-head-dup:is([data-bzrv], [data-bzrv] *) { display: none; }
+}
 /* 嵌入 bz-reader 动作栏：那一条 overflow 可能裁掉下拉，抬高层级并把定位锚在可见区 */
 .bzrv-embed-acts .bzrv-more-menu:is([data-bzrv], [data-bzrv] *) { top: calc(100% + 6px); }
-/* 手机：头行只留 more 一颗，filter/data/settings 走「界面工具」组。
-   桌面保持原样（头行四颗 + 菜单副本），两端共用同一份菜单 HTML。 */
+/* 手机：头行只留 more 一颗，创建 / 筛选 / 设置走菜单里那三项副本。
+   桌面反过来——头行四颗都在，菜单副本由 is-head-dup 收起。 */
 @media (max-width: 768px) {
+  .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="create"]:is([data-bzrv], [data-bzrv] *),
   .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="filter"]:is([data-bzrv], [data-bzrv] *),
   .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="settings"]:is([data-bzrv], [data-bzrv] *) { display: none; }
 }

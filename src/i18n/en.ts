@@ -1456,6 +1456,7 @@ export const EN: Record<MsgKey, string> = {
 
   /* ── Panel: top tabs ─────────────────────────────────────── */
   'nav.create': 'Create',
+  'nav.queue': 'Queue',
   'nav.manager': 'Manage',
   'nav.arch': 'Completed',
   'nav.stats': 'Stats',
@@ -1473,7 +1474,8 @@ export const EN: Record<MsgKey, string> = {
   'more.group.insight': 'Insights',
   'more.group.tools': 'Tools',
   'more.group.pages': 'Pages',
-  'more.moreSr': 'More (batch select / removed / book report / filter / settings / close)',
+  'more.more': 'More',
+  'more.moreSr': 'More (batch select / removed / stats / book report / close)',
   'more.create': 'Create',
   'more.createDesc': 'Text / media / image occlusion',
   'more.batch': 'Batch select',
