@@ -234,6 +234,16 @@ export class CardSession {
         this.handleContextKey(e);
         return;
       }
+      /* 遮挡：没有「空格揭示」这一步；评级键也要等所有色块点开后才生效 */
+      if (this.isOcclusionMode()) {
+        const item = this.current();
+        const hit = item ? ratingForKey(e.key, (getSettings()).reviewRatingKeys) : null;
+        if (item && hit && this.showRating(item)) {
+          e.preventDefault();
+          void this.rate(hit);
+        }
+        return;
+      }
       if (!this.revealed && !this.isPlainMode()) {
         if (e.key === ' ' || e.key === 'Enter') {
           e.preventDefault();
@@ -348,6 +358,8 @@ export class CardSession {
     if (this.busy) return;
     const item = this.current();
     if (!item) return;
+    /* 遮挡：所有色块点掉之前不给评级；其他方式各自的按钮/键盘已把门槛放在前面 */
+    if (this.isOcclusionMode() && !this.showRating(item)) return;
     this.busy = true;
     try {
       await this.opts.onRate(item, rating);
@@ -759,7 +771,9 @@ export class CardSession {
             <div class="bzrv-cs-foot">${
               this.showRating(item)
                 ? this.ratingHtml()
-                : `<span class="bzrv-cs-hint">${t('cs.hintRate')}</span>`
+                : `<span class="bzrv-cs-hint">${
+                  this.isOcclusionMode() ? t('cs.occlRateAfterAll') : t('cs.hintRate')
+                }</span>`
             }</div>
           </div>
           <aside class="bzrv-cs-side">
@@ -865,18 +879,24 @@ export class CardSession {
     return `<div class="bzrv-cs-media">${prompt}${mediaHtml}${this.revealed ? this.answerHtml(card) : ''}</div>`;
   }
 
-  /** 图片遮挡：图上盖住几块，点一下揭示那块的内容；不依赖拖拽画框，手机也能点 */
+  /**
+   * 图片遮挡：色块只盖图片，点一块就消失露出原图；块上的字是可选的回忆提示。
+   * 全部点开后 footer 才换成难度选择，避免没看完就评分。
+   */
   private occlusionBodyHtml(card: ReviewCard): string {
     const occl = card.occlusion;
     const url = occl?.image ? this.vaultUrl(occl.image) : null;
     if (!url || !occl?.regions?.length) {
       return `<p class="bzrv-cs-prompt">${t('cs.noOcclusion')}</p>${this.answerHtml(card)}`;
     }
+    const allShown = occl.regions.every((_, i) => this.occlusionRevealed.has(i));
     const regions = occl.regions
       .map((r, i) => {
-        const shown = this.occlusionRevealed.has(i);
+        if (this.occlusionRevealed.has(i)) return '';
         const style = `left:${Number(r.x) || 0}%;top:${Number(r.y) || 0}%;width:${Number(r.w) || 0}%;height:${Number(r.h) || 0}%`;
-        return `<button type="button" class="bzrv-cs-occl-region${shown ? ' is-shown' : ''}" data-region="${i}" style="${style}"><span>${shown ? esc(String(r.label ?? '')) : '?'}</span></button>`;
+        const hint = String(r.label ?? '').trim();
+        const hintHtml = hint ? `<span class="bzrv-cs-occl-label">${esc(hint)}</span>` : '';
+        return `<div class="bzrv-cs-occl-region" role="button" tabindex="0" data-region="${i}" style="${style}"><span class="bzrv-sr-only">${esc(t('cs.occlRegion', { n: i + 1 }))}</span><span class="bzrv-cs-occl-no" aria-hidden="true">${i + 1}</span>${hintHtml}</div>`;
       })
       .join('');
     return `<div class="bzrv-cs-occl">
@@ -884,7 +904,7 @@ export class CardSession {
         <img class="bzrv-cs-occl-img" src="${esc(url)}" alt="${t('cs.occlusionAlt')}">
         <div class="bzrv-cs-occl-layer">${regions}</div>
       </div>
-      <p class="bzrv-cs-occl-hint">先回忆被遮住的内容，点方块揭晓</p>
+      ${allShown ? '' : `<p class="bzrv-cs-occl-hint">${t('cs.occlHint')}</p>`}
     </div>`;
   }
 
@@ -1100,8 +1120,12 @@ export class CardSession {
   /** 看完答案才给评级：全文卡没有揭示动作，直接可评；降级看原文也一样 */
   private showRating(item: ReviewItem): boolean {
     if (this.isPlainMode()) return true;
-    /* 图片遮挡：点遮罩块就是「揭示」，用户自己对照完直接评级，没有统一的「${t('cs.showAnswer')}」步骤 */
-    if (this.isOcclusionMode()) return true;
+    /* 图片遮挡：所有色块都点掉才给评级；图或区域缺失时按降级看原文处理，不能把卡锁死 */
+    if (this.isOcclusionMode()) {
+      const occl = item.card?.occlusion;
+      if (!occl?.image || !occl.regions?.length || !this.vaultUrl(occl.image)) return true;
+      return occl.regions.every((_, i) => this.occlusionRevealed.has(i));
+    }
     if (this.isQuizMode()) {
       const round = this.quiz;
       return !!round && round.idx >= round.list.length;
@@ -1153,13 +1177,24 @@ export class CardSession {
     host.querySelectorAll<HTMLElement>('[data-opt]').forEach((btn) => {
       btn.addEventListener('click', () => this.pickOption(Number(btn.dataset.opt)));
     });
-    /* 图片遮挡：点方块揭示那一块，再点收回（同一张卡重绘，不换卡） */
+    /* 图片遮挡：点色块只做一件事——让它消失、露出原图；最后一次点击后难度选择才出现 */
     host.querySelectorAll<HTMLElement>('[data-region]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      const open = (): void => {
         const i = Number(btn.dataset.region);
-        if (this.occlusionRevealed.has(i)) this.occlusionRevealed.delete(i);
-        else this.occlusionRevealed.add(i);
-        this.render();
+        if (!Number.isFinite(i) || i < 0 || this.occlusionRevealed.has(i)) return;
+        const key = this.current()?.filePath;
+        btn.addClass('is-opening');
+        window.setTimeout(() => {
+          if (this.destroyed || this.current()?.filePath !== key) return;
+          this.occlusionRevealed.add(i);
+          this.render();
+        }, 160);
+      };
+      btn.addEventListener('click', open);
+      btn.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        open();
       });
     });
     /* 顶部类型 tab / 右侧队列：按类型实时跳卡，跳过已评级或未评级的都允许 */

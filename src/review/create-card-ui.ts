@@ -10,9 +10,10 @@
  * 布局与交互按评审原型 prototypes/create-card.html：桌面居中弹窗、手机全屏，
  * 画布区域用百分比坐标（与复习时的渲染同一套）。
  */
-import { TFile, type App } from 'obsidian';
+import { FuzzySuggestModal, TFile, type App } from 'obsidian';
 import { notice, notifyActionError } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
+import { allocZ } from '../core/z-order';
 import { t } from '../i18n';
 import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from './reader-api';
 import { AUDIO_EXT, IMAGE_EXT } from './media-ext';
@@ -55,6 +56,23 @@ interface Rect {
   y: number;
   w: number;
   h: number;
+}
+
+/** 色块四条边上的缩放把手；只做边，四角留给右上角的删除按钮 */
+type RegionHandle = 'n' | 's' | 'e' | 'w';
+
+const REGION_HANDLES: readonly RegionHandle[] = ['n', 's', 'e', 'w'];
+
+/** 一次拖动：整块移动，或从某条边缩放。起点和原始矩形固定，避免多次取整累积漂移 */
+interface RegionGesture {
+  index: number;
+  mode: 'move' | 'resize';
+  handle: RegionHandle | null;
+  startX: number;
+  startY: number;
+  origin: Rect;
+  moved: boolean;
+  box: HTMLElement;
 }
 
 /** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里） */
@@ -161,7 +179,9 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
   const regionLayer = canvas.createDiv({ cls: 'bzrv-create-regions' });
   const regList = occlPane.createDiv({ cls: 'bzrv-create-reglist' });
 
-  /** 图上的框：显示 ? / 答案；点一下把光标送到答案输入框；右上 × 删掉 */
+  /** 图上的色块：拖动整块移动，拖四边缩放；右上 × 删掉；点一下把光标送到提示输入框 */
+  let gesture: RegionGesture | null = null;
+
   function paintRegions(): void {
     regionLayer.empty();
     state.regions.forEach((r, i) => {
@@ -172,20 +192,32 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
       box.style.height = `${r.h}%`;
       box.setAttribute('role', 'button');
       box.tabIndex = 0;
+      box.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.regionLabel', { n: i + 1 }) });
       const num = box.createSpan({ cls: 'bzrv-create-region-no', text: String(i + 1) });
       num.setAttribute('aria-hidden', 'true');
-      box.createSpan({ cls: 'bzrv-create-region-txt', text: r.label || '?' });
+      const label = r.label.trim();
+      if (label) box.createSpan({ cls: 'bzrv-create-region-txt', text: label });
       const del = box.createEl('button', { cls: 'bzrv-create-region-x', text: '×' });
       del.type = 'button';
       del.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.remove') });
+      del.addEventListener('pointerdown', (e) => e.stopPropagation());
       del.addEventListener('click', (e) => {
         e.stopPropagation();
         state.regions.splice(i, 1);
         paintRegions();
         paintRegList();
       });
-      box.addEventListener('click', () => focusRegionInput(i));
+      for (const handle of REGION_HANDLES) {
+        const grip = box.createSpan({ cls: `bzrv-create-region-handle is-${handle}` });
+        grip.dataset.handle = handle;
+        grip.setAttribute('aria-hidden', 'true');
+      }
+      box.addEventListener('pointerdown', (e) => startRegionGesture(e, i, box));
+      box.addEventListener('pointermove', (e) => moveRegionGesture(e, box));
+      box.addEventListener('pointerup', (e) => endRegionGesture(e, box));
+      box.addEventListener('pointercancel', () => cancelRegionGesture(box));
       box.addEventListener('keydown', (e) => {
+        if ((e.target as HTMLElement).closest('.bzrv-create-region-x')) return;
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
         focusRegionInput(i);
@@ -195,6 +227,104 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
     if (!state.regions.length) {
       regionLayer.createDiv({ cls: 'bzrv-create-regempty', text: t('create.occl.empty') });
     }
+  }
+
+  function startRegionGesture(e: PointerEvent, index: number, box: HTMLElement): void {
+    if (gesture) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('.bzrv-create-region-x')) return;
+    const region = state.regions[index];
+    if (!region) return;
+    const rawHandle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle;
+    const handle = rawHandle === 'n' || rawHandle === 's' || rawHandle === 'e' || rawHandle === 'w'
+      ? rawHandle
+      : null;
+    e.preventDefault();
+    e.stopPropagation();
+    const p = pctOf(e);
+    try {
+      box.setPointerCapture(e.pointerId);
+    } catch {
+      /* 指针已经失效时退化成一次点击，至少还能把光标送到输入框 */
+      focusRegionInput(index);
+      return;
+    }
+    gesture = {
+      index,
+      mode: handle ? 'resize' : 'move',
+      handle,
+      startX: p.x,
+      startY: p.y,
+      origin: { x: region.x, y: region.y, w: region.w, h: region.h },
+      moved: false,
+      box,
+    };
+    box.addClass('is-dragging');
+  }
+
+  function moveRegionGesture(e: PointerEvent, box: HTMLElement): void {
+    if (!gesture || gesture.box !== box) return;
+    const p = pctOf(e);
+    const dx = p.x - gesture.startX;
+    const dy = p.y - gesture.startY;
+    if (Math.abs(dx) > 0.15 || Math.abs(dy) > 0.15) gesture.moved = true;
+    applyRegionGesture(dx, dy);
+  }
+
+  /** 以按下时的矩形为基准重算，不拿上一帧继续加减，避免百分比反复取整后漂移 */
+  function applyRegionGesture(dx: number, dy: number): void {
+    if (!gesture) return;
+    const region = state.regions[gesture.index];
+    if (!region) return;
+    const o = gesture.origin;
+    const min = 3;
+    let x = o.x;
+    let y = o.y;
+    let w = o.w;
+    let h = o.h;
+    if (gesture.mode === 'move') {
+      x = clamp(o.x + dx, 0, Math.max(0, 100 - o.w));
+      y = clamp(o.y + dy, 0, Math.max(0, 100 - o.h));
+    } else if (gesture.handle === 'e') {
+      w = clamp(o.w + dx, min, Math.max(min, 100 - o.x));
+    } else if (gesture.handle === 'w') {
+      x = clamp(o.x + dx, 0, Math.max(0, o.x + o.w - min));
+      w = o.w + (o.x - x);
+    } else if (gesture.handle === 's') {
+      h = clamp(o.h + dy, min, Math.max(min, 100 - o.y));
+    } else if (gesture.handle === 'n') {
+      y = clamp(o.y + dy, 0, Math.max(0, o.y + o.h - min));
+      h = o.h + (o.y - y);
+    }
+    region.x = round(x);
+    region.y = round(y);
+    region.w = round(w);
+    region.h = round(h);
+    gesture.box.style.left = `${region.x}%`;
+    gesture.box.style.top = `${region.y}%`;
+    gesture.box.style.width = `${region.w}%`;
+    gesture.box.style.height = `${region.h}%`;
+  }
+
+  function endRegionGesture(e: PointerEvent, box: HTMLElement): void {
+    if (!gesture || gesture.box !== box) return;
+    const index = gesture.index;
+    const moved = gesture.moved;
+    try {
+      box.releasePointerCapture(e.pointerId);
+    } catch {
+      /* 指针已经释放时忽略 */
+    }
+    box.removeClass('is-dragging');
+    gesture = null;
+    if (!moved) focusRegionInput(index);
+  }
+
+  function cancelRegionGesture(box: HTMLElement): void {
+    if (!gesture || gesture.box !== box) return;
+    box.removeClass('is-dragging');
+    gesture = null;
   }
 
   function focusRegionInput(index: number): void {
@@ -578,10 +708,67 @@ function resourceUrl(app: App, path: string): string {
 }
 
 /**
- * 库内文件选择器：搜索 + 列表，点一行返回路径。
- * 只收图片 / 音频两类（与复习时能渲染的格式一致）。
+ * 库内文件选择：直接用 Obsidian 原生模糊搜索弹窗，搜索框、键盘上下选择、
+ * 回车确认都由宿主提供；只把候选集限制在图片 / 音频两类。
  */
+class VaultFilePicker extends FuzzySuggestModal<TFile> {
+  private readonly files: TFile[];
+  private readonly onPick: (path: string | null) => void;
+  private picked = false;
+
+  constructor(app: App, files: TFile[], onPick: (path: string | null) => void) {
+    super(app);
+    this.files = files;
+    this.onPick = onPick;
+    this.setPlaceholder(t('create.media.pickTitle'));
+  }
+
+  getItems(): TFile[] {
+    return this.files;
+  }
+
+  getItemText(file: TFile): string {
+    return file.path;
+  }
+
+  onChooseItem(file: TFile): void {
+    this.picked = true;
+    this.onPick(file.path);
+  }
+
+  open(): void {
+    super.open();
+    /* 创建面板是插件自己的高 z-index 遮罩，原生弹窗默认 50 会被压在下面；
+       等宿主挂完容器再复用同一套动态层号，把后打开的原生搜索框抬到创建面板之上 */
+    window.setTimeout(() => {
+      this.containerEl.style.zIndex = String(allocZ());
+    }, 0);
+  }
+
+  onClose(): void {
+    super.onClose();
+    /* 宿主先 close 再回调 onChooseItem 时，同步 resolve(null) 会把已选结果吞掉；
+       延后一拍，让选中路径先落袋，真正的取消也能正常返回 */
+    window.setTimeout(() => {
+      if (!this.picked) this.onPick(null);
+    }, 0);
+  }
+}
+
 function pickVaultFile(app: App, kind: 'image' | 'audio'): Promise<string | null> {
+  const ext = kind === 'image' ? IMAGE_EXT : AUDIO_EXT;
+  let files: TFile[] = [];
+  try {
+    files = app.vault.getFiles()
+      .filter((f) => ext.test(f.path))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  } catch {
+    files = [];
+  }
+  if (!files.length) {
+    notice(t('create.pickEmpty'), 'info');
+    return Promise.resolve(null);
+  }
   return new Promise((resolve) => {
     let done = false;
     const finish = (value: string | null): void => {
@@ -589,64 +776,6 @@ function pickVaultFile(app: App, kind: 'image' | 'audio'): Promise<string | null
       done = true;
       resolve(value);
     };
-    const ext = kind === 'image' ? IMAGE_EXT : AUDIO_EXT;
-    let files: string[] = [];
-    try {
-      files = app.vault.getFiles()
-        .filter((f) => ext.test(f.path))
-        .map((f) => f.path)
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      files = [];
-    }
-
-    const body = createDiv({ cls: 'bzrv-create-pick' });
-    if (!files.length) {
-      body.createDiv({ cls: 'bzrv-create-pick-empty', text: t('create.pickEmpty') });
-    } else {
-      const search = body.createEl('input', { cls: 'bzrv-create-pick-search' });
-      search.type = 'text';
-      search.placeholder = t('create.media.pickTitle');
-      const list = body.createDiv({ cls: 'bzrv-create-pick-list' });
-      const render = (): void => {
-        const q = search.value.trim().toLowerCase();
-        const shown = q ? files.filter((p) => p.toLowerCase().includes(q)) : files;
-        list.empty();
-        if (!shown.length) {
-          list.createDiv({ cls: 'bzrv-create-pick-empty', text: t('create.pickEmpty') });
-          return;
-        }
-        for (const path of shown.slice(0, 300)) {
-          const row = list.createEl('button', { cls: 'bzrv-create-pick-row' });
-          row.type = 'button';
-          row.dataset.path = path;
-          row.createSpan({ cls: 'bzrv-create-pick-name', text: path.split('/').pop() || path });
-          const dir = path.slice(0, path.lastIndexOf('/'));
-          if (dir) row.createSpan({ cls: 'bzrv-create-pick-dir', text: dir });
-          row.addEventListener('click', () => {
-            finish(path);
-            modal.close();
-          });
-          list.appendChild(row);
-        }
-      };
-      search.addEventListener('input', render);
-      render();
-      window.setTimeout(() => search.focus(), 0);
-    }
-
-    const modal = uiModal({
-      title: t('create.media.pickTitle'),
-      head: true,
-      content: body,
-      size: 'md',
-      className: 'bzrv-create-pick-modal',
-      onClose: () => finish(null),
-    });
-    if (!files.length) {
-      const actions = modal.popup.createDiv({ cls: 'bzrv-edit-actions' });
-      const close = actions.createEl('button', { cls: 'bzrv-btn', text: t('common.cancel') });
-      close.onclick = () => modal.close();
-    }
+    new VaultFilePicker(app, files, finish).open();
   });
 }
