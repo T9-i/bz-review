@@ -114,7 +114,7 @@ export function normalizeCardInput(input: ReviewCardInput, now: number = Date.no
   if (input.chapterTitle) card.chapterTitle = String(input.chapterTitle);
   if (input.comment) card.comment = String(input.comment);
   if (input.backlink) card.backlink = String(input.backlink);
-  /* 笔记选段出处：只收合法范围，脏值丢掉后「回到原文」就退回普通文件打开 */
+  /* 笔记选段出处：只收合法范围，脏值丢掉，不留下半截出处 */
   const note = noteSourceOf(input.sourceNote);
   if (note) card.sourceNote = note;
   if (input.context) card.context = input.context;

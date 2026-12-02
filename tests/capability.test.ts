@@ -19,8 +19,8 @@ beforeEach(() => {
 });
 
 describe('能力位 · 只作登记，门控已移除', () => {
-  it('四项能力都有登记与界面文案', () => {
-    expect(PRO_CAPABILITIES).toEqual(['speech', 'sourceLink', 'bookReport', 'cardManager']);
+  it('三项能力都有登记与界面文案', () => {
+    expect(PRO_CAPABILITIES).toEqual(['speech', 'bookReport', 'cardManager']);
     for (const cap of PRO_CAPABILITIES) {
       expect(CAPABILITY_LABELS[cap]).toBeTruthy();
     }

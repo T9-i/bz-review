@@ -867,9 +867,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-sp { flex: 1; }
 .bzrv-cs-pos { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--bzrv-text-3); }
 .bzrv-cs-actions { display: flex; align-items: center; gap: 10px; }
-/* 「回到原文 / 听这张」单独一行；编辑和重新生成已挪到卡片管理器 */
+/* 「听这张」单独一行；编辑和重新生成已挪到卡片管理器 */
 .bzrv-cs-foot-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.bzrv-cs-foot-actions .bzrv-cs-back { align-self: center; margin: 0; }
 .bzrv-cs-foot { width: 100%; max-width: 720px; margin: 0 auto; flex: none; }
 .bzrv-cs-rate { display: flex; gap: var(--bzrv-space-sm); }
 .bzrv-cs-rate .bzrv-btn { flex: 1; min-width: 0; height: 40px; }
@@ -919,15 +918,11 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-prompt.is-loading { color: var(--bzrv-text-3); font-size: var(--bzrv-font-meta); }
 .bzrv-cs-text { margin: 0; padding: 10px 14px; border-left: 3px solid var(--tone-color, var(--bzrv-accent)); background: var(--bzrv-surface-1); border-radius: 0 var(--bzrv-radius-sm) var(--bzrv-radius-sm) 0; font-size: var(--bzrv-font-label); line-height: 1.85; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--bzrv-text-1); }
 .bzrv-cs-idea { margin: 0; font-size: var(--bzrv-font-meta); color: var(--bzrv-text-2); line-height: 1.65; }
-/* 回到原文：从 <a> 换成 <button>（移动端自定义协议走 openExternalUrl 更可靠），
-   但外观仍是一行轻链接，不抢「重新生成」的注意力。 */
-.bzrv-cs-back { align-self: flex-start; display: inline-flex; align-items: center; min-height: 26px; padding: 2px 9px; border: 1px solid var(--bzrv-border); border-radius: 6px; background: var(--bzrv-surface-2); color: var(--bzrv-accent); font-family: inherit; font-size: var(--bzrv-font-caption); text-decoration: none; cursor: pointer; }
-.bzrv-cs-back:hover { border-color: var(--bzrv-accent); }
 .bzrv-cs-speak { flex: none; height: 28px; padding: 0 10px; border: 1px solid var(--bzrv-border); border-radius: 6px; background: var(--bzrv-surface-2); color: var(--bzrv-text-2); font-family: inherit; font-size: var(--bzrv-font-caption); cursor: pointer; }
 .bzrv-cs-speak:hover { border-color: var(--bzrv-accent); color: var(--bzrv-accent); }
 .bzrv-cs-speak.is-playing { border-color: var(--bzrv-accent); color: var(--bzrv-accent); background: color-mix(in srgb, var(--bzrv-accent) 10%, transparent); }
 .bzrv-cs-speak:disabled { opacity: .55; cursor: default; }
-.bzrv-cs-speak.is-locked, .bzrv-cs-back.is-locked { opacity: .55; }
+.bzrv-cs-speak.is-locked { opacity: .55; }
 .bzrv-cs-quiz-head { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
 .bzrv-cs-question { margin: 0; font-size: var(--bzrv-font-label); font-weight: 500; line-height: 1.7; color: var(--bzrv-text-1); }
 .bzrv-cs-options { display: flex; flex-direction: column; gap: 6px; }
