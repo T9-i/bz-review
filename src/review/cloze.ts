@@ -167,9 +167,10 @@ export function parseCloze(reply: string, source: string): ClozeCard | null {
 }
 
 /** 拼提示词 */
-export function buildClozePrompt(card: ReviewCard): string {
+export function buildClozePrompt(card: ReviewCard, extra?: string): string {
   const book = String(card.bookTitle ?? '').trim();
   const chapter = String(card.chapterTitle ?? '').trim();
+  const ask = String(extra ?? '').trim();
   if (locale() !== 'zh') {
     const enWhere = chapter ? `"${book}" ${chapter}` : `"${book}"`;
     return [
@@ -181,6 +182,7 @@ export function buildClozePrompt(card: ReviewCard): string {
       '3. Mark blanks as {{1}} {{2}} {{3}}, numbered consecutively from 1.',
       '4. The answers array follows blank order, copied verbatim from the source; no rewriting or added punctuation.',
       '5. Prefer numbers, proper nouns and key verbs; do not blank function words like "the" or "of".',
+      ...(ask ? [`6. Extra requirement from the user: ${ask}`] : []),
       '',
       'Output only one JSON object, no explanation, no code block:',
       '{"text": "the sentence with blanks written as {{1}}", "blanks": ["answer1", "answer2"]}',
@@ -199,6 +201,7 @@ export function buildClozePrompt(card: ReviewCard): string {
     `3. 空位用 {{1}} {{2}} {{3}} 标记，编号从 1 开始连续；`,
     '4. 答案数组按空位顺序给出，逐字照抄原文，不要改写、不要加标点；',
     '5. 优先挖掉数字、专有名词、关键动词；不要挖「的」「了」这类虚词。',
+    ...(ask ? [`6. 用户补充要求（必须遵守）：${ask}`] : []),
     '',
     '只输出一个 JSON 对象，不要解释、不要代码块：',
     '{"text": "挖空后的句子，空位写成 {{1}}", "blanks": ["答案1", "答案2"]}',
@@ -215,7 +218,8 @@ export function buildClozePrompt(card: ReviewCard): string {
 export async function generateCloze(
   card: ReviewCard,
   makeAI: () => AIService | null,
-  isCancelled?: () => boolean
+  isCancelled?: () => boolean,
+  extra?: string,
 ): Promise<ClozeCard | null> {
   let ai: AIService | null = null;
   try {
@@ -225,7 +229,7 @@ export async function generateCloze(
   }
   if (!ai) return null;
   try {
-    const reply = await ai.json(buildClozePrompt(card));
+    const reply = await ai.json(buildClozePrompt(card, extra));
     if (isCancelled?.()) return null;
     return parseCloze(String(reply ?? ''), String(card.text ?? ''));
   } catch {

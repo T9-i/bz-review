@@ -75,6 +75,7 @@ export interface CardContentDraft {
 export async function generateCardContent(
   card: ReviewCard,
   ctx: CardPrepareContext,
+  requirements?: string,
 ): Promise<CardContentDraft | null> {
   if (!card?.key) return null;
   if (ctx.mode === 'plain') return null;
@@ -84,19 +85,19 @@ export async function generateCardContent(
   if (ctx.mode === 'media' || ctx.mode === 'occlusion') return null;
 
   if (ctx.mode === 'flashcard') {
-    const res = await generateFlashcard(card, ctx.makeAI);
+    const res = await generateFlashcard(card, ctx.makeAI, undefined, requirements);
     if (!res?.q) return null;
     return { mode: 'flashcard', qa: { q: res.q, a: res.a, at: Date.now() } };
   }
 
   if (ctx.mode === 'cloze') {
     /* 先问模型；模型不给、或给得不合格，退回规则挖空——复习不能因为模型卡住 */
-    const made = (await generateCloze(card, ctx.makeAI)) ?? ruleCloze(String(card.text ?? ''));
+    const made = (await generateCloze(card, ctx.makeAI, undefined, requirements)) ?? ruleCloze(String(card.text ?? ''));
     if (!made.blanks?.length || !made.text.includes('{{1}}')) return null;
     return { mode: 'cloze', cloze: made };
   }
 
-  const list = await generateCardQuiz(card, ctx.makeAI);
+  const list = await generateCardQuiz(card, ctx.makeAI, undefined, requirements);
   if (!list?.length) return null;
   return { mode: 'quiz', questions: list };
 }

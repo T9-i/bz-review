@@ -12,8 +12,9 @@ import { emptyHtmlStr, esc, iconSpan, stripTitleMarks } from '../core/ui/str';
 import { localeTag, t } from '../i18n/strings';
 import type { ReviewItem } from './data';
 import { TRASH_LIMIT, TRASH_TTL_DAYS, type TrashEntry } from './trash';
-import { applyFilter, deckOf, type ItemFilter } from './deck';
+import { applyFilter, deckOf, tagsOf, type ItemFilter } from './deck';
 import { isBuried, isHiddenFromQueue } from './card-manager';
+import { cardModeLabel } from './card-mode-meta';
 import type { BookSummary } from './book-summary';
 import { DEFAULT_W, currentR as fsrsCurrentR } from './fsrs';
 import { partitionQueue, etaTextOf, isEarlyDue, isDueToday } from './queue';
@@ -619,91 +620,373 @@ export interface ManagerViewCtx {
   decks?: readonly string[];
   /** 首屏最多先画多少行；缺省全画（测试保持原样）。滚到底由 UI 追加下一批。 */
   renderFirst?: number;
+  /** 收起的牌组（管理页内临时态，重绘后仍保留） */
+  collapsed?: readonly string[];
+  /** 批量模式与已选路径 */
+  bulk?: boolean;
+  selected?: readonly string[];
+  /** 列表排序：到期 / 名称 / 复习次数 */
+  sort?: 'due' | 'name' | 'reviews';
 }
 
-/**
- * 卡片管理器：全部卡片与笔记 + 搜索框 + 按书/类型/状态筛选 + 每行五个动作。
- * 图标按钮一律用 .bzrv-sr-only 藏可读名字，不挂 aria-label / title（禁止悬停气泡）。
- * 状态变更的纯判定复用 card-manager，筛选复用 deck.applyFilter，避免口径分叉。
- */
-export function managerViewHtml(items: readonly ReviewItem[], ctx: ManagerViewCtx = {}): string {
-  const now = ctx.now ?? Date.now();
-  const f: ItemFilter = ctx.filter ?? {};
-  const shown = applyFilter(items, f);
-  const deckOpts = [
-    `<option value="">${t('mgr.allDecks')}</option>`,
-    ...(ctx.decks ?? [])
-      .slice(0, 60)
-      .map((d) => `<option value="${esc(d)}"${f.deck === d ? ' selected' : ''}>${esc(d)}</option>`),
-  ].join('');
-  const bar = `<div class="bzrv-mgr-bar">
-      <input class="bzrv-input bzrv-mgr-q" data-fld="mgr-q" value="${esc(String(f.query ?? ''))}" placeholder="${t('mgr.search')}" />
-      <select class="bzrv-input" data-fld="mgr-kind">${optsHtml(kindOpts(), String(f.kind ?? 'all'))}</select>
-      <select class="bzrv-input" data-fld="mgr-deck">${deckOpts}</select>
-      <select class="bzrv-input" data-fld="mgr-status">${optsHtml(statusOpts(), String(f.status ?? 'all'))}</select>
-    </div>`;
-  if (!items.length) {
-    return `<div class="bzrv-mgr-view">${bar}<div class="bzrv-mgr-empty">${t('mgr.empty')}</div><div class="bzrv-btn-row bzrv-btn-row--center"><button class="bzrv-btn bzrv-btn--primary" data-act="mgr-go-add">${t('mgr.goAdd')}</button></div></div>`;
+export interface ManagerStats {
+  total: number;
+  active: number;
+  overdue: number;
+  hidden: number;
+  buried: number;
+  done: number;
+  missing: number;
+  retention: number | null;
+  load7: number;
+  today: number;
+  /** 逾期 / 今天 / 1-3 天 / 4-7 天，用于负荷条 */
+  segments: [number, number, number, number];
+}
+
+const MGR_DAY = 86400000;
+
+function mgrStartOfDay(ms: number): number {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+/** 自然日差：正数 = 未来第 N 天，负数 = 逾期 N 天 */
+function mgrDayDiff(iso: string | null | undefined, now: number): number | null {
+  const t = new Date(String(iso ?? '')).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.round((mgrStartOfDay(t) - mgrStartOfDay(now)) / MGR_DAY);
+}
+
+function mgrDateText(iso: string | null | undefined): string {
+  const t = new Date(String(iso ?? '')).getTime();
+  if (!Number.isFinite(t)) return '';
+  return new Date(t).toLocaleDateString(localeTag(), { month: 'long', day: 'numeric' });
+}
+
+function mgrStatusOf(it: ReviewItem, now: number): 'active' | 'hidden' | 'done' | 'missing' {
+  if (it.isMissing) return 'missing';
+  if (it.completed || it.isCompleted) return 'done';
+  if (isHiddenFromQueue(it, { now })) return 'hidden';
+  return 'active';
+}
+
+/** 管理总览的状态口径统一在这里算，渲染与测试共用一份 */
+export function managerStatsOf(items: readonly ReviewItem[], now: number = Date.now()): ManagerStats {
+  let active = 0;
+  let overdue = 0;
+  let hidden = 0;
+  let buried = 0;
+  let done = 0;
+  let missing = 0;
+  let load7 = 0;
+  let today = 0;
+  let rs = 0;
+  let rn = 0;
+  const segments: [number, number, number, number] = [0, 0, 0, 0];
+  for (const it of items) {
+    const state = mgrStatusOf(it, now);
+    if (state === 'active') {
+      active += 1;
+      const diff = mgrDayDiff(it.nextReviewDate, now);
+      if (diff !== null && diff < 0) overdue += 1;
+      if (diff !== null && diff >= 0 && diff < 7) {
+        load7 += 1;
+        if (diff === 0) today += 1;
+        segments[diff === 0 ? 1 : diff <= 3 ? 2 : 3] += 1;
+      }
+      if (diff !== null && diff < 0) segments[0] += 1;
+    } else if (state === 'hidden') {
+      hidden += 1;
+      if (isBuried(it, { now })) buried += 1;
+    } else if (state === 'done') {
+      done += 1;
+    } else {
+      missing += 1;
+    }
+    if (state === 'done') {
+      const r = currentRPct(it, DEFAULT_W, now);
+      if (r !== null) {
+        rs += r;
+        rn += 1;
+      }
+    }
   }
-  if (!shown.length) {
-    return `<div class="bzrv-mgr-view">${bar}<div class="bzrv-mgr-empty">${t('mgr.emptyFilter')}</div><div class="bzrv-btn-row bzrv-btn-row--center"><button class="bzrv-btn bzrv-btn--ghost" data-act="mgr-filter-clear">${t('mgr.clearFilter')}</button></div></div>`;
+  /* 已完成条目的留存率；一条都没复习过时退回全库 R，不拿 0 冒充 */
+  if (!rn) {
+    for (const it of items) {
+      const r = currentRPct(it, DEFAULT_W, now);
+      if (r !== null) {
+        rs += r;
+        rn += 1;
+      }
+    }
   }
-  const limit = ctx.renderFirst ?? Number.POSITIVE_INFINITY;
-  const first = Number.isFinite(limit) ? shown.slice(0, Math.max(0, limit)) : shown;
-  const rows = managerRowsHtml(first, { now });
-  const more =
-    shown.length > first.length ? `<div class="bzrv-auto-sentinel" data-mgr-sentinel></div>` : '';
-  return `<div class="bzrv-mgr-view">${bar}<div class="bzrv-mgr-list" data-mgr-host>${rows}</div>${more}</div>`;
+  return {
+    total: items.length,
+    active,
+    overdue,
+    hidden,
+    buried,
+    done,
+    missing,
+    retention: rn ? Math.round(rs / rn) : null,
+    load7,
+    today,
+    segments,
+  };
+}
+
+function mgrStatusLabel(status: string): string {
+  if (status === 'active') return t('mgr.statActive');
+  if (status === 'hidden') return t('mgr.statHidden');
+  if (status === 'done') return t('mgr.statDone');
+  if (status === 'missing') return t('mgr.statMissing');
+  return t('mgr.statAll');
+}
+
+function mgrSortLabel(sort: 'due' | 'name' | 'reviews'): string {
+  return sort === 'name' ? t('mgr.sortName') : sort === 'reviews' ? t('mgr.sortReviews') : t('mgr.sortDue');
+}
+
+function mgrDueOf(it: ReviewItem, now: number): { main: string; sub: string; cls: string } {
+  if (it.suspended) {
+    return {
+      main: t('mgr.suspended'),
+      sub: t('mgr.scheduleWas', { date: mgrDateText(it.nextReviewDate) || t('mgr.noDate') }),
+      cls: 'is-hidden-state',
+    };
+  }
+  if (isBuried(it, { now })) {
+    const diff = mgrDayDiff(it.buriedUntil, now);
+    return {
+      main: t('mgr.buriedUntil', { date: mgrDateText(it.buriedUntil) }),
+      sub: diff === 1 ? t('mgr.backTomorrow') : t('mgr.backInDays', { n: Math.max(1, diff ?? 1) }),
+      cls: 'is-hidden-state',
+    };
+  }
+  if (it.completed || it.isCompleted) {
+    const r = currentRPct(it, DEFAULT_W, now);
+    return { main: t('due.done'), sub: r === null ? '' : t('mgr.retentionShort', { pct: r }), cls: 'is-done-state' };
+  }
+  if (it.isMissing) return { main: t('due.missing'), sub: t('mgr.readOnly'), cls: 'is-missing-state' };
+  if (!it.nextReviewDate) return { main: t('due.pending'), sub: '', cls: 'is-future' };
+  const diff = mgrDayDiff(it.nextReviewDate, now);
+  const date = mgrDateText(it.nextReviewDate);
+  if (diff === null) return { main: t('due.pending'), sub: '', cls: 'is-future' };
+  if (diff < 0) return { main: t('mgr.overdueDays', { n: -diff }), sub: date, cls: 'is-danger' };
+  if (diff === 0) return { main: t('mgr.dueToday'), sub: date, cls: 'is-today' };
+  if (diff === 1) return { main: t('mgr.dueTomorrow'), sub: date, cls: 'is-future' };
+  return { main: date, sub: t('mgr.inDays', { n: diff }), cls: 'is-future' };
+}
+
+function mgrRowHtml(it: ReviewItem, ctx: { now: number; selected: readonly string[] }): string {
+  const { now } = ctx;
+  const state = mgrStatusOf(it, now);
+  const due = mgrDueOf(it, now);
+  const r = currentRPct(it, DEFAULT_W, now);
+  const pct = r === null ? 0 : Math.max(0, Math.min(100, r));
+  const rCls = r === null ? 'is-empty' : pct >= 80 ? 'is-high' : pct >= 65 ? 'is-mid' : 'is-low';
+  const name = esc(it.card?.displayTitle || it.name || String(it.card?.text ?? '').slice(0, 28) || it.filePath);
+  const mode = it.card
+    ? cardModeLabel(it.card.mode ?? 'flashcard')
+    : t('mgr.noteMode');
+  const chapter = String(it.card?.chapterTitle ?? '').trim();
+  const reviews = Number(it.totalReviews) || (it.reviewHistory || []).length;
+  const sub = [chapter, mode, t('mgr.reviewTimes', { n: reviews })].filter(Boolean).join(' · ');
+  const badges: string[] = [`<span class="bzrv-mgr-bdg is-mode">${esc(mode)}</span>`];
+  if (it.card?.manual) badges.push(`<span class="bzrv-mgr-bdg">${t('mgr.manual')}</span>`);
+  if (it.card?.reverseOf) badges.push(`<span class="bzrv-mgr-bdg">${t('mgr.reverseBadge')}</span>`);
+  if (it.suspended) badges.push(`<span class="bzrv-mgr-bdg is-pause">${t('mgr.badgeSuspended')}</span>`);
+  else if (isBuried(it, { now })) badges.push(`<span class="bzrv-mgr-bdg is-pause">${t('mgr.badgeBuried')}</span>`);
+  if (state === 'done') badges.push(`<span class="bzrv-mgr-bdg is-done">${t('due.done')}</span>`);
+  for (const tag of tagsOf(it).slice(0, 2)) badges.push(`<span class="bzrv-mgr-bdg">${esc(tag)}</span>`);
+  const icon = it.isMissing
+    ? 'file-question'
+    : state === 'done'
+      ? 'check-circle-2'
+      : it.card?.mode === 'media' || it.card?.mode === 'occlusion'
+        ? 'image'
+        : it.card?.mode === 'quiz'
+          ? 'list-checks'
+          : it.card
+            ? 'book-marked'
+            : 'notebook-pen';
+  const selected = ctx.selected.includes(it.filePath);
+  const stateExtra = it.suspended ? ' is-suspended' : isBuried(it, { now }) ? ' is-buried' : state === 'done' ? ' is-completed' : state === 'missing' ? ' is-missing' : '';
+  return `<div class="bzrv-mgr-row is-${state}${stateExtra}${selected ? ' is-sel' : ''}" data-path="${esc(it.filePath)}" data-id="${esc(it.id)}">
+    <button class="bzrv-mgr-ck" data-mgr-check="${esc(it.filePath)}" aria-pressed="${selected ? 'true' : 'false'}"><span class="bzrv-sr-only">${selected ? t('mgr.unselect') : t('mgr.select')}</span><i data-lucide="check"></i></button>
+    <span class="bzrv-mgr-tic">${iconSpan(icon, 'bzrv-mgr-ic')}</span>
+    <div class="bzrv-mgr-rmain">
+      <div class="bzrv-mgr-rtitle"><span class="bzrv-mgr-name">${name}</span></div>
+      <div class="bzrv-mgr-rsub">${esc(sub)}</div>
+    </div>
+    <div class="bzrv-mgr-rbadges">${badges.join('')}</div>
+    <div class="bzrv-mgr-rdue ${due.cls}"><b>${esc(due.main)}</b><span>${esc(due.sub)}</span></div>
+    <div class="bzrv-mgr-rr ${rCls}"><span class="bzrv-mgr-rbar"><i style="width:${pct}%"></i></span><em>${r === null ? '—' : `${pct}%`}</em></div>
+    <div class="bzrv-mgr-rops">
+      <button class="bzrv-mgr-mini" data-act="mgr-edit" data-mgr-stop="1"><span class="bzrv-sr-only">${t('mgr.editSr')}</span>${iconSpan('pencil', 'bzrv-mgr-ic')}</button>
+      <button class="bzrv-mgr-mini is-more" data-act="mgr-more" data-mgr-stop="1"><span class="bzrv-sr-only">${t('mgr.moreSr')}</span><span aria-hidden="true">⋯</span></button>
+    </div>
+  </div>`;
 }
 
 /** 管理器行（不含列表壳）。首屏与滚到底续画共用这一份，避免两套行样式分叉。 */
 export function managerRowsHtml(
   items: readonly ReviewItem[],
-  ctx: Pick<ManagerViewCtx, 'now'> = {},
+  ctx: Pick<ManagerViewCtx, 'now' | 'selected'> = {},
 ): string {
   const now = ctx.now ?? Date.now();
-  return items.map((it) => managerRowHtml(it, now)).join('');
+  const selected = ctx.selected ?? [];
+  return items.map((it) => mgrRowHtml(it, { now, selected })).join('');
 }
 
-function managerRowHtml(it: ReviewItem, now: number): string {
-  const buried = isBuried(it, { now });
-  const hidden = isHiddenFromQueue(it, { now });
-  const state = it.suspended
-    ? t('mgr.suspended')
-    : buried
-      ? t('mgr.buriedUntil', { date: new Date(String(it.buriedUntil)).toLocaleDateString(localeTag()) })
-      : it.completed || it.isCompleted
-        ? t('due.done')
-        : it.isMissing
-          ? t('due.missing')
-          : dueLabelOf(it, now).label;
-  const stateCls = it.suspended ? 'is-suspended' : buried ? 'is-buried' : hidden ? 'is-hidden' : '';
-  const name = esc(it.name || String(it.card?.text ?? '').slice(0, 24) || it.filePath);
-  const kind = it.kind === 'card' ? t('tag.kind.highlight') : t('tag.kind.note');
-  return `<div class="bzrv-mgr-row" data-path="${esc(it.filePath)}" data-id="${esc(it.id)}">
-        <div class="bzrv-mgr-main">
-          <span class="bzrv-mgr-name">${name}</span>
-          <span class="bzrv-mgr-kind">${kind}</span>
-          <span class="bzrv-mgr-where">${esc(deckOf(it))}</span>
-          <span class="bzrv-mgr-state ${stateCls}">${state}</span>
-        </div>
-        <div class="bzrv-mgr-ops">
-          ${it.card ? `<button class="bzrv-icon-btn" data-act="mgr-edit"><span class="bzrv-sr-only">${t('mgr.editSr')}</span>${iconSpan('pencil', 'bzrv-q-ic')}</button>` : ''}
-          <button class="bzrv-icon-btn" data-act="mgr-suspend"><span class="bzrv-sr-only">${t('mgr.suspendSr')}</span>${iconSpan('pause', 'bzrv-q-ic')}</button>
-          <button class="bzrv-icon-btn" data-act="mgr-delete"><span class="bzrv-sr-only">${t('mgr.removeSr')}</span>${iconSpan('trash-2', 'bzrv-q-ic')}</button>
-          <button class="bzrv-icon-btn bzrv-mgr-more" data-act="mgr-more"><span class="bzrv-sr-only">${t('mgr.moreSr')}</span><span aria-hidden="true">⋯</span></button>
-          <div class="bzrv-mgr-more-menu">
-            ${it.card ? `<button class="bzrv-mgr-more-item" data-act="mgr-regen">${t('mgr.regen')}</button>
-            <button class="bzrv-mgr-more-item" data-act="mgr-media">${t('mgr.media')}</button>
-            ${it.card.mode !== 'media' && it.card.mode !== 'occlusion' && it.card.mode !== 'quiz' ? `<button class="bzrv-mgr-more-item" data-act="mgr-template">${t('mgr.template')}</button>` : ''}
-            ${it.card.mode === 'flashcard' && !it.card.reverseOf && !String(it.card.key ?? '').endsWith('#rev') ? `<button class="bzrv-mgr-more-item" data-act="mgr-reverse">${t('mgr.reverse')}</button>` : ''}` : ''}
-            <button class="bzrv-mgr-more-item" data-act="mgr-deck">${t('mgr.deck')}</button>
-            <button class="bzrv-mgr-more-item" data-act="mgr-bury">${t('mgr.bury')}</button>
-            <button class="bzrv-mgr-more-item" data-act="mgr-restore">${t('mgr.restore')}</button>
-            <button class="bzrv-mgr-more-item" data-act="mgr-schedule">${t('mgr.schedule')}</button>
-          </div>
-        </div>
-      </div>`;
+function mgrStatusOptsMgr(): ReadonlyArray<readonly [string, string]> {
+  return [
+    ['all', t('mgr.statAll')],
+    ['active', t('mgr.statActive')],
+    ['hidden', t('mgr.statHidden')],
+    ['done', t('mgr.statDone')],
+    ['missing', t('mgr.statMissing')],
+  ];
+}
+
+/**
+ * 卡片管理器：状态总览 + 可叠加筛选 + 按牌组分组 + 行内详情入口。
+ * 动作仍由 ui.ts 绑定；这里只负责结构，状态判定复用 card-manager / deck 的纯函数。
+ */
+export function managerViewHtml(items: readonly ReviewItem[], ctx: ManagerViewCtx = {}): string {
+  const now = ctx.now ?? Date.now();
+  const f: ItemFilter = ctx.filter ?? {};
+  const filterCount = [String(f.query ?? '').trim(), f.kind && f.kind !== 'all' ? f.kind : '', f.deck, f.status && f.status !== 'all' ? f.status : ''].filter(Boolean).length;
+  const sort = ctx.sort ?? 'due';
+  const collapsed = new Set(ctx.collapsed ?? []);
+  const bulk = !!ctx.bulk;
+  const selected = ctx.selected ?? [];
+  const stats = managerStatsOf(items, now);
+  const shown = applyFilter(items, f);
+  const deckOpts = [
+    `<option value="">${t('mgr.allDecks')}</option>`,
+    ...(ctx.decks ?? [])
+      .slice(0, 80)
+      .map((d) => `<option value="${esc(d)}"${f.deck === d ? ' selected' : ''}>${esc(d)}</option>`),
+  ].join('');
+
+  const statBtn = (key: string, n: number, label: string, hint: string, cls = ''): string =>
+    `<button class="bzrv-mgr-stat${(f.status ?? 'all') === key ? ' is-on' : ''} ${cls}" data-mgr-status="${key}">
+      <b>${n}</b><span>${label}</span>${hint ? `<i>${hint}</i>` : ''}
+    </button>`;
+
+  const segTotal = stats.segments[0] + stats.segments[1] + stats.segments[2] + stats.segments[3];
+  const totalPct = (n: number): number => (segTotal ? Math.round((n / segTotal) * 100) : 0);
+  const statRow = `<div class="bzrv-mgr-stats">
+    ${statBtn('all', stats.total, t('mgr.statAll'), '')}
+    ${statBtn('active', stats.active, t('mgr.statActive'), stats.overdue ? t('mgr.overdueHint', { n: stats.overdue }) : '')}
+    ${statBtn('hidden', stats.hidden, t('mgr.statHidden'), stats.buried ? t('mgr.containsBuried', { n: stats.buried }) : '')}
+    ${statBtn('done', stats.done, t('mgr.statDone'), stats.retention === null ? '' : t('mgr.retentionShort', { pct: stats.retention }), 'is-ok')}
+    ${statBtn('missing', stats.missing, t('mgr.statMissing'), stats.missing ? t('mgr.readOnly') : '')}
+    <div class="bzrv-mgr-load">
+      <div class="bzrv-mgr-load-lbl"><span>${t('mgr.load7')}</span><b>${t('mgr.loadCount', { n: stats.load7 })}</b><span>${t('mgr.loadToday', { n: stats.today })}</span></div>
+      <div class="bzrv-mgr-loadbar">
+        <i class="is-overdue" style="width:${totalPct(stats.segments[0])}%"></i>
+        <i class="is-today" style="width:${totalPct(stats.segments[1])}%"></i>
+        <i class="is-soon" style="width:${totalPct(stats.segments[2])}%"></i>
+        <i class="is-later" style="width:${totalPct(stats.segments[3])}%"></i>
+      </div>
+    </div>
+  </div>`;
+
+  const chips: string[] = [];
+  if (String(f.query ?? '').trim()) chips.push(`<button class="bzrv-mgr-chip" data-mgr-chip="query">${t('mgr.chipQuery', { q: String(f.query) })}<span>×</span></button>`);
+  if (f.kind && f.kind !== 'all') chips.push(`<button class="bzrv-mgr-chip" data-mgr-chip="kind">${f.kind === 'card' ? t('filter.highlightsOnly') : t('filter.notesOnly')}<span>×</span></button>`);
+  if (f.deck) chips.push(`<button class="bzrv-mgr-chip" data-mgr-chip="deck">${esc(f.deck)}<span>×</span></button>`);
+  if (f.status && f.status !== 'all') chips.push(`<button class="bzrv-mgr-chip" data-mgr-chip="status">${mgrStatusLabel(f.status)}<span>×</span></button>`);
+
+  const toolbar = `<div class="bzrv-mgr-toolbar">
+    <div class="bzrv-mgr-search">${iconSpan('search', 'bzrv-mgr-ic')}<input class="bzrv-input" data-fld="mgr-q" value="${esc(String(f.query ?? ''))}" placeholder="${t('mgr.search')}" />${String(f.query ?? '').trim() ? `<button class="bzrv-mgr-search-x" data-act="mgr-q-clear"><span class="bzrv-sr-only">${t('mgr.clearSearch')}</span><span aria-hidden="true">×</span></button>` : ''}</div>
+    <button class="bzrv-mgr-tool${filterCount ? ' is-on' : ''}" data-act="mgr-filter">${iconSpan('list-filter', 'bzrv-mgr-ic')}<span>${t('mgr.toolFilter')}</span>${filterCount ? `<span class="bzrv-mgr-tool-cnt">${filterCount}</span>` : ''}</button>
+    <button class="bzrv-mgr-tool" data-act="mgr-sort">${iconSpan('arrow-down-up', 'bzrv-mgr-ic')}<span>${mgrSortLabel(sort)}</span></button>
+    <button class="bzrv-mgr-tool" data-act="mgr-deck">${iconSpan('layers', 'bzrv-mgr-ic')}<span>${t('mgr.toolDeck')}</span></button>
+    <span class="bzrv-mgr-sp"></span>
+    <button class="bzrv-mgr-tool${bulk ? ' is-on' : ''}" data-act="mgr-bulk">${iconSpan('check-square', 'bzrv-mgr-ic')}<span>${t('mgr.toolBulk')}</span></button>
+    <div class="bzrv-mgr-pop" data-mgr-pop hidden>
+      <div class="bzrv-mgr-pop-row"><label>${t('mgr.filterKind')}</label><select class="bzrv-input" data-mgr-pop-kind>${optsHtml(kindOpts(), String(f.kind ?? 'all'))}</select></div>
+      <div class="bzrv-mgr-pop-row"><label>${t('mgr.filterStatus')}</label><select class="bzrv-input" data-mgr-pop-status>${optsHtml(mgrStatusOptsMgr(), String(f.status ?? 'all'))}</select></div>
+      <div class="bzrv-mgr-pop-row"><label>${t('mgr.filterDeck')}</label><select class="bzrv-input" data-mgr-pop-deck>${deckOpts}</select></div>
+      <div class="bzrv-mgr-pop-foot"><button class="bzrv-btn bzrv-btn--ghost" data-act="mgr-filter-clear">${t('mgr.clearAll')}</button><span class="bzrv-mgr-sp"></span><button class="bzrv-btn bzrv-btn--primary" data-act="mgr-filter-close">${t('mgr.done')}</button></div>
+    </div>
+  </div>`;
+
+  const chipRow = `<div class="bzrv-mgr-chiprow">${chips.join('')}${chips.length ? `<button class="bzrv-mgr-fclear" data-act="mgr-filter-clear">${t('mgr.clearFilter')}</button>` : ''}<span class="bzrv-mgr-sp"></span><span class="bzrv-mgr-result">${t('mgr.resultCount', { n: shown.length })}</span></div>`;
+
+  const empty = !items.length
+    ? `<div class="bzrv-mgr-empty">${t('mgr.empty')}</div><div class="bzrv-btn-row bzrv-btn-row--center"><button class="bzrv-btn bzrv-btn--primary" data-act="mgr-go-add">${t('mgr.goAdd')}</button></div>`
+    : !shown.length
+      ? `<div class="bzrv-mgr-empty">${t('mgr.emptyFilter')}</div><div class="bzrv-btn-row bzrv-btn-row--center"><button class="bzrv-btn bzrv-btn--ghost" data-act="mgr-filter-clear">${t('mgr.clearFilter')}</button></div>`
+      : '';
+
+  let list = '';
+  let visibleTotal = 0;
+  let rendered = 0;
+  if (!empty) {
+    const groups = new Map<string, ReviewItem[]>();
+    for (const it of shown) {
+      const d = deckOf(it) || t('deck.ungrouped');
+      const arr = groups.get(d) ?? [];
+      arr.push(it);
+      groups.set(d, arr);
+    }
+    const rank: Record<string, number> = { active: 0, hidden: 1, done: 2, missing: 3 };
+    const ordered = [...groups.keys()].sort((a, b) => a.localeCompare(b, localeTag()));
+    const limit = ctx.renderFirst ?? Number.POSITIVE_INFINITY;
+    let budget = Number.isFinite(limit) ? Math.max(0, limit) : Number.POSITIVE_INFINITY;
+    list = ordered
+      .map((deck) => {
+        const rows = groups.get(deck)!.slice().sort((a, b) => {
+          if (sort === 'name') return String(a.name).localeCompare(String(b.name), localeTag());
+          if (sort === 'reviews') return (Number(b.totalReviews) || 0) - (Number(a.totalReviews) || 0);
+          const ra = rank[mgrStatusOf(a, now)] ?? 9;
+          const rb = rank[mgrStatusOf(b, now)] ?? 9;
+          if (ra !== rb) return ra - rb;
+          return new Date(a.nextReviewDate || 0).getTime() - new Date(b.nextReviewDate || 0).getTime();
+        });
+        const isCollapsed = collapsed.has(deck);
+        if (!isCollapsed) visibleTotal += rows.length;
+        const showRows = isCollapsed
+          ? []
+          : Number.isFinite(budget)
+            ? rows.slice(0, budget)
+            : rows;
+        if (!isCollapsed) {
+          budget -= showRows.length;
+          rendered += showRows.length;
+        }
+        if (!isCollapsed && !showRows.length) return '';
+        return `<section class="bzrv-mgr-grp${isCollapsed ? ' is-collapsed' : ''}" data-group="${esc(deck)}">
+          <button class="bzrv-mgr-grp-head" data-act="mgr-group-toggle" aria-expanded="${!isCollapsed}">
+            ${iconSpan('chevron-down', 'bzrv-mgr-ic')}<b>${esc(deck)}</b><span class="bzrv-mgr-grp-num">${t('mgr.groupCount', { n: rows.length })}</span><span class="bzrv-mgr-sp"></span><span class="bzrv-mgr-grp-act">${isCollapsed ? t('mgr.expand') : t('mgr.collapse')}</span>
+          </button>
+          <div class="bzrv-mgr-grp-rows">${managerRowsHtml(showRows, { now, selected })}</div>
+        </section>`;
+      })
+      .join('');
+  }
+  const more = !empty && visibleTotal > rendered ? '<div class="bzrv-auto-sentinel" data-mgr-sentinel></div>' : '';
+
+  const bulkbar = bulk
+    ? `<div class="bzrv-mgr-bulkbar"><b>${t('mgr.selectedCount', { n: selected.length })}</b><button class="bzrv-mgr-bbtn" data-act="mgr-bulk-postpone">${t('mgr.batchPostpone')}</button><button class="bzrv-mgr-bbtn" data-act="mgr-bulk-tag">${t('mgr.batchTag')}</button><button class="bzrv-mgr-bbtn" data-act="mgr-bulk-suspend">${t('mgr.batchSuspend')}</button><button class="bzrv-mgr-bbtn is-danger" data-act="mgr-bulk-remove">${t('mgr.batchRemove')}</button><button class="bzrv-mgr-bclose" data-act="mgr-bulk-exit"><span class="bzrv-sr-only">${t('mgr.exitBulk')}</span><span aria-hidden="true">×</span></button></div>`
+    : '';
+
+  return `<div class="bzrv-mgr-view${bulk ? ' is-bulk' : ''}" data-mgr-root>
+    <div class="bzrv-mgr-title-row"><h3>${t('nav.manager')}</h3><span class="bzrv-mgr-total">${t('mgr.totalLine', { total: stats.total, overdue: stats.overdue })}</span><span class="bzrv-mgr-sp"></span><span class="bzrv-mgr-sort-note">${t('mgr.sortNote', { sort: mgrSortLabel(sort) })}</span></div>
+    ${statRow}
+    ${toolbar}
+    ${chipRow}
+    ${list || empty}${more}
+    ${empty ? '' : `<div class="bzrv-mgr-foot"><span>${t('mgr.footLine', { total: stats.total, shown: shown.length })}</span></div>`}
+    ${bulkbar}
+  </div>`;
 }
 
 // ==================== 已移出（回收站）页 ====================

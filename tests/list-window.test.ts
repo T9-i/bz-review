@@ -41,14 +41,14 @@ describe('队列 / 管理器 · 首屏窗口', () => {
 
   it('管理器一万条只画 60 行 + 哨兵', () => {
     const html = managerViewHtml(ITEMS, { renderFirst: 60, now: Date.now() });
-    expect(count(html, 'class="bzrv-mgr-row"')).toBe(60);
+    expect(count(html, 'class="bzrv-mgr-row')).toBe(60);
     expect(html).toContain('data-mgr-sentinel');
     expect(html.length).toBeLessThan(1_000_000);
   });
 
   it('未传 renderFirst 时保持全量（测试 / 导出路径不突变）', () => {
     const html = managerViewHtml(ITEMS.slice(0, 3), { now: Date.now() });
-    expect(count(html, 'class="bzrv-mgr-row"')).toBe(3);
+    expect(count(html, 'class="bzrv-mgr-row')).toBe(3);
     expect(html).not.toContain('data-mgr-sentinel');
   });
 });

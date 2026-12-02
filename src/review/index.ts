@@ -132,7 +132,7 @@ export async function generateCardRegenerateDraft(
   key: string,
   modeOverride?: CardMode,
   onGenerate?: () => void,
-  textOverride?: string,
+  opts?: { textOverride?: string; requirements?: string },
 ): Promise<CardRegenerateDraft | null> {
   if (!dataManager) return null;
   const items = await dataManager.loadItems();
@@ -142,8 +142,9 @@ export async function generateCardRegenerateDraft(
   const mode = modeOverride ?? current;
   /* 只改文字时按新正文生成；旧题面是按旧文字出的，不能复用。
      文字没变（用户在编辑面板里直接点下一步）不算改，仍走秒切换。 */
+  const textOverride = opts?.textOverride;
   const textChanged = textOverride != null && textOverride !== card.text;
-  const sourceCard = textChanged ? { ...card, text: textOverride } : card;
+  const sourceCard = textChanged && textOverride != null ? { ...card, text: textOverride } : card;
   /* 展开全文不生成任何内容：直接把卡切过去 */
   if (mode === 'plain') return { card: sourceCard, mode, draft: { mode: 'plain' }, reused: true };
   const prepareMode: CardMode = mode === 'context' ? 'flashcard' : mode;
@@ -158,7 +159,7 @@ export async function generateCardRegenerateDraft(
   }
   onGenerate?.();
   try {
-    const draft = await generateCardContent(sourceCard, cardPrepareCtx(prepareMode));
+    const draft = await generateCardContent(sourceCard, cardPrepareCtx(prepareMode), opts?.requirements);
     return draft ? { card: sourceCard, mode, draft, reused: false } : null;
   } catch {
     return null;
@@ -225,7 +226,7 @@ export function openCardWizardForRegen(
     target: {
       mode,
       generate: async (next) => {
-        last = await generateCardRegenerateDraft(card.key, next, undefined, opts.textOverride);
+        last = await generateCardRegenerateDraft(card.key, next, undefined, { textOverride: opts.textOverride });
         return last ? { reused: last.reused, draft: last.draft } : null;
       },
       apply: async (entry) => {

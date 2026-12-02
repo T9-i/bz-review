@@ -47,7 +47,7 @@ import type { ReviewItem } from './data';
 import { ReviewDataManager } from './data';
 import {
   queueViewHtml, queueCardsHtml, reviewBarHtml, trashPageHtml,
-  booksViewHtml, bookGroupsHtml, sortBookSummaries, managerViewHtml, managerRowsHtml, panelHeadHtml, panelHeadBtnsHtml, panelActIsOn,
+  booksViewHtml, bookGroupsHtml, sortBookSummaries, managerViewHtml, panelHeadHtml, panelHeadBtnsHtml, panelActIsOn,
   sortColumn,
   type PanelHeadAct,
   type QueueViewCtx,
@@ -67,20 +67,27 @@ import { t } from '../i18n';
 import { applyFilter, collectFacets, describeFilter, isEmptyFilter, type ItemFilter } from './deck';
 import { removeNote as planRemoveNote, removeCard as planRemoveCard } from './plan-ops';
 import { bookSummariesOf } from './book-summary';
-import { setSuspended, buryItem, unsuspendAndUnbury, hiddenNotice } from './card-manager';
-import { openDeckTagEditor, allTagsOf } from './deck-tag-dialog';
-import { openMediaEditor } from './media-dialog';
+import { setSuspended, hiddenNotice, parseTagsInput, isBuried } from './card-manager';
 import { openTemplateEditor } from './template-dialog';
 import { deckOf } from './deck';
+import {
+  openRegenerateDialog,
+  openReverseDialog,
+  openDeckTagDialog,
+  openBuryDialog,
+  openRestoreDialog,
+  openScheduleDialog,
+} from './manager-dialogs';
 import { SprintSession } from './sprint';
 import type { SprintMode } from './sprint';
 import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
 import { cardModeOf, cardQuizRatioOf } from './card-ai';
 import { openCardEditor } from './card-edit';
+import { openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
 import { getCardQuiz } from './card-quiz-store';
 import { isCardItem } from './data';
-import { QUEUE_BATCH, MANAGER_BATCH, BOOK_GROUP_BATCH } from './list-window';
+import { QUEUE_BATCH, BOOK_GROUP_BATCH } from './list-window';
 import type { QuizQuestion } from './quiz-core/manager';
 import type { QuizMasterUI } from './quiz-core/session';
 
@@ -119,8 +126,8 @@ function appendMarkup(el: HTMLElement, html: string): void {
   el.append(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
 }
 
-/** 手动排期的日期输入：统一流程弹窗，交互与原生 prompt 等价（预填、确定、取消）。 */
-function promptDate(app: App, message: string, initial: string): Promise<string | null> {
+/** 单行文本输入：批量加标签等轻量动作用，交互与 promptDate 同壳 */
+function promptText(app: App, message: string, initial: string): Promise<string | null> {
   void app;
   const body = createDiv();
   body.createDiv().setText(message);
@@ -128,7 +135,7 @@ function promptDate(app: App, message: string, initial: string): Promise<string 
   input.type = 'text';
   input.value = initial;
   return openFlowDialog({
-    title: t('ui.reschedule'),
+    title: t('common.confirm'),
     message: '',
     body,
     actions: [
@@ -196,6 +203,12 @@ export class UIManager {
   private statsTab: StatsTab = 'overview';
   /** 卡片管理器自己的筛选（与队列筛选互不干扰） */
   private mgrFilter: ItemFilter = {};
+  /** 管理器的排序与分组收起态 */
+  private mgrSort: 'due' | 'name' | 'reviews' = 'due';
+  private mgrCollapsed = new Set<string>();
+  /** 管理器批量选择 */
+  private mgrBulk = false;
+  private mgrSelected = new Set<string>();
   /** 管理器搜索框重绘后要把光标放回去 */
   private mgrKeepFocus = false;
   /** 批量选择模式 */
@@ -877,7 +890,7 @@ export class UIManager {
     }
   }
 
-  /** 「卡片管理器」内置页：全部条目的挂起 / 埋藏 / 恢复 / 排期 / 移出。基础版功能，无门控。 */
+  /** 「卡片管理器」内置页：状态总览、筛选、分组、批量与行详情。 */
   private fillManagerPage(body: HTMLElement, items: ReviewItem[]): void {
     const wrap = createDiv();
     wrap.className = 'bzrv-mgr-page';
@@ -887,11 +900,12 @@ export class UIManager {
       now,
       filter: this.mgrFilter,
       decks: [...facets.decks, ...facets.tags],
-      renderFirst: MANAGER_BATCH,
+      sort: this.mgrSort,
+      collapsed: [...this.mgrCollapsed],
+      bulk: this.mgrBulk,
+      selected: [...this.mgrSelected],
     }));
     body.appendChild(wrap);
-    /* 五颗操作按钮是 <i data-lucide> 占位，不 mountIcons 就是五个空白方框——
-       面板其它内置页都在渲染后兑现，这里漏了，真机第一眼看不到任何按钮。 */
     mountIcons(wrap);
     if (this.mgrKeepFocus) {
       const q = wrap.querySelector<HTMLInputElement>('[data-fld="mgr-q"]');
@@ -902,39 +916,72 @@ export class UIManager {
       this.mgrKeepFocus = false;
     }
     this.bindManagerEvents(wrap, items);
-    const shown = applyFilter(items, this.mgrFilter);
-    const host = wrap.querySelector<HTMLElement>('[data-mgr-host]');
-    const sentinel = wrap.querySelector<HTMLElement>('[data-mgr-sentinel]');
-    if (shown.length > MANAGER_BATCH && host && sentinel) {
-      this.autoLists.push(
-        new AutoList<ReviewItem>({
-          host,
-          sentinel,
-          items: shown,
-          start: MANAGER_BATCH,
-          batch: MANAGER_BATCH,
-          render: (slice) => {
-            appendMarkup(host, managerRowsHtml(slice, { now }));
-            mountIcons(host);
-          },
-        }),
-      );
-    }
   }
 
-  /** 管理器事件：搜索防抖 + 三个筛选下拉 + 每行五个动作。 */
+  /** 管理器事件：搜索 / 总览筛选 / chips / 排序 / 分组 / 批量 / 行详情。 */
   private bindManagerEvents(root: HTMLElement, items: ReviewItem[]): void {
+    const rerender = (): void => void this.refreshPanel();
     root.querySelector('[data-act="mgr-go-add"]')?.addEventListener('click', () => {
       this.page = null;
       void this.refreshPanel();
     });
-    root.querySelector('[data-act="mgr-filter-clear"]')?.addEventListener('click', () => {
+    const clearFilter = (): void => {
       this.mgrFilter = {};
-      void this.refreshPanel();
-    });
-    const rerender = (): void => {
-      void this.refreshPanel();
+      this.mgrSelected.clear();
+      rerender();
     };
+    root.querySelectorAll('[data-act="mgr-filter-clear"]').forEach((el) => el.addEventListener('click', clearFilter));
+
+    root.querySelectorAll<HTMLElement>('[data-mgr-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const status = btn.dataset.mgrStatus;
+        if (!status || status === 'all') delete this.mgrFilter.status;
+        else this.mgrFilter.status = status as ItemFilter['status'];
+        this.mgrSelected.clear();
+        rerender();
+      });
+    });
+
+    const pop = root.querySelector<HTMLElement>('[data-mgr-pop]');
+    const openPop = (): void => {
+      if (!pop) return;
+      pop.hidden = !pop.hidden;
+    };
+    root.querySelector('[data-act="mgr-filter"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openPop();
+    });
+    root.querySelector('[data-act="mgr-deck"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!pop) return;
+      pop.hidden = false;
+      pop.querySelector<HTMLSelectElement>('[data-mgr-pop-deck]')?.focus();
+    });
+    root.querySelector('[data-act="mgr-filter-close"]')?.addEventListener('click', () => {
+      if (pop) pop.hidden = true;
+    });
+    root.addEventListener('pointerdown', (e) => {
+      if (!pop || pop.hidden) return;
+      const t = e.target as HTMLElement | null;
+      if (!t) return;
+      if (pop.contains(t) || t.closest('[data-act="mgr-filter"],[data-act="mgr-deck"]')) return;
+      pop.hidden = true;
+    });
+    for (const [fld, key] of [
+      ['mgr-pop-kind', 'kind'],
+      ['mgr-pop-status', 'status'],
+      ['mgr-pop-deck', 'deck'],
+    ] as const) {
+      const sel = root.querySelector<HTMLSelectElement>(`[data-${fld}]`);
+      sel?.addEventListener('change', () => {
+        if (key === 'kind') this.mgrFilter.kind = sel.value as ItemFilter['kind'];
+        else if (key === 'status') this.mgrFilter.status = sel.value as ItemFilter['status'];
+        else this.mgrFilter.deck = sel.value;
+        this.mgrSelected.clear();
+        rerender();
+      });
+    }
+
     const q = root.querySelector<HTMLInputElement>('[data-fld="mgr-q"]');
     q?.addEventListener('input', () => {
       this.mgrFilter.query = q.value;
@@ -945,195 +992,468 @@ export class UIManager {
         rerender();
       }, 200);
     });
-    for (const [fld, key] of [
-      ['mgr-kind', 'kind'],
-      ['mgr-deck', 'deck'],
-      ['mgr-status', 'status'],
-    ] as const) {
-      const sel = root.querySelector<HTMLSelectElement>(`[data-fld="${fld}"]`);
-      sel?.addEventListener('change', () => {
-        const value = sel.value;
-        if (key === 'kind') this.mgrFilter.kind = value as ItemFilter['kind'];
-        else if (key === 'deck') this.mgrFilter.deck = value;
-        else this.mgrFilter.status = value as ItemFilter['status'];
+    root.querySelector('[data-act="mgr-q-clear"]')?.addEventListener('click', () => {
+      delete this.mgrFilter.query;
+      this.mgrKeepFocus = true;
+      rerender();
+    });
+
+    root.querySelectorAll<HTMLElement>('[data-mgr-chip]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const key = chip.dataset.mgrChip;
+        if (key === 'query') delete this.mgrFilter.query;
+        else if (key === 'kind') delete this.mgrFilter.kind;
+        else if (key === 'deck') delete this.mgrFilter.deck;
+        else if (key === 'status') delete this.mgrFilter.status;
         rerender();
       });
-    }
-    const applyHidden = async (it: ReviewItem, kind: 'suspend' | 'bury' | 'restore'): Promise<void> => {
+    });
+
+    root.querySelector('[data-act="mgr-sort"]')?.addEventListener('click', () => {
+      this.mgrSort = this.mgrSort === 'due' ? 'name' : this.mgrSort === 'name' ? 'reviews' : 'due';
+      rerender();
+    });
+
+    root.querySelector('[data-act="mgr-bulk"]')?.addEventListener('click', () => {
+      this.mgrBulk = !this.mgrBulk;
+      if (!this.mgrBulk) this.mgrSelected.clear();
+      rerender();
+    });
+    root.querySelector('[data-act="mgr-bulk-exit"]')?.addEventListener('click', () => {
+      this.mgrBulk = false;
+      this.mgrSelected.clear();
+      rerender();
+    });
+    root.querySelectorAll<HTMLElement>('[data-mgr-check]').forEach((ck) => {
+      ck.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const path = ck.dataset.mgrCheck || '';
+        if (!path) return;
+        if (this.mgrSelected.has(path)) this.mgrSelected.delete(path);
+        else this.mgrSelected.add(path);
+        const row = ck.closest<HTMLElement>('.bzrv-mgr-row');
+        const on = this.mgrSelected.has(path);
+        row?.classList.toggle('is-sel', on);
+        ck.setAttribute('aria-pressed', on ? 'true' : 'false');
+        const bar = root.querySelector<HTMLElement>('.bzrv-mgr-bulkbar b');
+        if (bar) bar.textContent = t('mgr.selectedCount', { n: this.mgrSelected.size });
+      });
+    });
+
+    root.querySelectorAll<HTMLElement>('[data-act="mgr-group-toggle"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const grp = btn.closest<HTMLElement>('.bzrv-mgr-grp');
+        const deck = grp?.dataset.group;
+        if (!grp || !deck) return;
+        const collapsed = !grp.classList.contains('is-collapsed');
+        grp.classList.toggle('is-collapsed', collapsed);
+        if (collapsed) this.mgrCollapsed.add(deck);
+        else this.mgrCollapsed.delete(deck);
+        btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        const act = btn.querySelector<HTMLElement>('.bzrv-mgr-grp-act');
+        if (act) act.textContent = collapsed ? t('mgr.expand') : t('mgr.collapse');
+      });
+    });
+
+    const bulkAction = async (kind: 'postpone' | 'tag' | 'suspend' | 'remove'): Promise<void> => {
       if (!this.dataManager) return;
-      const next =
-        kind === 'suspend'
-          ? setSuspended(it, true)
-          : kind === 'bury'
-            ? buryItem(it, 1)
-            : unsuspendAndUnbury(it);
-      try {
-        await this.dataManager.updateItem(it.filePath, (d) => {
-          /* 先清两个标记，再按纯函数结果写回；恢复时 next 没这两个字段，正好清干净 */
-          delete d.suspended;
-          delete d.buriedUntil;
-          if (next.suspended) d.suspended = true;
-          if (next.buriedUntil) d.buriedUntil = next.buriedUntil;
-        });
-        notice(
-          kind === 'restore' ? t('ui.restoredNote') : hiddenNotice(kind === 'suspend' ? 'suspended' : 'buried'),
-          'success'
-        );
-        await this.refreshPanel();
-      } catch (e) {
-        notifySaveError(e, kind === 'restore' ? t('ui.restoreItem') : t('ui.updateState'));
+      const paths = [...this.mgrSelected];
+      if (!paths.length) {
+        notice(t('mgr.pickFirst'), 'warning');
+        return;
       }
-    };
-    const remove = async (it: ReviewItem): Promise<void> => {
-      if (!this.dataManager) return;
-      /* 二次确认（2026-11-19）：管理器一行只有一颗垃圾桶图标，误触的代价是「条目没了」 */
-      if (!(await confirmRemovePlan({ name: it.name }))) return;
       try {
-        /* 卡片走 plan-ops.removeCard（连题库一起清），笔记走 removeNote；两者都进回收站 */
-        if (it.kind === 'card') await planRemoveCard(this.dataManager, it.filePath);
-        else await planRemoveNote(this.dataManager, it.filePath);
-        await this.refreshPanel();
-        notifyUndo(t('ui.removedItem', { name: it.name }), () => {
-          void (async () => {
-            try {
-              await this.dataManager.restoreItem(it);
-              await this.refreshPanel();
-            } catch (e) {
-              notifySaveError(e, t('ui.restoreReview'));
-            }
-          })();
-        });
-      } catch (e) {
-        notifySaveError(e, t('ui.removeReview'));
-      }
-    };
-    const schedule = async (it: ReviewItem): Promise<void> => {
-      if (!this.dataManager) return;
-      try {
-        const { openFlowDialog } = await import('../core/flow-dialog');
-        const choice = await openFlowDialog({
-          title: t('ui.reschedule'),
-          message: t('ui.rescheduleBody', { name: it.name }),
-          actions: [
-            { label: t('ui.pickDate'), value: 'date', cta: true },
-            { label: t('ui.postpone7'), value: 'postpone' },
-            { label: t('common.cancel'), value: 'cancel' },
-          ],
-        });
-        if (choice === 'postpone') {
-          const n = await this.dataManager.postponeItems([it.filePath], 7);
+        if (kind === 'postpone') {
+          const n = await this.dataManager.postponeItems(paths, 7);
           notice(n ? t('ui.postponed') : t('ui.notFound'), n ? 'success' : 'warning');
-        } else if (choice === 'date') {
-          /* 本地日期默认值：toISOString 是 UTC，东八区会预填前一天。 */
-          const nd = it.nextReviewDate ? new Date(it.nextReviewDate) : null;
-          const fallback = nd && Number.isFinite(nd.getTime())
-            ? `${nd.getFullYear()}-${String(nd.getMonth() + 1).padStart(2, '0')}-${String(nd.getDate()).padStart(2, '0')}`
-            : '';
-          const raw = await promptDate(this.app, t('ui.nextDatePrompt'), fallback);
-          if (!raw) return;
-          const stamp = Date.parse(raw);
-          if (!Number.isFinite(stamp)) {
-            notice(t('ui.badDate'), 'warning');
-            return;
+        } else if (kind === 'suspend') {
+          for (const path of paths) {
+            await this.dataManager.updateItem(path, (d) => {
+              d.suspended = true;
+              delete d.buriedUntil;
+            });
           }
-          const ok = await this.dataManager.setNextReview(it.filePath, new Date(stamp).toISOString());
-          notice(ok ? t('ui.rescheduled') : t('ui.notFound'), ok ? 'success' : 'warning');
+          notice(t('mgr.batchSuspended', { n: paths.length }), 'success');
+        } else if (kind === 'tag') {
+          const raw = await promptText(this.app, t('mgr.batchTagPrompt'), '');
+          if (!raw) return;
+          const tags = parseTagsInput(raw);
+          if (!tags.length) return;
+          for (const path of paths) {
+            await this.dataManager.updateItem(path, (d) => {
+              d.tags = [...new Set([...(d.tags ?? []), ...tags])];
+            });
+          }
+          notice(t('mgr.batchTagged', { n: paths.length }), 'success');
+        } else {
+          if (!(await confirmRemovePlan({ name: t('mgr.batchRemoveConfirm', { n: paths.length }) }))) return;
+          for (const path of paths) {
+            const it = items.find((x) => x.filePath === path);
+            if (!it) continue;
+            if (it.kind === 'card') await planRemoveCard(this.dataManager, it.filePath);
+            else await planRemoveNote(this.dataManager, it.filePath);
+          }
+          notifyUndo(t('ui.removedItem', { name: t('mgr.batchRemoveDone', { n: paths.length }) }), () => {
+            void this.refreshPanel();
+          });
         }
-        if (choice === 'date' || choice === 'postpone') await this.refreshPanel();
+        this.mgrSelected.clear();
+        await this.refreshPanel();
       } catch (e) {
-        notifySaveError(e, t('ui.reschedule'));
+        notifySaveError(e, t('ui.updateState'));
       }
     };
+    root.querySelector('[data-act="mgr-bulk-postpone"]')?.addEventListener('click', () => void bulkAction('postpone'));
+    root.querySelector('[data-act="mgr-bulk-tag"]')?.addEventListener('click', () => void bulkAction('tag'));
+    root.querySelector('[data-act="mgr-bulk-suspend"]')?.addEventListener('click', () => void bulkAction('suspend'));
+    root.querySelector('[data-act="mgr-bulk-remove"]')?.addEventListener('click', () => void bulkAction('remove'));
+
+    const rowOf = (el: EventTarget | null): HTMLElement | null => (el instanceof Element ? el.closest<HTMLElement>('.bzrv-mgr-row') : null);
+    const itemOf = (row: HTMLElement): ReviewItem | undefined => items.find((x) => x.filePath === row.dataset.path || x.id === row.dataset.id);
     root.querySelectorAll<HTMLElement>('.bzrv-mgr-row[data-path]').forEach((row) => {
-      const it = items.find((x) => x.filePath === row.dataset.path || x.id === row.dataset.id);
+      const it = itemOf(row);
       if (!it) return;
-      /* 低频操作收进「更多」：展开只切一个 class，菜单内按钮沿用原 data-act，下面各绑定照常命中 */
+      row.addEventListener('click', (e) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-mgr-stop],[data-mgr-check]')) return;
+        this.openManagerDrawer(root, it, items);
+      });
+      row.querySelector<HTMLElement>('[data-act="mgr-edit"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (it.card) this.editManagerCard(it);
+        else this.openManagerSource(it);
+      });
       row.querySelector<HTMLElement>('[data-act="mgr-more"]')?.addEventListener('click', (e) => {
         e.stopPropagation();
-        row.querySelector<HTMLElement>('.bzrv-mgr-ops')?.classList.toggle('is-open');
+        this.openManagerRowMenu(it, e.currentTarget as HTMLElement, root, items);
       });
-      /* 编辑 / 重新生成从复习界面挪到这里（2026-11-19）：复习时只管回忆，
-         要改内容或换 AI 文本，来管理器这一行做。 */
-      row.querySelector<HTMLElement>('[data-act="mgr-edit"]')?.addEventListener('click', () => {
-        const card = it.card;
-        if (!card) return;
-        openCardEditor(this.app, it, (values) => {
-          void (async () => {
-            try {
-              await this.dataManager?.updateCard(card.key, { text: values.text, comment: values.comment, manual: true });
-              notice(t('ui.savedNoRewrite'), 'success');
-              await this.refreshPanel();
-            } catch (e) {
-              notifySaveError(e, t('ui.saveCard'));
-            }
-          })();
-        });
-      });
-      row.querySelector<HTMLElement>('[data-act="mgr-regen"]')?.addEventListener('click', () => {
-        void this.regenerateWithConfirm(it);
-      });
-      row.querySelector<HTMLElement>('[data-act="mgr-media"]')?.addEventListener('click', () => {
-        const card = it.card;
-        if (!card) return;
-        openMediaEditor(this.app, card, (config) => {
-          void (async () => {
-            try {
-              await this.dataManager?.updateCardMedia(card.key, config);
-              notice(t('ui.savedMedia'), 'success');
-              await this.refreshPanel();
-            } catch (e) {
-              notifySaveError(e, t('ui.saveMedia'));
-            }
-          })();
-        });
-      });
-      row.querySelector<HTMLElement>('[data-act="mgr-template"]')?.addEventListener('click', () => {
-        const card = it.card;
-        if (!card) return;
-        openTemplateEditor(this.app, card, (tpl) => {
-          void (async () => {
-            try {
-              await this.dataManager?.updateCardTemplate(card.key, tpl);
-              notice(tpl ? t('ui.savedTemplate') : t('ui.resetTemplate'), 'success');
-              await this.refreshPanel();
-            } catch (e) {
-              notifySaveError(e, t('ui.saveTemplate'));
-            }
-          })();
-        });
-      });
-      row.querySelector<HTMLElement>('[data-act="mgr-deck"]')?.addEventListener('click', () => {
-        const decks = [...new Set(items.map((x) => deckOf(x)))];
-        openDeckTagEditor(this.app, it, decks, allTagsOf(items), (values) => {
-          void (async () => {
-            try {
-              await this.dataManager?.updateItemMeta(it.filePath, values);
-              notice(t('ui.savedDeck'), 'success');
-              await this.refreshPanel();
-            } catch (e) {
-              notifySaveError(e, t('ui.saveDeck'));
-            }
-          })();
-        });
-      });
-      row.querySelector<HTMLElement>('[data-act="mgr-reverse"]')?.addEventListener('click', () => {
+    });
+    void rowOf;
+  }
+
+  private openManagerDrawer(root: HTMLElement, it: ReviewItem, items: ReviewItem[]): void {
+    const host = root.closest<HTMLElement>('.bzrv-page-body');
+    if (!host) return;
+    openManagerDrawer({
+      app: this.app,
+      item: it,
+      host,
+      handlers: {
+        onEdit: () => {
+          if (it.card) this.editManagerCard(it);
+          else this.openManagerSource(it);
+        },
+        onRegen: () => void this.regenerateWithConfirm(it),
+        onMore: (anchor) => this.openManagerRowMenu(it, anchor, root, items),
+        onRemove: () => void this.removeManagerItem(it),
+        onOpenSource: () => this.openManagerSource(it),
+      },
+    });
+  }
+
+  private openManagerRowMenu(it: ReviewItem, anchor: HTMLElement, root: HTMLElement, items: ReviewItem[]): void {
+    const mode = it.card?.mode ?? 'flashcard';
+    const buried = isBuried(it);
+    const done = !!(it.completed || it.isCompleted);
+    const canTemplate = !!it.card && mode !== 'media' && mode !== 'occlusion' && mode !== 'quiz';
+    const canReverse = !!it.card && mode === 'flashcard' && !!it.card.qa?.q && !it.card.reverseOf && !String(it.card.key ?? '').endsWith('#rev');
+    const actions: ManagerMenuAction[] = [
+      { act: 'edit', label: t('mgr.editAction'), icon: 'pencil', disabled: !it.card, reason: t('mgr.reasonNoteEdit') },
+      { act: 'regen', label: t('mgr.regen'), icon: 'sparkles', disabled: !it.card, reason: t('mgr.reasonCardOnly') },
+      { act: 'template', label: t('mgr.template'), icon: 'layout-template', disabled: !canTemplate, reason: !it.card ? t('mgr.reasonNoteEdit') : t('mgr.reasonTemplate') },
+      { act: 'reverse', label: t('mgr.reverse'), icon: 'repeat-2', disabled: !canReverse, reason: t('mgr.reasonReverse') },
+      { act: 'deck', label: t('mgr.deck'), icon: 'tags', sepBefore: true },
+      { act: 'bury', label: t('mgr.bury'), icon: 'eye-off', sepBefore: true, disabled: done || it.suspended || buried, reason: t('mgr.reasonBury') },
+      { act: 'schedule', label: t('mgr.schedule'), icon: 'calendar' },
+      { act: 'suspend', label: t('mgr.suspendSr'), icon: 'pause', disabled: done || it.suspended || buried, reason: t('mgr.reasonSuspend') },
+      { act: 'restore', label: t('mgr.restore'), icon: 'rotate-ccw', disabled: !it.suspended && !buried, reason: t('mgr.reasonRestore') },
+      { act: 'remove', label: t('mgr.removeAction'), icon: 'trash-2', danger: true, sepBefore: true },
+    ];
+    openManagerRowMenu({
+      anchor,
+      actions,
+      onAction: (act) => {
+        switch (act) {
+          case 'edit':
+            if (it.card) this.editManagerCard(it);
+            else this.openManagerSource(it);
+            break;
+          case 'regen':
+            void this.regenerateWithConfirm(it);
+            break;
+          case 'template':
+            if (it.card) this.openManagerTemplate(it);
+            break;
+          case 'reverse':
+            void this.createManagerReverse(it);
+            break;
+          case 'deck':
+            this.openManagerDeck(it, items);
+            break;
+          case 'bury':
+            void this.applyManagerHidden(it, 'bury');
+            break;
+          case 'schedule':
+            void this.scheduleManagerItem(it, items);
+            break;
+          case 'suspend':
+            void this.applyManagerHidden(it, 'suspend');
+            break;
+          case 'restore':
+            void this.applyManagerHidden(it, 'restore');
+            break;
+          case 'remove':
+            void this.removeManagerItem(it);
+            break;
+          default:
+            break;
+        }
+      },
+    });
+    void root;
+  }
+
+  private editManagerCard(it: ReviewItem): void {
+    const card = it.card;
+    if (!card) return;
+    openCardEditor(this.app, it, (values) => {
+      void (async () => {
+        try {
+          await this.dataManager?.updateCard(card.key, { text: values.text, comment: values.comment, manual: true });
+          notice(t('ui.savedNoRewrite'), 'success');
+          await this.refreshPanel();
+        } catch (e) {
+          notifySaveError(e, t('ui.saveCard'));
+        }
+      })();
+    });
+  }
+
+  private openManagerTemplate(it: ReviewItem): void {
+    const card = it.card;
+    if (!card) return;
+    openTemplateEditor(this.app, card, (tpl) => {
+      void (async () => {
+        try {
+          await this.dataManager?.updateCardTemplate(card.key, tpl);
+          notice(
+            tpl
+              ? t('mgd.tpl.saved', { front: tpl.front.length, back: tpl.back.length })
+              : t('ui.resetTemplate'),
+            'success',
+          );
+          await this.refreshPanel();
+        } catch (e) {
+          notifySaveError(e, t('ui.saveTemplate'));
+        }
+      })();
+    });
+  }
+
+  private openManagerDeck(it: ReviewItem, items: ReviewItem[]): void {
+    openDeckTagDialog({
+      item: it,
+      items,
+      onSave: (values) => {
         void (async () => {
           try {
-            const res = await this.dataManager?.createReverseCard(it.card!.key);
-            if (!res) return;
-            notice(res.message, res.ok ? 'success' : 'warning');
-            if (res.ok) await this.refreshPanel();
+            const originDeck = deckOf(it);
+            await this.dataManager?.updateItemMeta(it.filePath, {
+              deck: values.deck,
+              tags: values.tags,
+            });
+            if (values.bulk) {
+              const others = items.filter((x) => x !== it && deckOf(x) === originDeck);
+              for (const x of others) {
+                await this.dataManager?.updateItemMeta(x.filePath, {
+                  deck: values.deck,
+                  tags: values.tags,
+                });
+              }
+              notice(t('mgd.deck.savedBulk', { n: others.length + 1 }), 'success');
+            } else {
+              notice(t('mgd.deck.savedOne'), 'success');
+            }
+            await this.refreshPanel();
           } catch (e) {
-            notifySaveError(e, t('ui.makeReverse'));
+            notifySaveError(e, t('ui.saveDeck'));
+          }
+        })();
+      },
+    });
+  }
+
+  private async createManagerReverse(it: ReviewItem): Promise<void> {
+    if (!it.card || !this.dataManager) return;
+    const dm = this.dataManager;
+    const card = it.card;
+    const items = await dm.loadItems();
+    openReverseDialog({
+      item: it,
+      items,
+      onCreate: () => dm.createReverseCard(card.key),
+      onDone: () => this.refreshPanel(),
+      onEditNew: (revKey) => {
+        void (async () => {
+          const list = await dm.loadItems();
+          const rev = list?.find((x) => x.filePath === revKey);
+          if (rev) this.editManagerCard(rev);
+        })();
+      },
+    });
+  }
+
+  private async applyManagerHidden(it: ReviewItem, kind: 'suspend' | 'bury' | 'restore'): Promise<void> {
+    if (!this.dataManager) return;
+    const dm = this.dataManager;
+    if (kind === 'bury') {
+      openBuryDialog({
+        item: it,
+        onApply: (iso) => {
+          void (async () => {
+            const prev = { suspended: it.suspended, buriedUntil: it.buriedUntil, suspendedAt: it.suspendedAt };
+            try {
+              await dm.updateItem(it.filePath, (d) => {
+                delete d.suspended;
+                delete d.suspendedAt;
+                d.buriedUntil = iso;
+              });
+              await this.refreshPanel();
+              notifyUndo(t('mgd.bury.done', { time: new Date(iso).toLocaleString() }), () => {
+                void (async () => {
+                  await dm.updateItem(it.filePath, (d) => {
+                    if (prev.suspended) d.suspended = true;
+                    else delete d.suspended;
+                    if (prev.suspendedAt) d.suspendedAt = prev.suspendedAt;
+                    else delete d.suspendedAt;
+                    if (prev.buriedUntil) d.buriedUntil = prev.buriedUntil;
+                    else delete d.buriedUntil;
+                  });
+                  await this.refreshPanel();
+                })();
+              });
+            } catch (e) {
+              notifySaveError(e, t('ui.updateState'));
+            }
+          })();
+        },
+      });
+      return;
+    }
+    if (kind === 'restore') {
+      openRestoreDialog({
+        item: it,
+        onRestore: (openReview) => {
+          void (async () => {
+            const prev = { suspended: it.suspended, buriedUntil: it.buriedUntil, suspendedAt: it.suspendedAt };
+            try {
+              await dm.updateItem(it.filePath, (d) => {
+                delete d.suspended;
+                delete d.buriedUntil;
+                delete d.suspendedAt;
+              });
+              await this.refreshPanel();
+              notice(t('mgd.restore.done'), 'success');
+              notifyUndo(t('mgd.restore.undo'), () => {
+                void (async () => {
+                  await dm.updateItem(it.filePath, (d) => {
+                    if (prev.suspended) d.suspended = true;
+                    else delete d.suspended;
+                    if (prev.buriedUntil) d.buriedUntil = prev.buriedUntil;
+                    else delete d.buriedUntil;
+                    if (prev.suspendedAt) d.suspendedAt = prev.suspendedAt;
+                    else delete d.suspendedAt;
+                  });
+                  await this.refreshPanel();
+                })();
+              });
+              if (openReview) await this.beginSingle(it);
+            } catch (e) {
+              notifySaveError(e, t('ui.restoreItem'));
+            }
+          })();
+        },
+      });
+      return;
+    }
+    const next = setSuspended(it, true);
+    try {
+      await this.dataManager.updateItem(it.filePath, (d) => {
+        delete d.buriedUntil;
+        d.suspended = true;
+        d.suspendedAt = next.suspendedAt ?? new Date().toISOString();
+      });
+      notice(hiddenNotice('suspended'), 'success');
+      await this.refreshPanel();
+    } catch (e) {
+      notifySaveError(e, t('ui.updateState'));
+    }
+  }
+
+  private async removeManagerItem(it: ReviewItem): Promise<void> {
+    if (!this.dataManager) return;
+    if (!(await confirmRemovePlan({ name: it.name }))) return;
+    try {
+      if (it.kind === 'card') await planRemoveCard(this.dataManager, it.filePath);
+      else await planRemoveNote(this.dataManager, it.filePath);
+      await this.refreshPanel();
+      notifyUndo(t('ui.removedItem', { name: it.name }), () => {
+        void (async () => {
+          try {
+            await this.dataManager.restoreItem(it);
+            await this.refreshPanel();
+          } catch (e) {
+            notifySaveError(e, t('ui.restoreReview'));
           }
         })();
       });
-      row.querySelector<HTMLElement>('[data-act="mgr-suspend"]')?.addEventListener('click', () => void applyHidden(it, 'suspend'));
-      row.querySelector<HTMLElement>('[data-act="mgr-bury"]')?.addEventListener('click', () => void applyHidden(it, 'bury'));
-      row.querySelector<HTMLElement>('[data-act="mgr-restore"]')?.addEventListener('click', () => void applyHidden(it, 'restore'));
-      row.querySelector<HTMLElement>('[data-act="mgr-schedule"]')?.addEventListener('click', () => void schedule(it));
-      row.querySelector<HTMLElement>('[data-act="mgr-delete"]')?.addEventListener('click', () => void remove(it));
+    } catch (e) {
+      notifySaveError(e, t('ui.removeReview'));
+    }
+  }
+
+  private async scheduleManagerItem(it: ReviewItem, items: ReviewItem[]): Promise<void> {
+    if (!this.dataManager) return;
+    const dm = this.dataManager;
+    openScheduleDialog({
+      item: it,
+      items,
+      onSave: (iso) => {
+        void (async () => {
+          const prev = it.nextReviewDate;
+          try {
+            const ok = await dm.setNextReview(it.filePath, iso);
+            if (!ok) {
+              notice(t('ui.notFound'), 'warning');
+              return;
+            }
+            await this.refreshPanel();
+            notifyUndo(t('mgd.sch.saved', { date: new Date(iso).toLocaleDateString() }), () => {
+              void (async () => {
+                if (prev) await dm.setNextReview(it.filePath, prev);
+                else {
+                  await dm.updateItem(it.filePath, (d) => {
+                    d.nextReviewDate = null;
+                  });
+                }
+                await this.refreshPanel();
+              })();
+            });
+          } catch (e) {
+            notifySaveError(e, t('ui.reschedule'));
+          }
+        })();
+      },
     });
+  }
+
+  private openManagerSource(it: ReviewItem): void {
+    const file = this.app.vault.getAbstractFileByPath(it.filePath);
+    if (!(file instanceof TFile)) {
+      notice(t('ui.fileDeleted', { name: it.name }), 'warning');
+      return;
+    }
+    void this.app.workspace.getLeaf(false).openFile(file);
   }
 
   /**
@@ -1958,11 +2278,18 @@ export class UIManager {
     const card = item.card;
     if (!card) return;
     const kind = createKindOfCard(card);
-    const { openCardWizardForRegen } = await import('./index');
+    /* 2026-12-02 合并口径：
+       · 划线 / 笔记卡走管理页 s4：选方式、写要求、并排看候选，确认后写回；
+       · 创建面板做的卡（手动文字 / 媒体 / 遮挡）仍回创建面板改原文，
+         否则 s4 的 AI 草稿会把用户自己填的媒体内容冲掉。 */
     if (!kind) {
-      openCardWizardForRegen(this.app, card, { after: () => this.refreshPanel() });
+      openRegenerateDialog({
+        item,
+        onCommitted: () => this.refreshPanel(),
+      });
       return;
     }
+    const { openCardWizardForRegen } = await import('./index');
     const { openCreateCardPanel } = await import('./create-card-ui');
     openCreateCardPanel(this.app, {
       deliver: () => { /* 编辑态不走新增交付 */ },

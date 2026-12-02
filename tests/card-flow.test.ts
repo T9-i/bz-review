@@ -41,6 +41,12 @@ describe('重新生成接回统一制卡流程', () => {
     expect(read('src/review/index.ts')).toContain('export function openCardWizardForRegen');
   });
 
+  it('管理页 s4 作为划线 / 笔记卡入口，且不复活旧确认窗', () => {
+    expect(read('src/review/ui.ts')).toContain('openRegenerateDialog');
+    expect(read('src/review/manager-dialogs.ts')).toContain('openRegenerateDialog');
+    expect(existsSync(resolve(process.cwd(), 'src/review/card-flow.ts'))).toBe(false);
+  });
+
   it('统一制卡流程能改原卡，不再只支持新增', () => {
     const wiz = read('src/review/card-wizard.ts');
     expect(wiz).toContain('target?: CardWizardTarget');
