@@ -75,7 +75,7 @@ function pickAnkiFile(): Promise<PickedAnkiFile | null> {
       }
       const lower = (file.name || '').toLowerCase();
       const isPackage = lower.endsWith('.apkg') || lower.endsWith('.colpkg');
-      const read = isPackage
+      const read: Promise<PickedAnkiFile> = isPackage
         ? file.arrayBuffer().then((buf) => ({ kind: 'package' as const, name: file.name, bytes: new Uint8Array(buf) }))
         : file.text().then((raw) => ({ kind: 'text' as const, name: file.name || t('anki.exportTitle'), raw }));
       void read.then(

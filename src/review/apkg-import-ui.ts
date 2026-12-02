@@ -10,6 +10,8 @@
 import type { App } from 'obsidian';
 import { notice } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
+import { AutoList } from '../core/ui/autolist';
+import { ANKI_DECK_BATCH } from './list-window';
 import { esc } from './ui/html-bridge';
 import { isPaid } from '../data/entitlement';
 import { t } from '../i18n/strings';
@@ -26,6 +28,17 @@ import {
 import { ApkgError, readApkgMedia, readApkgPackage, type ApkgPackage } from './apkg-package';
 import { ankiMediaDir, chooseApkgMediaTarget } from './anki-media';
 import type { ReviewDataManager } from './data';
+
+/** 受控 HTML 装载：DOMParser 解析后导入节点，不直接写 innerHTML/outerHTML/insertAdjacentHTML。 */
+function appendMarkup(el: HTMLElement, html: string): void {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  el.append(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
+}
+
+function replaceMarkup(el: HTMLElement, html: string): void {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  el.replaceWith(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
+}
 
 export interface PickedApkg {
   name: string;
@@ -89,6 +102,23 @@ function optionButton(
     </button>`;
 }
 
+type ApkgDeck = ApkgCollection['decks'][number];
+
+/** 牌组行：首屏与滚到底续画共用这一份。 */
+export function deckRowsHtml(decks: readonly ApkgDeck[], selected: ReadonlySet<number>): string {
+  return decks
+    .map((d) => {
+      const on = selected.has(d.id);
+      return `
+        <label class="bzrv-apkg-deck">
+          <input type="checkbox" data-act="apkg-deck" data-id="${d.id}" ${on ? 'checked' : ''}>
+          <span class="bzrv-apkg-deck-name">${esc(d.name)}</span>
+          <span class="bzrv-apkg-deck-count">${t('apkg.deckCount', { n: d.count })}</span>
+        </label>`;
+    })
+    .join('');
+}
+
 function setupHtml(state: SetupState): string {
   const col = selectedCollection(state);
   const stats = col.stats;
@@ -98,17 +128,10 @@ function setupHtml(state: SetupState): string {
   const maskReady = stats.maskImages > 0;
   const progressReady = stats.scheduledCards > 0 || stats.history > 0;
 
-  const deckRows = state.col.decks
-    .map((d) => {
-      const on = state.selected.has(d.id);
-      return `
-        <label class="bzrv-apkg-deck">
-          <input type="checkbox" data-act="apkg-deck" data-id="${d.id}" ${on ? 'checked' : ''}>
-          <span class="bzrv-apkg-deck-name">${esc(d.name)}</span>
-          <span class="bzrv-apkg-deck-count">${t('apkg.deckCount', { n: d.count })}</span>
-        </label>`;
-    })
-    .join('');
+  const firstDecks = state.col.decks.slice(0, ANKI_DECK_BATCH);
+  const deckRows = deckRowsHtml(firstDecks, state.selected);
+  const deckMore =
+    state.col.decks.length > firstDecks.length ? `<div class="bzrv-auto-sentinel" data-deck-sentinel></div>` : '';
 
   const maskSection = maskReady
     ? `
@@ -168,7 +191,7 @@ function setupHtml(state: SetupState): string {
 
       <div class="bzrv-apkg-nums">
         <span class="bzrv-apkg-num"><b>${stats.notes}</b><em>${t('apkg.statNotes')}</em></span>
-        <span class="bzrv-apkg-num"><b>${cards.length}</b><em>${t('apkg.statCards')}</em></span>
+        <span class="bzrv-apkg-num"><b data-apkg-cards>${cards.length}</b><em>${t('apkg.statCards')}</em></span>
         <span class="bzrv-apkg-num"><b>${state.pkg.media.size}</b><em>${t('apkg.statMedia')}</em></span>
         <span class="bzrv-apkg-num"><b>${stats.history}</b><em>${t('apkg.statHistory')}</em></span>
       </div>
@@ -176,9 +199,9 @@ function setupHtml(state: SetupState): string {
       <section class="bzrv-apkg-sec">
         <div class="bzrv-apkg-sec-head bzrv-apkg-sec-head--row">
           <span class="bzrv-apkg-sec-title">${t('apkg.pickDecks')}</span>
-          <button type="button" class="bzrv-apkg-link" data-act="apkg-all">${allOn ? t('apkg.noneDecks') : t('apkg.allDecks')}</button>
+          <button type="button" class="bzrv-apkg-link" data-act="apkg-all" data-apkg-all>${allOn ? t('apkg.noneDecks') : t('apkg.allDecks')}</button>
         </div>
-        <div class="bzrv-apkg-decks">${deckRows}</div>
+        <div class="bzrv-apkg-decks" data-deck-host>${deckRows}</div>${deckMore}
       </section>
 
       ${maskSection}
@@ -201,7 +224,7 @@ function setupHtml(state: SetupState): string {
 
       <div class="bzrv-apkg-actions">
         <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="apkg-cancel">${t('apkg.cancel')}</button>
-        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-next" ${cards.length ? '' : 'disabled'}>${t('apkg.next', { n: cards.length })}</button>
+        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-next" data-apkg-next ${cards.length ? '' : 'disabled'}>${t('apkg.next', { n: cards.length })}</button>
       </div>
     </div>`;
 }
@@ -368,7 +391,7 @@ async function writePackageMedia(
       continue;
     }
     try {
-      await app.vault.adapter.writeBinary(target, bytes.slice().buffer as ArrayBuffer);
+      await app.vault.adapter.writeBinary(target, bytes.slice().buffer);
       written.set(ref, target);
       taken.add(target.toLowerCase());
     } catch {
@@ -478,17 +501,40 @@ function openPreview(state: SetupState): void {
 
 /** 设置屏：改选项时整块重绘；牌组勾选、遮罩/进度、归属都在这里收。 */
 export function openSetup(state: SetupState): void {
+  let auto: { destroy: () => void } | null = null;
   const modal = uiModal({
     content: setupHtml(state),
     title: t('apkg.title'),
     head: true,
     size: 'lg',
     className: 'bzrv-apkg-modal',
+    onClose: () => {
+      auto?.destroy();
+      auto = null;
+    },
   });
+  const attachAuto = (): void => {
+    const host = modal.popup.querySelector<HTMLElement>('[data-deck-host]');
+    const sentinel = modal.popup.querySelector<HTMLElement>('[data-deck-sentinel]');
+    if (!host || !sentinel) return;
+    auto = new AutoList({
+      host,
+      sentinel,
+      items: state.col.decks,
+      start: ANKI_DECK_BATCH,
+      batch: ANKI_DECK_BATCH,
+      render: (slice) => {
+        appendMarkup(host, deckRowsHtml(slice, state.selected));
+      },
+    });
+  };
   const rerender = (): void => {
+    auto?.destroy();
+    auto = null;
     const root = modal.popup.querySelector<HTMLElement>('.bzrv-apkg');
-    if (root) root.outerHTML = setupHtml(state);
+    if (root) replaceMarkup(root, setupHtml(state));
     bind();
+    attachAuto();
   };
 
   const bind = (): void => {
@@ -530,7 +576,19 @@ export function openSetup(state: SetupState): void {
     if (!Number.isFinite(id)) return;
     if ((el as HTMLInputElement).checked) state.selected.add(id);
     else state.selected.delete(id);
-    rerender();
+    /* 只更新选择结果，不整块重绘：重绘会把已经滚出来的牌组批次又收回第一批 */
+    const cards = cardsFor(state, selectedCollection(state), state.col.stats);
+    const nextBtn = modal.popup.querySelector<HTMLButtonElement>('[data-apkg-next]');
+    if (nextBtn) {
+      nextBtn.disabled = cards.length === 0;
+      nextBtn.textContent = t('apkg.next', { n: cards.length });
+    }
+    const allBtn = modal.popup.querySelector<HTMLElement>('[data-apkg-all]');
+    if (allBtn) {
+      allBtn.textContent = state.selected.size === state.col.decks.length ? t('apkg.noneDecks') : t('apkg.allDecks');
+    }
+    const countEl = modal.popup.querySelector<HTMLElement>('[data-apkg-cards]');
+    if (countEl) countEl.textContent = String(cards.length);
   };
 
   const onInput = (e: Event): void => {
@@ -560,6 +618,7 @@ export function openSetup(state: SetupState): void {
   };
 
   bind();
+  attachAuto();
 }
 
 /** 开包 + 读库 + 还原遮罩，再交给设置屏。失败用通知说清楚。 */

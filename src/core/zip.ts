@@ -159,7 +159,8 @@ async function defaultInflateRawAsync(data: Uint8Array): Promise<Uint8Array> {
   }
   if (typeof DecompressionStream === 'undefined') throw new Error(t('zip.err.inflate'));
   try {
-    const part = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer;
+    const part = new Uint8Array(data.byteLength);
+    part.set(data);
     const stream = new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
     const buf = await new Response(stream).arrayBuffer();
     return new Uint8Array(buf);

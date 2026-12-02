@@ -285,6 +285,8 @@ export interface QueueViewCtx {
   filter?: ItemFilter;
   /** 可选牌组（展开时给下拉；由调用方 collectFacets 算好） */
   decks?: readonly string[];
+  /** 首屏每列最多先画多少张；缺省全画（测试/导出保持原样）。滚到底由 UI 追加下一批。 */
+  renderFirst?: number;
 }
 
 /* 筛选下拉的选项文案每次渲染时取 t()：模块级常量会把首次加载的语言冻住，
@@ -364,11 +366,18 @@ export function cardHtml(item: ReviewItem, ctx: QueueViewCtx = {}): string {
       </div>`;
 }
 
-function cardsOf(items: ReviewItem[], ctx: QueueViewCtx): string {
-  // 呈报#19-R13：列内空态统一 uiEmpty 小图标口径（emptyHtmlStr 与 core uiEmpty 同 markup 单源，
-  // 渲染后由 ui.renderEntries 的 mountIcons 兑现 inbox 图标；原纯文本 .bzrv-q-hint 第三形制退役）
-  if (!items.length) return emptyHtmlStr('inbox', t('filter.emptyLevel'));
+/** 续画卡片（不含空态）。队列列滚到底时由 AutoList 逐批调用，只追加不清空。 */
+export function queueCardsHtml(items: readonly ReviewItem[], ctx: QueueViewCtx = {}): string {
   return items.map((it) => cardHtml(it, ctx)).join('');
+}
+
+/** 一列的首屏：画前 renderFirst 张，后面留哨兵给 UI 自动续画。 */
+function queueColumnBody(items: ReviewItem[], ctx: QueueViewCtx, key: string): string {
+  const limit = ctx.renderFirst ?? Number.POSITIVE_INFINITY;
+  const first = Number.isFinite(limit) ? items.slice(0, Math.max(0, limit)) : items;
+  const body = first.length ? queueCardsHtml(first, ctx) : emptyHtmlStr('inbox', t('filter.emptyLevel'));
+  const more = items.length > first.length ? `<div class="bzrv-auto-sentinel" data-q-sentinel="${key}"></div>` : '';
+  return `<div class="bzrv-q-list" data-q-host="${key}">${body}</div>${more}`;
 }
 
 /** 三区队列整视图（头行 + 开始本轮条 + 三区列/归档列 + 底部信息行）；搜索框已退役（issue 254 迭代） */
@@ -451,11 +460,11 @@ export function queueViewHtml(items: ReviewItem[], ctx: QueueViewCtx = {}): stri
 
   // V1 拍板：列内排序 置顶 → R 升序 → 到期（sortColumn；G4：透传 ctx.w 与卡片 R 展示同权重源）
   const body = ctx.showArchived
-    ? `<div class="bzrv-q-cols"><div class="bzrv-q-col done">${colHead(col.done.length, t('due.done'))}${cardsOf(sortColumn(col.done, now, w), full)}</div></div>`
+    ? `<div class="bzrv-q-cols"><div class="bzrv-q-col done">${colHead(col.done.length, t('due.done'))}${queueColumnBody(sortColumn(col.done, now, w), full, 'done')}</div></div>`
     : `<div class="bzrv-q-cols">
-          <div class="bzrv-q-col danger">${colHead(col.overdue.length, t('panel.colOverdue'))}${cardsOf(sortColumn(col.overdue, now, w), full)}</div>
-          <div class="bzrv-q-col warn">${colHead(col.today.length, t('panel.colToday'))}${cardsOf(sortColumn(col.today, now, w), full)}</div>
-          <div class="bzrv-q-col future">${colHead(col.future.length, t('panel.colFuture'))}${cardsOf(sortColumn(col.future, now, w), full)}</div>
+          <div class="bzrv-q-col danger">${colHead(col.overdue.length, t('panel.colOverdue'))}${queueColumnBody(sortColumn(col.overdue, now, w), full, 'overdue')}</div>
+          <div class="bzrv-q-col warn">${colHead(col.today.length, t('panel.colToday'))}${queueColumnBody(sortColumn(col.today, now, w), full, 'today')}</div>
+          <div class="bzrv-q-col future">${colHead(col.future.length, t('panel.colFuture'))}${queueColumnBody(sortColumn(col.future, now, w), full, 'future')}</div>
         </div>`;
 
   // 底部信息行：整行可点（归档 → 切换归档；统计 → 打开分布），无引导小字
@@ -534,6 +543,8 @@ function bookPct(v: number | null): string {
 
 export interface BooksViewCtx {
   now?: number;
+  /** 首屏最多先画多少组；缺省全画（测试保持原样）。滚到底由 UI 追加下一批。 */
+  renderFirst?: number;
 }
 
 /**
@@ -547,20 +558,40 @@ export function booksViewHtml(summaries: readonly BookSummary[], ctx: BooksViewC
   if (!summaries.length) {
     return `<div class="bzrv-book-view"><div class="bzrv-book-empty">${t('books.empty')}</div></div>`;
   }
+  const sorted = sortBookSummaries(summaries);
+  const limit = ctx.renderFirst ?? Number.POSITIVE_INFINITY;
+  const first = Number.isFinite(limit) ? sorted.slice(0, Math.max(0, limit)) : sorted;
+  const groups = bookGroupsHtml(first);
+  const more =
+    sorted.length > first.length ? `<div class="bzrv-auto-sentinel" data-book-sentinel></div>` : '';
+  return `<div class="bzrv-book-view">
+    <div class="bzrv-book-head">${t('books.head', { groups: sorted.length, day })}</div>
+    <div class="bzrv-book-list" data-book-host>${groups}</div>${more}
+  </div>`;
+}
+
+/** 按书档案的排序（单源）：书在前、笔记在后；同类型按书名，再按活跃数降序。 */
+export function sortBookSummaries(summaries: readonly BookSummary[]): BookSummary[] {
   const collator = new Intl.Collator('zh-CN');
-  const sorted = summaries.slice().sort(
+  return summaries.slice().sort(
     (a, b) =>
       (a.kind === b.kind ? 0 : a.kind === 'book' ? -1 : 1) ||
       collator.compare(a.book, b.book) ||
       b.active - a.active
   );
-  const groups = sorted
-    .map((s) => {
-      const unit = s.kind === 'book' ? t('books.cards') : t('books.notesUnit');
-      const weak = s.weak.length ? s.weak.map((e) => `${esc(e.name)}（${bookPct(e.r)}）`).join('、') : '—';
-      const strong = s.strong.length ? s.strong.map((e) => `${esc(e.name)}（${bookPct(e.r)}）`).join('、') : '—';
-      const chapter = s.kind === 'book' ? `<span class="bzrv-book-stat">${t('books.chapters')} <b>${s.chapters}</b></span>` : '';
-      return `<div class="bzrv-book-group" data-book="${esc(s.book)}">
+}
+
+/** 书组（不含列表壳）。首屏与滚到底续画共用这一份。 */
+export function bookGroupsHtml(summaries: readonly BookSummary[]): string {
+  return summaries.map(bookGroupHtml).join('');
+}
+
+function bookGroupHtml(s: BookSummary): string {
+  const unit = s.kind === 'book' ? t('books.cards') : t('books.notesUnit');
+  const weak = s.weak.length ? s.weak.map((e) => `${esc(e.name)}（${bookPct(e.r)}）`).join('、') : '—';
+  const strong = s.strong.length ? s.strong.map((e) => `${esc(e.name)}（${bookPct(e.r)}）`).join('、') : '—';
+  const chapter = s.kind === 'book' ? `<span class="bzrv-book-stat">${t('books.chapters')} <b>${s.chapters}</b></span>` : '';
+  return `<div class="bzrv-book-group" data-book="${esc(s.book)}">
         <div class="bzrv-book-title"><span class="bzrv-book-name">${esc(s.book)}</span><span class="bzrv-book-kind">${s.kind === 'book' ? t('books.book') : t('books.note')}</span></div>
         <div class="bzrv-book-stats">
           <span class="bzrv-book-stat"><b>${s.total}</b> ${unit}</span>
@@ -577,12 +608,6 @@ export function booksViewHtml(summaries: readonly BookSummary[], ctx: BooksViewC
           <span class="bzrv-book-strong">${t('books.strongest')}${strong}</span>
         </div>
       </div>`;
-    })
-    .join('');
-  return `<div class="bzrv-book-view">
-    <div class="bzrv-book-head">${t('books.head', { groups: sorted.length, day })}</div>
-    <div class="bzrv-book-list">${groups}</div>
-  </div>`;
 }
 
 // ==================== 卡片管理器视图（高级档 cardManager） ====================
@@ -592,6 +617,8 @@ export interface ManagerViewCtx {
   filter?: ItemFilter;
   /** 可选书 / 文件夹（由调用方 collectFacets 算好） */
   decks?: readonly string[];
+  /** 首屏最多先画多少行；缺省全画（测试保持原样）。滚到底由 UI 追加下一批。 */
+  renderFirst?: number;
 }
 
 /**
@@ -615,30 +642,45 @@ export function managerViewHtml(items: readonly ReviewItem[], ctx: ManagerViewCt
       <select class="bzrv-input" data-fld="mgr-deck">${deckOpts}</select>
       <select class="bzrv-input" data-fld="mgr-status">${optsHtml(statusOpts(), String(f.status ?? 'all'))}</select>
     </div>`;
-  const hint = `<div class="bzrv-mgr-hint">${t('mgr.hint')}</div>`;
   if (!items.length) {
     return `<div class="bzrv-mgr-view">${bar}<div class="bzrv-mgr-empty">${t('mgr.empty')}</div><div class="bzrv-btn-row bzrv-btn-row--center"><button class="bzrv-btn bzrv-btn--primary" data-act="mgr-go-add">${t('mgr.goAdd')}</button></div></div>`;
   }
   if (!shown.length) {
     return `<div class="bzrv-mgr-view">${bar}<div class="bzrv-mgr-empty">${t('mgr.emptyFilter')}</div><div class="bzrv-btn-row bzrv-btn-row--center"><button class="bzrv-btn bzrv-btn--ghost" data-act="mgr-filter-clear">${t('mgr.clearFilter')}</button></div></div>`;
   }
-  const rows = shown
-    .map((it) => {
-      const buried = isBuried(it, { now });
-      const hidden = isHiddenFromQueue(it, { now });
-      const state = it.suspended
-        ? t('mgr.suspended')
-        : buried
-          ? t('mgr.buriedUntil', { date: new Date(String(it.buriedUntil)).toLocaleDateString(localeTag()) })
-          : it.completed || it.isCompleted
-            ? t('due.done')
-            : it.isMissing
-              ? t('due.missing')
-              : dueLabelOf(it, now).label;
-      const stateCls = it.suspended ? 'is-suspended' : buried ? 'is-buried' : hidden ? 'is-hidden' : '';
-      const name = esc(it.name || String(it.card?.text ?? '').slice(0, 24) || it.filePath);
-      const kind = it.kind === 'card' ? t('tag.kind.highlight') : t('tag.kind.note');
-      return `<div class="bzrv-mgr-row" data-path="${esc(it.filePath)}" data-id="${esc(it.id)}">
+  const limit = ctx.renderFirst ?? Number.POSITIVE_INFINITY;
+  const first = Number.isFinite(limit) ? shown.slice(0, Math.max(0, limit)) : shown;
+  const rows = managerRowsHtml(first, { now });
+  const more =
+    shown.length > first.length ? `<div class="bzrv-auto-sentinel" data-mgr-sentinel></div>` : '';
+  return `<div class="bzrv-mgr-view">${bar}<div class="bzrv-mgr-list" data-mgr-host>${rows}</div>${more}</div>`;
+}
+
+/** 管理器行（不含列表壳）。首屏与滚到底续画共用这一份，避免两套行样式分叉。 */
+export function managerRowsHtml(
+  items: readonly ReviewItem[],
+  ctx: Pick<ManagerViewCtx, 'now'> = {},
+): string {
+  const now = ctx.now ?? Date.now();
+  return items.map((it) => managerRowHtml(it, now)).join('');
+}
+
+function managerRowHtml(it: ReviewItem, now: number): string {
+  const buried = isBuried(it, { now });
+  const hidden = isHiddenFromQueue(it, { now });
+  const state = it.suspended
+    ? t('mgr.suspended')
+    : buried
+      ? t('mgr.buriedUntil', { date: new Date(String(it.buriedUntil)).toLocaleDateString(localeTag()) })
+      : it.completed || it.isCompleted
+        ? t('due.done')
+        : it.isMissing
+          ? t('due.missing')
+          : dueLabelOf(it, now).label;
+  const stateCls = it.suspended ? 'is-suspended' : buried ? 'is-buried' : hidden ? 'is-hidden' : '';
+  const name = esc(it.name || String(it.card?.text ?? '').slice(0, 24) || it.filePath);
+  const kind = it.kind === 'card' ? t('tag.kind.highlight') : t('tag.kind.note');
+  return `<div class="bzrv-mgr-row" data-path="${esc(it.filePath)}" data-id="${esc(it.id)}">
         <div class="bzrv-mgr-main">
           <span class="bzrv-mgr-name">${name}</span>
           <span class="bzrv-mgr-kind">${kind}</span>
@@ -662,9 +704,6 @@ export function managerViewHtml(items: readonly ReviewItem[], ctx: ManagerViewCt
           </div>
         </div>
       </div>`;
-    })
-    .join('');
-  return `<div class="bzrv-mgr-view">${bar}${hint}<div class="bzrv-mgr-list">${rows}</div></div>`;
 }
 
 // ==================== 已移出（回收站）页 ====================

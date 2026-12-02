@@ -18,6 +18,8 @@ import type { App } from 'obsidian';
 import { notice, notifyActionError } from '../core/notice';
 import { QuotaExceededError } from '../data/entitlement';
 import { uiModal } from '../core/ui/modal';
+import { AutoList } from '../core/ui/autolist';
+import { FOLDER_ADD_BATCH } from './list-window';
 import { t } from '../i18n';
 import { openCardWizard, type CardWizardSource } from './card-wizard';
 import { getReviewPlanApi } from './reader-api';
@@ -330,33 +332,55 @@ export function pickFolderNotes(folder: string, candidates: readonly string[]): 
     const countEl = tools.createSpan({ cls: 'bzrv-folder-add-count' });
 
     const host = body.createDiv({ cls: 'bzrv-folder-add-list' });
-    const boxes: Array<{ path: string; box: HTMLInputElement }> = [];
-    for (const path of list) {
-      const row = host.createEl('label', { cls: 'bzrv-folder-add-row' });
-      const box = row.createEl('input', { type: 'checkbox' });
-      box.checked = true;
-      box.value = path;
-      const name = path.split('/').pop() || path;
-      row.createSpan({ cls: 'bzrv-folder-add-name', text: name.replace(/\.md$/i, '') });
-      const parent = path.slice(0, path.lastIndexOf('/'));
-      if (parent) row.createSpan({ cls: 'bzrv-folder-add-dir', text: parent });
-      boxes.push({ path, box });
-    }
+    let auto: { destroy: () => void } | null = null;
+    const picked = new Set(list);
+    const paintRows = (rows: readonly string[]): void => {
+      for (const path of rows) {
+        const row = host.createEl('label', { cls: 'bzrv-folder-add-row' });
+        const box = row.createEl('input', { type: 'checkbox' });
+        box.checked = picked.has(path);
+        box.value = path;
+        const name = path.split('/').pop() || path;
+        row.createSpan({ cls: 'bzrv-folder-add-name', text: name.replace(/\.md$/i, '') });
+        const parent = path.slice(0, path.lastIndexOf('/'));
+        if (parent) row.createSpan({ cls: 'bzrv-folder-add-dir', text: parent });
+        box.onchange = () => {
+          if (box.checked) picked.add(path);
+          else picked.delete(path);
+          paint();
+        };
+      }
+    };
 
-    const selected = (): string[] => boxes.filter((b) => b.box.checked).map((b) => b.path);
+    const selected = (): string[] => list.filter((p) => picked.has(p));
     const paint = (): void => {
-      const n = selected().length;
-      countEl.textContent = t('add.selectedN', { n, total: boxes.length });
-      all.checked = n === boxes.length;
-      all.indeterminate = n > 0 && n < boxes.length;
+      const n = picked.size;
+      countEl.textContent = t('add.selectedN', { n, total: list.length });
+      all.checked = n === list.length;
+      all.indeterminate = n > 0 && n < list.length;
       ok.setText(n ? t('add.addNNotes', { n }) : t('add.add'));
       ok.disabled = n === 0;
     };
     all.onchange = () => {
-      for (const b of boxes) b.box.checked = all.checked;
+      if (all.checked) for (const p of list) picked.add(p);
+      else picked.clear();
+      for (const box of host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+        box.checked = picked.has(box.value);
+      }
       paint();
     };
-    for (const b of boxes) b.box.onchange = paint;
+    paintRows(list.slice(0, FOLDER_ADD_BATCH));
+    if (list.length > FOLDER_ADD_BATCH) {
+      const sentinel = body.createDiv({ cls: 'bzrv-auto-sentinel' });
+      auto = new AutoList({
+        host,
+        sentinel,
+        items: list,
+        start: FOLDER_ADD_BATCH,
+        batch: FOLDER_ADD_BATCH,
+        render: paintRows,
+      });
+    }
 
     const modal = uiModal({
       title: t('add.title'),
@@ -364,18 +388,23 @@ export function pickFolderNotes(folder: string, candidates: readonly string[]): 
       content: body,
       maxWidth: 560,
       className: 'bzrv-folder-add-modal',
-      onClose: () => finish(null),
+      onClose: () => {
+        auto?.destroy();
+        finish(null);
+      },
     });
     const actions = modal.popup.createDiv({ cls: 'bzrv-edit-actions bzrv-folder-add-actions' });
     const cancel = actions.createEl('button', { cls: 'bzrv-btn', text: t('common.cancel') });
     cancel.onclick = () => {
+      auto?.destroy();
       finish(null);
       modal.close();
     };
     const ok = actions.createEl('button', { cls: 'bzrv-btn bzrv-btn--primary', text: t('add.add') });
     ok.onclick = () => {
-      const picked = selected();
-      finish(picked);
+      const pickedPaths = selected();
+      auto?.destroy();
+      finish(pickedPaths);
       modal.close();
     };
     paint();

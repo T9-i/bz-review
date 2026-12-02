@@ -31,15 +31,23 @@ import { accuracyToRating } from './sprint';
 import { ratingForKey, ratingKeys } from './keys';
 import { openCardEditor } from './card-edit';
 import { getSettings } from '../core/settings-provider';
-import { modeMetaOf, modeOfItem, queueRowsOf, switchNoticeOf, typeBucketsOf } from './review-flow';
+import { modeMetaOf, modeOfItem, queueRowsOf, switchNoticeOf, typeBucketsOf, type QueueRow } from './review-flow';
 import { CardAudio } from './card-audio';
 import type { TtsConfig } from '../core/tts-client';
 import { backlinkOfCard } from './reader-jump';
 import { noteSourceOf } from './note-source';
 import { jumpToSourceNote } from './note-jump';
 import { readerJumpUrl } from '../core/reader-link';
+import { AutoList } from '../core/ui/autolist';
+import { SESSION_QUEUE_BATCH } from './list-window';
 import { openExternalUrl } from '../core/utils';
 import { ratingName, t } from '../i18n';
+
+/** 追加受控 HTML：DOMParser 解析后导入节点，不直接写 innerHTML/insertAdjacentHTML。 */
+function appendMarkup(el: HTMLElement, html: string): void {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  el.append(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
+}
 
 /* 提示面与它的状态机住在 card-prompt.ts —— 那里不碰 obsidian 和 DOM，node 里
    能直接断言「问过之后必须有字」。此处转出，保持既有引用面不变。 */
@@ -170,6 +178,13 @@ function esc(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+function queueRowHtml(r: QueueRow): string {
+  return `<button type="button" class="bzrv-cs-qrow ${r.state}" data-jump-index="${r.no - 1}" data-tone="${r.tone}">
+          <span class="bzrv-cs-qno">${r.no}</span><span class="bzrv-cs-qic">${r.icon}</span>
+          <span class="bzrv-cs-qname">${esc(r.name)}</span><span class="bzrv-cs-qmode">${esc(r.label)}</span>
+        </button>`;
+}
+
 export class CardSession {
   private opts: CardSessionOpts;
   private index = 0;
@@ -207,6 +222,8 @@ export class CardSession {
   private ensuring = new Set<string>();
   /** 听卡片的播放器：render 用 innerHTML 整段替换，实例必须留在字段里 */
   private player = new CardAudio();
+  /** 右侧本轮队列的自动加载；每次 render 重建 */
+  private queueAuto: { destroy: () => void } | null = null;
 
   constructor(opts: CardSessionOpts) {
     this.opts = opts;
@@ -262,6 +279,8 @@ export class CardSession {
 
   destroy(): void {
     this.destroyed = true;
+    this.queueAuto?.destroy();
+    this.queueAuto = null;
     if (this.keyHandler) document.removeEventListener('keydown', this.keyHandler);
     this.keyHandler = null;
     if (this.noticeTimer !== null) window.clearTimeout(this.noticeTimer);
@@ -695,6 +714,8 @@ export class CardSession {
 
   private render(): void {
     if (this.destroyed) return;
+    this.queueAuto?.destroy();
+    this.queueAuto = null;
     const host = this.opts.host;
     const item = this.current();
     if (!item || !isCardItem(item)) {
@@ -738,14 +759,18 @@ export class CardSession {
           `<span class="lg" data-tone="${b.tone}"><i></i>${esc(b.label)} <b>${b.count}</b></span>`,
       )
       .join('');
-    const queueRows = rows
-      .map(
-        (r) => `<button type="button" class="bzrv-cs-qrow ${r.state}" data-jump-index="${r.no - 1}" data-tone="${r.tone}">
-          <span class="bzrv-cs-qno">${r.no}</span><span class="bzrv-cs-qic">${r.icon}</span>
-          <span class="bzrv-cs-qname">${esc(r.name)}</span><span class="bzrv-cs-qmode">${esc(r.label)}</span>
-        </button>`,
-      )
-      .join('');
+    /* 队列只画当前卡附近的一窗：换卡后当前行仍在视口里，不会永远停在
+       第 1 行；窗口之后继续滚到底加载。 */
+    const currentAt = rows.findIndex((r) => r.path === item.filePath);
+    const windowStart =
+      currentAt >= SESSION_QUEUE_BATCH
+        ? Math.max(0, currentAt - Math.floor(SESSION_QUEUE_BATCH / 2))
+        : 0;
+    const firstRows = rows.slice(windowStart, windowStart + SESSION_QUEUE_BATCH);
+    const queueStart = windowStart + firstRows.length;
+    const queueRows = firstRows.map(queueRowHtml).join('');
+    const queueMore =
+      queueStart < rows.length ? `<div class="bzrv-auto-sentinel" data-cs-qsentinel></div>` : '';
 
     const markup = `
       <div class="bzrv-cs" role="group" data-tone="${meta.tone}"><span class="bzrv-sr-only">${t('cs.highlightReviewSr')}</span>
@@ -781,7 +806,7 @@ export class CardSession {
             <div class="bzrv-cs-dist">${bars}</div>
             <div class="bzrv-cs-legend">${legend}</div>
             <div class="bzrv-cs-sec-t">${t('cs.roundQueue')}</div>
-            <div class="bzrv-cs-qlist">${queueRows}</div>
+            <div class="bzrv-cs-qlist" data-cs-qhost>${queueRows}</div>${queueMore}
             <div class="bzrv-cs-meta">
               <div><span>当前方式</span><b>${esc(meta.label)}</b></div>
               <div><span>阶段</span><b>${esc(stageNum(item))}</b></div>
@@ -793,6 +818,22 @@ export class CardSession {
       </div>`;
     const parsed = new DOMParser().parseFromString(markup, 'text/html');
     host.replaceChildren(...Array.from(parsed.body.childNodes, (n) => document.importNode(n, true)));
+    if (queueStart < rows.length) {
+      const qHost = host.querySelector<HTMLElement>('[data-cs-qhost]');
+      const qSentinel = host.querySelector<HTMLElement>('[data-cs-qsentinel]');
+      if (qHost && qSentinel) {
+        this.queueAuto = new AutoList({
+          host: qHost,
+          sentinel: qSentinel,
+          items: rows,
+          start: queueStart,
+          batch: SESSION_QUEUE_BATCH,
+          render: (slice) => {
+            appendMarkup(qHost, slice.map(queueRowHtml).join(''));
+          },
+        });
+      }
+    }
 
     if (notice) {
       const key = item.filePath;

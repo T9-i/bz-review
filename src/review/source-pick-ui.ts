@@ -14,6 +14,8 @@ import type { App } from 'obsidian';
 import { createAI, type AIService } from '../core/ai';
 import { notice } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
+import { AutoList } from '../core/ui/autolist';
+import { PICK_BATCH } from './list-window';
 import { readerJumpUrl } from '../core/reader-link';
 import { isReaderHealthy, readReaderInstall } from '../core/reader-install';
 import { t } from '../i18n';
@@ -36,6 +38,7 @@ import {
   pickedMarks,
   resolvePick,
   type MarkChapterGroup,
+  type PickChapter,
 } from './source-pick';
 import type { CardWizardSource } from './card-wizard';
 
@@ -140,6 +143,8 @@ class SourcePicker {
   private closeModal: (() => void) | null = null;
   private root: HTMLElement | null = null;
   private closed = false;
+  /** 书目 / 章节组 / 章节三个长列表的自动加载实例；每次 render 前销毁 */
+  private autos: { destroy: () => void }[] = [];
 
   private stage: Stage = 'loading';
   private loadingText = t('pick.readingShelf');
@@ -247,6 +252,8 @@ class SourcePicker {
 
   private render(): void {
     if (!this.root || this.closed) return;
+    for (const a of this.autos) a.destroy();
+    this.autos = [];
     this.root.empty();
     this.root.appendChild(this.renderHead());
     const body = this.root.createDiv({ cls: 'bzrv-pick-body' });
@@ -326,12 +333,28 @@ class SourcePicker {
     }
     body.createDiv({ cls: 'bzrv-pick-lead', text: t('pick.bookHint') });
     const list = body.createDiv({ cls: 'bzrv-pick-books' });
-    for (const b of this.books) {
-      const row = list.createEl('button', { cls: 'bzrv-pick-book' });
-      row.type = 'button';
-      row.createDiv({ cls: 'bzrv-pick-book-name', text: b.title || t('common.untitled') });
-      row.createDiv({ cls: 'bzrv-pick-book-sub', text: `${b.author || t('pick.anonymous')} · ${t('pick.marksCount', { n: fmt(b.markCount) })}` });
-      row.addEventListener('click', () => void this.loadBook(b.id));
+    const paint = (rows: readonly ReaderCatalogBook[]): void => {
+      for (const b of rows) {
+        const row = list.createEl('button', { cls: 'bzrv-pick-book' });
+        row.type = 'button';
+        row.createDiv({ cls: 'bzrv-pick-book-name', text: b.title || t('common.untitled') });
+        row.createDiv({ cls: 'bzrv-pick-book-sub', text: `${b.author || t('pick.anonymous')} · ${t('pick.marksCount', { n: fmt(b.markCount) })}` });
+        row.addEventListener('click', () => void this.loadBook(b.id));
+      }
+    };
+    paint(this.books.slice(0, PICK_BATCH));
+    if (this.books.length > PICK_BATCH) {
+      const sentinel = body.createDiv({ cls: 'bzrv-auto-sentinel' });
+      this.autos.push(
+        new AutoList({
+          host: list,
+          sentinel,
+          items: this.books,
+          start: PICK_BATCH,
+          batch: PICK_BATCH,
+          render: paint,
+        }),
+      );
     }
   }
 
@@ -367,20 +390,36 @@ class SourcePicker {
       return;
     }
     const list = body.createDiv({ cls: 'bzrv-pick-list' });
-    for (const g of groups) {
-      const key = groupKey(g);
-      const row = list.createEl('label', { cls: 'bzrv-pick-row' });
-      const cb = row.createEl('input', { cls: 'bzrv-pick-check' });
-      cb.type = 'checkbox';
-      cb.checked = this.markPicked.has(key);
-      cb.addEventListener('change', () => {
-        if (cb.checked) this.markPicked.add(key);
-        else this.markPicked.delete(key);
-        this.syncBar();
-      });
-      const main = row.createDiv({ cls: 'bzrv-pick-row-main' });
-      main.createDiv({ cls: 'bzrv-pick-row-title', text: g.title || t('pick.untitledChapter') });
-      main.createDiv({ cls: 'bzrv-pick-row-sub', text: t('pick.chapterStats', { count: fmt(g.count), chars: fmt(g.chars) }) });
+    const paint = (rows: readonly MarkChapterGroup[]): void => {
+      for (const g of rows) {
+        const key = groupKey(g);
+        const row = list.createEl('label', { cls: 'bzrv-pick-row' });
+        const cb = row.createEl('input', { cls: 'bzrv-pick-check' });
+        cb.type = 'checkbox';
+        cb.checked = this.markPicked.has(key);
+        cb.addEventListener('change', () => {
+          if (cb.checked) this.markPicked.add(key);
+          else this.markPicked.delete(key);
+          this.syncBar();
+        });
+        const main = row.createDiv({ cls: 'bzrv-pick-row-main' });
+        main.createDiv({ cls: 'bzrv-pick-row-title', text: g.title || t('pick.untitledChapter') });
+        main.createDiv({ cls: 'bzrv-pick-row-sub', text: t('pick.chapterStats', { count: fmt(g.count), chars: fmt(g.chars) }) });
+      }
+    };
+    paint(groups.slice(0, PICK_BATCH));
+    if (groups.length > PICK_BATCH) {
+      const sentinel = body.createDiv({ cls: 'bzrv-auto-sentinel' });
+      this.autos.push(
+        new AutoList({
+          host: list,
+          sentinel,
+          items: groups,
+          start: PICK_BATCH,
+          batch: PICK_BATCH,
+          render: paint,
+        }),
+      );
     }
     this.renderSelectBar(body, groups.length, () => {
       const every = groups.every((g) => this.markPicked.has(groupKey(g)));
@@ -405,18 +444,34 @@ class SourcePicker {
       return;
     }
     const list = body.createDiv({ cls: 'bzrv-pick-list' });
-    for (const c of book.chapters) {
-      const row = list.createEl('label', { cls: 'bzrv-pick-row' });
-      const cb = row.createEl('input', { cls: 'bzrv-pick-check' });
-      cb.type = 'checkbox';
-      cb.checked = this.chapPicked.has(c.index);
-      cb.addEventListener('change', () => {
-        if (cb.checked) this.chapPicked.add(c.index);
-        else this.chapPicked.delete(c.index);
-        this.syncBar();
-      });
-      const main = row.createDiv({ cls: 'bzrv-pick-row-main' });
-      main.createDiv({ cls: 'bzrv-pick-row-title', text: c.title || t('pick.chapterN', { n: c.index + 1 }) });
+    const paint = (rows: readonly PickChapter[]): void => {
+      for (const c of rows) {
+        const row = list.createEl('label', { cls: 'bzrv-pick-row' });
+        const cb = row.createEl('input', { cls: 'bzrv-pick-check' });
+        cb.type = 'checkbox';
+        cb.checked = this.chapPicked.has(c.index);
+        cb.addEventListener('change', () => {
+          if (cb.checked) this.chapPicked.add(c.index);
+          else this.chapPicked.delete(c.index);
+          this.syncBar();
+        });
+        const main = row.createDiv({ cls: 'bzrv-pick-row-main' });
+        main.createDiv({ cls: 'bzrv-pick-row-title', text: c.title || t('pick.chapterN', { n: c.index + 1 }) });
+      }
+    };
+    paint(book.chapters.slice(0, PICK_BATCH));
+    if (book.chapters.length > PICK_BATCH) {
+      const sentinel = body.createDiv({ cls: 'bzrv-auto-sentinel' });
+      this.autos.push(
+        new AutoList({
+          host: list,
+          sentinel,
+          items: book.chapters,
+          start: PICK_BATCH,
+          batch: PICK_BATCH,
+          render: paint,
+        }),
+      );
     }
     this.renderSelectBar(body, book.chapters.length, () => {
       const every = book.chapters.every((c) => this.chapPicked.has(c.index));
@@ -592,6 +647,8 @@ class SourcePicker {
   private close(): void {
     if (this.closed) return;
     this.closed = true;
+    for (const a of this.autos) a.destroy();
+    this.autos = [];
     this.closeModal?.();
   }
 }

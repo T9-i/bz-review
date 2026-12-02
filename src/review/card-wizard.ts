@@ -20,6 +20,8 @@
 import { Platform, type App } from 'obsidian';
 import { notice } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
+import { AutoList } from '../core/ui/autolist';
+import { WIZARD_BATCH } from './list-window';
 import { getSettings, saveSettings } from '../core/settings-provider';
 import { t } from '../i18n';
 import { aiReadyOrGuide } from './ai-guide';
@@ -154,6 +156,8 @@ class CardWizard {
   private auditSeen = new Set<string>();
   private auditObserver: IntersectionObserver | null = null;
   private auditEl: HTMLElement | null = null;
+  /** 确认页草稿列表的自动加载实例；整屏重画前销毁 */
+  private autos: { destroy: () => void }[] = [];
   private cancelled = false;
   private closed = false;
   /** 挖空卡的滚动位置（点词会重画这一屏） */
@@ -256,6 +260,8 @@ class CardWizard {
 
   private render(): void {
     /* 整屏重画：旧的观察者盯着已经拆掉的节点，先收掉 */
+    for (const a of this.autos) a.destroy();
+    this.autos = [];
     this.auditObserver?.disconnect();
     this.auditObserver = null;
     const oldList = this.root.querySelector<HTMLElement>('.bzrv-wiz-list');
@@ -423,22 +429,40 @@ class CardWizard {
     const list = body.createDiv({ cls: 'bzrv-wiz-list' });
     /* 生成中不画任何旧草稿：换方式时上一轮的内容不许在这里闪一下 */
     if (!this.generating) {
-      this.drafts.forEach((d, i) => list.appendChild(this.renderCard(d, i)));
-      this.watchAudit(list);
+      const paint = (rows: readonly WizardDraft[], start: number): void => {
+        rows.forEach((d, i) => list.appendChild(this.renderCard(d, start + i)));
+        this.watchAudit(list);
+      };
+      paint(this.drafts.slice(0, WIZARD_BATCH), 0);
+      if (this.drafts.length > WIZARD_BATCH) {
+        const sentinel = body.createDiv({ cls: 'bzrv-auto-sentinel' });
+        this.autos.push(
+          new AutoList({
+            host: list,
+            sentinel,
+            items: this.drafts,
+            start: WIZARD_BATCH,
+            batch: WIZARD_BATCH,
+            render: paint,
+          }),
+        );
+      }
     }
   }
 
   /** 滚到过的卡记进 auditSeen，进度行跟着改（批量审核时才挂） */
   private watchAudit(list: HTMLElement): void {
     if (!this.auditEl || typeof IntersectionObserver !== 'function') return;
-    this.auditObserver = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const key = (e.target as HTMLElement).dataset.key;
-        if (key) this.auditSeen.add(key);
-      }
-      if (this.auditEl) this.auditEl.textContent = auditText(this.drafts.length, this.auditSeen.size);
-    }, { root: list, threshold: 0.6 });
+    if (!this.auditObserver) {
+      this.auditObserver = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          const key = (e.target as HTMLElement).dataset.key;
+          if (key) this.auditSeen.add(key);
+        }
+        if (this.auditEl) this.auditEl.textContent = auditText(this.drafts.length, this.auditSeen.size);
+      }, { root: list, threshold: 0.6 });
+    }
     list.querySelectorAll<HTMLElement>('.bzrv-wiz-card').forEach((el) => this.auditObserver?.observe(el));
   }
 

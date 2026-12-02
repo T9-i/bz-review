@@ -5998,6 +5998,9 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-q-col .bzrv-empty:is([data-bzrv], [data-bzrv] *) { padding: 14px 8px; gap: 4px; }
 .bzrv-q-col .bzrv-empty-ic:is([data-bzrv], [data-bzrv] *) { width: 22px; height: 22px; margin-bottom: 0; }
 .bzrv-q-col .bzrv-empty-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+/* 长列表底部哨兵：只负责在滚到底时触发下一批，不占视觉 */
+.bzrv-auto-sentinel:is([data-bzrv], [data-bzrv] *) { display: flex; justify-content: center; align-items: center; min-height: 1px; padding: 10px 0; font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); }
+.bzrv-auto-sentinel.is-done:is([data-bzrv], [data-bzrv] *) { display: none; }
 .bzrv-sq-list .bzrv-empty:is([data-bzrv], [data-bzrv] *) { padding: 16px 6px; }
 .bzrv-sq-list .bzrv-empty-ic:is([data-bzrv], [data-bzrv] *) { width: 22px; height: 22px; margin-bottom: 0; }
 .bzrv-sq-list .bzrv-empty-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }

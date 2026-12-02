@@ -527,7 +527,7 @@ function readDecks(tables: Record<string, SqlRow[]>, decksRaw: string): Map<numb
   }
   for (const row of tables.decks ?? []) {
     const id = rowNumber(row.id);
-    const name = str(row.name).replace(/\u001f/g, '::');
+    const name = str(row.name).split('\u001f').join('::');
     if (id && name) out.set(id, name);
   }
   return out;
@@ -774,15 +774,21 @@ function mapEase(factor: number): number {
   return Math.max(1, Math.min(10, 5 + (2.5 - ease) * 3.0));
 }
 
-function scheduleFor(note: ApkgNote, card: ApkgCardInfo | undefined, col: ApkgCollection, now: number): ImportedSchedule | undefined {
+function scheduleFor(
+  note: ApkgNote,
+  card: ApkgCardInfo | undefined,
+  col: ApkgCollection,
+  now: number,
+  revlogByCid: ReadonlyMap<number, readonly ApkgRevlog[]>,
+): ImportedSchedule | undefined {
   if (!card) return undefined;
   const due = dueDate(card, col.crt);
   const hasProgress = !!due || card.type !== 0 || card.queue !== 0 || card.reps > 0 || card.ivl > 0;
   if (!hasProgress) return undefined;
 
-  const historyRows = col.revlog
-    .filter((r) => r.cid === card.cid && r.id > 0)
-    .sort((a, b) => a.id - b.id);
+  /* 复习历史按卡号一次性建索引（2026-12-02）：以前每张卡都 filter 全量 revlog，
+     一万张 × 十万条历史就是十亿次比较，预览直接卡死。 */
+  const historyRows = revlogByCid.get(card.cid) ?? [];
   const history: ReviewHistoryEntry[] = historyRows.map((r, i) => {
     const days = Math.max(0, r.ivl);
     return {
@@ -887,13 +893,23 @@ function occlusionCard(
  */
 export function buildApkgCards(col: ApkgCollection, opts: ApkgBuildOptions): ParsedApkgCard[] {
   const now = opts.now ?? Date.now();
+  const revlogByCid = new Map<number, ApkgRevlog[]>();
+  if (opts.keepProgress) {
+    for (const row of col.revlog) {
+      if (row.id <= 0) continue;
+      const list = revlogByCid.get(row.cid);
+      if (list) list.push(row);
+      else revlogByCid.set(row.cid, [row]);
+    }
+    for (const list of revlogByCid.values()) list.sort((a, b) => a.id - b.id);
+  }
   const out: ParsedApkgCard[] = [];
   for (const note of col.notes) {
     const base = baseKey(note);
     const sourceCards = note.cards.length ? note.cards : [{
       cid: 0, did: note.deckId, ord: 0, type: 0, queue: 0, due: 0, ivl: 0, factor: 0, reps: 0, lapses: 0, left: 0,
     }];
-    const schedule = opts.keepProgress ? scheduleFor(note, sourceCards[0], col, now) : undefined;
+    const schedule = opts.keepProgress ? scheduleFor(note, sourceCards[0], col, now, revlogByCid) : undefined;
     const hasImages = note.images.length > 0;
     const hasAudio = note.audioRefs.length > 0;
 
@@ -967,7 +983,7 @@ export function buildApkgCards(col: ApkgCollection, opts: ApkgBuildOptions): Par
         card,
         syntax: 'qa',
         mediaRefs: note.audioRefs,
-        schedule: opts.keepProgress && index === 0 ? scheduleFor(note, sc, col, now) : undefined,
+        schedule: opts.keepProgress && index === 0 ? scheduleFor(note, sc, col, now, revlogByCid) : undefined,
       });
     });
   }

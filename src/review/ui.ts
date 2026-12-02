@@ -39,6 +39,7 @@ import { currentAnnouncement, refreshBzrData } from './ui/bzr-data';
 import { openAnnouncementDialog } from './ui/announcement-dialog';import { createAI } from '../core/ai';
 import { isMobileEnv } from '../core/mobile';
 import { uiEmpty, mountIcons, uiResizable } from '../core/ui';
+import { AutoList } from '../core/ui/autolist';
 import { openVideoTutorial } from './ui/links-bridge';
 import { pickModeModal } from './mode-picker';
 import { WIZARD_MODES, modeLabelOf, type WizardMode } from './card-wizard-model';
@@ -46,9 +47,11 @@ import { DEFAULT_W } from './fsrs';
 import type { ReviewItem } from './data';
 import { ReviewDataManager } from './data';
 import {
-  queueViewHtml, reviewBarHtml, trashPageHtml,
-  booksViewHtml, managerViewHtml, panelHeadHtml, panelHeadBtnsHtml, panelActIsOn,
+  queueViewHtml, queueCardsHtml, reviewBarHtml, trashPageHtml,
+  booksViewHtml, bookGroupsHtml, sortBookSummaries, managerViewHtml, managerRowsHtml, panelHeadHtml, panelHeadBtnsHtml, panelActIsOn,
+  sortColumn,
   type PanelHeadAct,
+  type QueueViewCtx,
   isPlayable as isPlayableRender,
 } from './render';
 import { confirmPostponePlan, confirmRemovePlan } from './confirm-flows';
@@ -57,7 +60,7 @@ import type { TrashEntry } from './trash';
 import {
   motionQueueBoot, motionChargeStrip, motionDrawCard, motionTeardown, motionRatingBar,
 } from './motion';
-import { DEFAULT_R_THRESHOLD, isDueToday } from './queue';
+import { DEFAULT_R_THRESHOLD, isDueToday, partitionQueue } from './queue';
 import { ratingForKey } from './keys';
 import { FILTER_CLICK_STATE, nextPanelPage, type PanelPage } from './panel-nav';
 import { STATS_TAB_STORAGE_KEY, statsTabOf, type StatsTab } from './stats-tabs';
@@ -78,6 +81,7 @@ import { cardModeOf, cardQuizRatioOf } from './card-ai';
 import { openCardEditor } from './card-edit';
 import { getCardQuiz } from './card-quiz-store';
 import { isCardItem } from './data';
+import { QUEUE_BATCH, MANAGER_BATCH, BOOK_GROUP_BATCH } from './list-window';
 import type { QuizQuestion } from './quiz-core/manager';
 import type { QuizMasterUI } from './quiz-core/session';
 
@@ -108,6 +112,12 @@ const CSS_DISPLAY_FLEX = 'flex';
 function setMarkup(el: HTMLElement, html: string): void {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   el.replaceChildren(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
+}
+
+/** 追加一段受控 HTML；与 setMarkup 同一套解析，不直接写 innerHTML/insertAdjacentHTML。 */
+function appendMarkup(el: HTMLElement, html: string): void {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  el.append(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
 }
 
 /** 手动排期的日期输入：统一流程弹窗，交互与原生 prompt 等价（预填、确定、取消）。 */
@@ -206,6 +216,8 @@ export class UIManager {
   private panelResizeDetach: { flush: () => void; detach: () => void } | null = null;
   /** 面板宿主：null = 浮层挂在 body；Obsidian 视图的 contentEl = 原生页（reviewPanelMode） */
   private hostEl: HTMLElement | null = null;
+  /** 长列表自动加载实例（队列三列/管理器/按书档案）；重绘前统一销毁 */
+  private autoLists: { destroy: () => void }[] = [];
   /** 原生页模式下「关闭」的出口（关掉所在标签页）；浮层模式为 null */
   onRequestClose: (() => void) | null = null;
   /** bz-reader 嵌入态的外置动作栏宿主：非 null 表示头栏图标住在宿主头栏里，
@@ -557,12 +569,14 @@ export class UIManager {
     if (this.sprint) return;
     const container = this.entriesContainer;
     if (!container) return;
+    this.destroyAutoLists();
     /* 内置页（数据 / 设置 / 已移出）先占位：它们不是列表，也不该被三区列的刷新冲掉 */
     if (this.page) {
       this.renderPage(container, items);
       this.syncEmbedActions();
       return;
     }
+    const now = Date.now();
     const focusKey = captureFocusKey(container);
     const scrollTops = new Map<string, number>();
     container.querySelectorAll<HTMLElement>('.bzrv-q-col').forEach((col) => {
@@ -575,7 +589,7 @@ export class UIManager {
     const filtering = !isEmptyFilter(this.filter);
     // 牌组下拉取全量（不是筛过的结果），否则选完一个牌组，别的牌组就从下拉里消失了
     const facets = collectFacets(items);
-    setMarkup(container, this.queueViewHtml(visible, [...facets.decks, ...facets.tags]));
+    setMarkup(container, this.queueViewHtml(visible, [...facets.decks, ...facets.tags], now));
     /* 「开始本轮」节点复用：面板刚打开那一两秒里队列常被再刷一次（样式落盘 / 逾期检查 /
        外层动作回调）。如果这次重绘正好落在按下与松开之间，旧按钮已经被换成新节点，
        click 事件（要求 down/up 落在同一元素）就整个丢掉——用户看到的是一次点了没反应。
@@ -653,6 +667,7 @@ export class UIManager {
     });
     if (focusKey) restoreFocusKey(container, focusKey);
     this.bindQueueEvents(container, visible);
+    this.attachQueueAutoLists(container, visible, [...facets.decks, ...facets.tags], now);
     // 动效：仅首屏编排（boot 消费即熄）；刷新渲染静默（E6 滚位/焦点还原不受扰动）
     if (this.motionBootPending) {
       this.motionBootPending = false;
@@ -660,6 +675,71 @@ export class UIManager {
     }
     this.syncEmbedActions();
   }
+  /** 重绘前统一销毁旧列表的哨兵观察器，避免旧节点还挂着 IntersectionObserver */
+  private destroyAutoLists(): void {
+    for (const list of this.autoLists) list.destroy();
+    this.autoLists = [];
+  }
+
+  /** 队列卡片续画用的上下文：和首屏 queueViewHtml 保持同一份筛选/选择口径 */
+  private queueCtx(decks: string[], now: number): QueueViewCtx {
+    return {
+      now,
+      showArchived: this.showArchived,
+      rThreshold: this.rThreshold(),
+      w: this.wSource(),
+      trashCount: this.trashCount,
+      filterText: describeFilter(this.filter),
+      selectMode: this.selectMode,
+      selected: this.selected,
+      filterOpen: false,
+      filter: this.filter,
+      activePage: this.page ?? undefined,
+      decks,
+    };
+  }
+
+  /** 三列各自挂一个自动加载：滚到列底才追加下一批，互不影响 */
+  private attachQueueAutoLists(
+    container: HTMLElement,
+    items: ReviewItem[],
+    decks: string[],
+    now: number,
+  ): void {
+    const col = partitionQueue(items, this.rThreshold(), this.wSource());
+    const keys: Array<keyof typeof col> = this.showArchived ? ['done'] : ['overdue', 'today', 'future'];
+    const ctx = this.queueCtx(decks, now);
+    const w = ctx.w ?? DEFAULT_W;
+    for (const key of keys) {
+      const sorted = sortColumn(col[key], now, w);
+      if (sorted.length <= QUEUE_BATCH) continue;
+      const host = container.querySelector<HTMLElement>(`[data-q-host="${key}"]`);
+      const sentinel = container.querySelector<HTMLElement>(`[data-q-sentinel="${key}"]`);
+      if (!host || !sentinel) continue;
+      const colEl = host.closest<HTMLElement>('.bzrv-q-col');
+      /* 桌面列本身是滚动容器；移动端列改成 overflow:visible、整页滚，
+         这时不能把列当 root——它的 rect 会跟着内容一起长，永远判定「在视口内」。 */
+      const root =
+        colEl && /(auto|scroll|overlay)/.test(getComputedStyle(colEl).overflowY)
+          ? colEl
+          : undefined;
+      this.autoLists.push(
+        new AutoList<ReviewItem>({
+          host,
+          sentinel,
+          items: sorted,
+          start: QUEUE_BATCH,
+          batch: QUEUE_BATCH,
+          root,
+          render: (slice) => {
+            appendMarkup(host, queueCardsHtml(slice, ctx));
+            mountIcons(host);
+          },
+        }),
+      );
+    }
+  }
+
   /** 内置页（批 8）：统计 / 设置 / 已完成 / 已移出——同一个内容区，头行是顶部页签 */
   private renderPage(container: HTMLElement, items: ReviewItem[]): void {
     setMarkup(container, `<div class="bzrv-q-view bzrv-page">
@@ -747,7 +827,25 @@ export class UIManager {
   private fillBooksPage(body: HTMLElement, items: ReviewItem[]): void {
     const wrap = createDiv();
     wrap.className = 'bzrv-book-page';
-    setMarkup(wrap, booksViewHtml(bookSummariesOf(items)));
+    const summaries = bookSummariesOf(items);
+    const sorted = sortBookSummaries(summaries);
+    setMarkup(wrap, booksViewHtml(summaries, { renderFirst: BOOK_GROUP_BATCH }));
+    const host = wrap.querySelector<HTMLElement>('[data-book-host]');
+    const sentinel = wrap.querySelector<HTMLElement>('[data-book-sentinel]');
+    if (sorted.length > BOOK_GROUP_BATCH && host && sentinel) {
+      this.autoLists.push(
+        new AutoList({
+          host,
+          sentinel,
+          items: sorted,
+          start: BOOK_GROUP_BATCH,
+          batch: BOOK_GROUP_BATCH,
+          render: (slice) => {
+            appendMarkup(host, bookGroupsHtml(slice));
+          },
+        }),
+      );
+    }
     const row = createDiv();
     row.className = 'bzrv-btn-row';
     const exp = createEl('button');
@@ -785,9 +883,12 @@ export class UIManager {
     const wrap = createDiv();
     wrap.className = 'bzrv-mgr-page';
     const facets = collectFacets(items);
+    const now = Date.now();
     setMarkup(wrap, managerViewHtml(items, {
+      now,
       filter: this.mgrFilter,
       decks: [...facets.decks, ...facets.tags],
+      renderFirst: MANAGER_BATCH,
     }));
     body.appendChild(wrap);
     /* 五颗操作按钮是 <i data-lucide> 占位，不 mountIcons 就是五个空白方框——
@@ -802,6 +903,24 @@ export class UIManager {
       this.mgrKeepFocus = false;
     }
     this.bindManagerEvents(wrap, items);
+    const shown = applyFilter(items, this.mgrFilter);
+    const host = wrap.querySelector<HTMLElement>('[data-mgr-host]');
+    const sentinel = wrap.querySelector<HTMLElement>('[data-mgr-sentinel]');
+    if (shown.length > MANAGER_BATCH && host && sentinel) {
+      this.autoLists.push(
+        new AutoList<ReviewItem>({
+          host,
+          sentinel,
+          items: shown,
+          start: MANAGER_BATCH,
+          batch: MANAGER_BATCH,
+          render: (slice) => {
+            appendMarkup(host, managerRowsHtml(slice, { now }));
+            mountIcons(host);
+          },
+        }),
+      );
+    }
   }
 
   /** 管理器事件：搜索防抖 + 三个筛选下拉 + 每行五个动作。 */
@@ -1236,19 +1355,11 @@ export class UIManager {
     return Number(s?.reviewRThreshold) || DEFAULT_R_THRESHOLD;
   }
 
-  private queueViewHtml(items: ReviewItem[], decks: string[] = []): string {
+  private queueViewHtml(items: ReviewItem[], decks: string[] = [], now: number = Date.now()): string {
     return queueViewHtml(items, {
-      showArchived: this.showArchived,
-      rThreshold: this.rThreshold(),
-      w: this.wSource(),
-      trashCount: this.trashCount,
-      filterText: describeFilter(this.filter),
-      selectMode: this.selectMode,
-      selected: this.selected,
+      ...this.queueCtx(decks, now),
       filterOpen: this.filterOpen && !this.showArchived,
-      filter: this.filter,
-      activePage: this.page ?? undefined,
-      decks,
+      renderFirst: QUEUE_BATCH,
     });
   }
 
