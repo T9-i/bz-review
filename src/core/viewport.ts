@@ -91,7 +91,7 @@ export function bindMobileViewport(): Cleanup {
     bodyObserver = new MutationObserver((records) => {
       for (const record of records) {
         for (const node of Array.from(record.addedNodes)) {
-          if (!(node instanceof HTMLElement)) continue;
+          if (!node.instanceOf(HTMLElement)) continue;
           if (node.matches('.bzrv-panel-frame') || node.querySelector('.bzrv-panel-frame')) {
             scheduleBottomGaps();
             return;

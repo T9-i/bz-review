@@ -526,7 +526,7 @@ export class UIManager {
     await this.showQueue();
     /* 面板刚挂上、内容刚渲染：量一次底部浮层让位（只写 --bzrv-bottom-gap，
        几何归 CSS；原生页宿主里底部通常已经让开，量到 0 就不垫）。 */
-    requestAnimationFrame(() => syncBottomGap(this.popup));
+    window.requestAnimationFrame(() => syncBottomGap(this.popup));
     void this.maybeShowAnnouncement();
   }
 
