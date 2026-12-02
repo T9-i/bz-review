@@ -50,7 +50,7 @@ function groupKey(g: MarkChapterGroup): string {
   return `${g.index}\u0001${g.title}`;
 }
 
-/** 来源补上「回到原文」的链接：Review 卡片靠它跳回 Reader 的那一句 */
+/** 来源补上出处链接：卡片存档用（复习界面 2026-12-02 起不再显示跳转入口） */
 function withBacklink(bookId: string, sources: CardWizardSource[]): CardWizardSource[] {
   for (const s of sources) {
     if (s.backlink) continue;
