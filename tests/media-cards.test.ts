@@ -43,7 +43,68 @@ describe('媒体数据归一', () => {
     expect(occlCard?.occlusion?.regions[0].label).toBe('长江');
   });
 
-  it('空原文仍不收（媒体也救不了一张白纸卡）', () => {
+  it('媒体卡空正文仍不收（媒体也救不了一张白纸卡）', () => {
     expect(normalizeCardInput({ key: 'k', text: '', mode: 'media' } as never)).toBeNull();
+  });
+
+  it('遮挡卡可以没有正文——内容就是图 + 区域', () => {
+    const card = normalizeCardInput({
+      key: 'occl-1',
+      text: '',
+      mode: 'occlusion',
+      occlusion: {
+        image: 'img/cell.png',
+        regions: [{ x: 40, y: 42, w: 20, h: 11, label: '细胞核' }],
+      },
+    } as never, 1000);
+    expect(card).not.toBeNull();
+    expect(card?.text).toBe('');
+    expect(card?.occlusion?.image).toBe('img/cell.png');
+    expect(card?.occlusion?.regions).toHaveLength(1);
+  });
+
+  it('媒体卡正面提示原样收下（揭示前要显示的那句话）', () => {
+    const card = normalizeCardInput({
+      key: 'k3',
+      text: '背面说明',
+      mode: 'media',
+      media: { images: ['img/a.png'] },
+      frontHint: '  听一遍，说出这是哪个结构  ',
+    } as never, 1000);
+    expect(card?.frontHint).toBe('听一遍，说出这是哪个结构');
+    expect(normalizeCardInput({
+      key: 'k4', text: '背面', mode: 'media', media: { images: ['a.png'] }, frontHint: '   ',
+    } as never)?.frontHint).toBeUndefined();
+  });
+
+  it('遮挡区域按百分比校验：越界 / 零宽高 / 非数字的块丢掉', () => {
+    const card = normalizeCardInput({
+      key: 'occl-2',
+      text: '',
+      mode: 'occlusion',
+      occlusion: {
+        image: 'img/cell.png',
+        regions: [
+          { x: 10, y: 20, w: 30, h: 15, label: '好' },
+          { x: -5, y: 20, w: 30, h: 15, label: '越界' },
+          { x: 10, y: 20, w: 0, h: 15, label: '零宽' },
+          { x: 'x', y: 20, w: 30, h: 15, label: '非数字' },
+          { x: 90, y: 20, w: 30, h: 15, label: '右越界' },
+          { x: 10, y: 90, w: 20, h: 20, label: '下越界' },
+        ],
+      },
+    } as never, 1000);
+    expect(card?.occlusion?.regions.map((r) => r.label)).toEqual(['好']);
+  });
+
+  it('只有空区域 / 没有图片的遮挡卡不收', () => {
+    expect(normalizeCardInput({
+      key: 'k', text: '', mode: 'occlusion',
+      occlusion: { image: 'img/a.png', regions: [] },
+    } as never)).toBeNull();
+    expect(normalizeCardInput({
+      key: 'k', text: '', mode: 'occlusion',
+      occlusion: { image: '', regions: [{ x: 1, y: 2, w: 3, h: 4, label: 'x' }] },
+    } as never)).toBeNull();
   });
 });

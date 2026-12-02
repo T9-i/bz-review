@@ -5808,6 +5808,15 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
 /* 下划线已撤（2026-11-20 用户口径）：选中态只靠字色加深，不再画底部强调线。
    与日期副题同基线靠 padding-bottom 12px 保持。 */
 .bzrv-stutab .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; opacity: .72; flex-shrink: 0; }
+/* 2026-12-02：顶部页签排成一行（复习 / 创建 / 管理 / 已完成 / 统计）。
+   间距与页签基线沿用上面那条；不带图标，5 个页签要在 390px 手机上也放得下。
+   创建是动作，没有高亮态（点开的是制卡面板，不是某一页）。 */
+.bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: flex-end; gap: 18px; flex-shrink: 0; }
+@media (max-width: 768px) {
+  .bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { gap: 12px; }
+  .bzrv-head-tabs .bzrv-stutab:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
+}
+
 .bzrv-stutab.is-on .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { opacity: 1; }
 /* 「复习」与日期之间的分隔竖线加长（2026-11-20）：core 默认 14px 比两行文字都矮，
    看着像一段没画完的短线；抬到 20px 与页签文字行齐平，分隔感才成立。
@@ -5836,6 +5845,18 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
   border-radius: 0;
   box-shadow: none;
   animation: none;
+  /* 原生页里宿主已经给 safe-area 让过位；浮层那条 44px 避让在这里会变成双份顶距 */
+  padding-top: 0;
+}
+
+/* 2026-12-02：像 bz-bill 一样把宿主自带的标题栏藏掉——插件自己画页签，原生
+   view-header（标题 + ⋯ 菜单）就是重复的一行。只藏标题栏，不藏标签栏，插件仍是
+   普通标签页；锚点 data-bzrv 由 panel-view.ts 打在 leaf 容器上，onClose 摘掉，
+   免得这个标签页以后开别的视图也被误伤。选择器含 [data-bzrv]，构建期不再套作用域。 */
+.workspace-leaf-content[data-bzrv] .view-header { display: none; }
+/* 手机端 Obsidian 会给 view-content 补一段给隐藏标题栏让位的 margin，这里只留刘海安全区 */
+body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
+  margin-top: var(--safe-area-inset-top, 0px);
 }
 
 /* ==================== bz-reader 嵌入态（reviewApi.embedInto） ====================
@@ -6140,6 +6161,37 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
    闭合了注释，紧跟着的 `.stat-cards { display:grid }` 被当成垃圾 token 整条丢弃
    ——统计面板的六张卡于是竖排成一列。构建时完全静默，所以给 build-css.mjs 加了
    孤儿注释符校验（见 scripts/build-css.mjs 的 findStrayCommentClose）。 */
+/* ── 统计分页（2026-12-02）：形制照 bz Reader 统计页的横向分页 ──
+   五页一次渲染完，切页只换 hidden（统计本来就全量算，分页是排版不是省算力）。
+   tab 吸顶：长页（内容 / 记忆）往下滚时仍能切页。 */
+.bzrv-stats-tabs:is([data-bzrv], [data-bzrv] *) {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 16px 0;
+  background: var(--bzrv-surface-2);
+  border-bottom: 1px solid var(--bzrv-border);
+}
+.bzrv-stats-tab:is([data-bzrv], [data-bzrv] *) {
+  appearance: none;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  padding: 6px 10px 9px;
+  margin-bottom: -1px;
+  font-size: var(--bzrv-font-label);
+  color: var(--bzrv-text-3);
+  border-bottom: 2px solid transparent;
+  transition: color var(--bzrv-dur-fast), border-color var(--bzrv-dur-fast);
+}
+.bzrv-stats-tab:is([data-bzrv], [data-bzrv] *):hover { color: var(--bzrv-text-2); }
+.bzrv-stats-tab.is-on:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-1); border-bottom-color: var(--bzrv-accent); }
+.bzrv-stats-pane[hidden]:is([data-bzrv], [data-bzrv] *) { display: none; }
+.bzrv-stats-pane:is([data-bzrv], [data-bzrv] *) { padding-top: 2px; padding-bottom: 8px; }
+
 .bzrv-stats-body .stat-cards:is([data-bzrv], [data-bzrv] *) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 12px 16px 0; }
 /* 拟合档位说明紧跟在统计卡后面，直接挂在 body 上（没包 .sec）——不给左右内边距，
    它就从弹窗边缘起排，比上面卡片的边界还往外凸 16px，看着像串行。 */
@@ -7042,32 +7094,305 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
   .bzrv-folder-add-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { width: 100%; min-height: 44px; }
 }
 
-/* 创建卡牌输入面板（2026-11-21）：手输文字 → 统一制卡流程 */
-.bzrv-create-card:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 10px; }
-.bzrv-create-card-desc:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); color: var(--bzrv-text-2); line-height: var(--bzrv-leading-normal); }
-.bzrv-create-card-input:is([data-bzrv], [data-bzrv] *) {
-  width: 100%; min-height: 160px; resize: vertical;
-  padding: 10px 12px; border: 1px solid var(--bzrv-border); border-radius: var(--bzrv-radius-sm);
-  background: var(--bzrv-surface-2); color: var(--bzrv-text-1);
-  font: inherit; font-size: var(--bzrv-font-label); line-height: var(--bzrv-leading-normal);
+/* ==================== 创建面板（2026-12-02）：文字 / 媒体 / 图片遮挡 ====================
+   评审原型 prototypes/create-card.html 的落地。段控件切卡型；媒体是缩略图 + 音频行；
+   遮挡是「图上拖框 + 下方答案列表」，坐标与复习时同一套百分比。桌面居中弹窗、
+   手机全屏（宿主弹窗自己处理），面板内只排版。 */
+/* 弹窗高度有限：内容超出时让 body 自己滚，底部取消 / 加入永远可见 */
+.bzrv-overlay-popup.bzrv-create-card-modal .bzrv-dialog-body:is([data-bzrv], [data-bzrv] *) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
-.bzrv-create-card-count:is([data-bzrv], [data-bzrv] *) { text-align: right; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
-.bzrv-create-card-count.is-over:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-danger); }
-.bzrv-create-card-actions:is([data-bzrv], [data-bzrv] *) { justify-content: flex-end; }
-/* 宿主 reset 会把按钮底色 unset：弹窗里这颗主按钮自己把品牌底接回来 */
-[data-bzrv] .bzrv-create-card-actions button.bzrv-btn--primary {
+
+.bzrv-create:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 12px; }
+.bzrv-create-modes:is([data-bzrv], [data-bzrv] *) { display: flex; gap: 6px; flex-wrap: wrap; }
+.bzrv-create-mode:is([data-bzrv], [data-bzrv] *) {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-2);
+  color: var(--bzrv-text-2);
+  font-size: var(--bzrv-font-label);
+  cursor: pointer;
+  transition: color var(--bzrv-dur-fast), border-color var(--bzrv-dur-fast), background var(--bzrv-dur-fast);
+}
+.bzrv-create-mode:is([data-bzrv], [data-bzrv] *):hover { color: var(--bzrv-text-1); border-color: var(--bzrv-border-hover); }
+.bzrv-create-mode.is-on:is([data-bzrv], [data-bzrv] *) {
+  color: var(--bzrv-accent);
+  border-color: var(--bzrv-accent-line);
+  background: var(--bzrv-accent-soft);
+  font-weight: 600;
+}
+.bzrv-create-pane:is([data-bzrv], [data-bzrv] *) { display: none; flex-direction: column; gap: 10px; }
+.bzrv-create-pane.is-on:is([data-bzrv], [data-bzrv] *) { display: flex; }
+.bzrv-create-hint:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); line-height: var(--bzrv-leading-normal); }
+.bzrv-create-field:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 5px; }
+.bzrv-create-label:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-2); }
+.bzrv-create-area:is([data-bzrv], [data-bzrv] *) {
+  width: 100%;
+  min-height: 150px;
+  resize: vertical;
+  padding: 9px 11px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-1);
+  color: var(--bzrv-text-1);
+  font: inherit;
+  font-size: var(--bzrv-font-label);
+  line-height: var(--bzrv-leading-normal);
+}
+.bzrv-create-area--sm:is([data-bzrv], [data-bzrv] *) { min-height: 72px; }
+.bzrv-create-area:is([data-bzrv], [data-bzrv] *):focus { outline: none; border-color: var(--bzrv-accent-line); box-shadow: 0 0 0 2px var(--bzrv-accent-soft); }
+.bzrv-create-input:is([data-bzrv], [data-bzrv] *) {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-1);
+  color: var(--bzrv-text-1);
+  font-size: var(--bzrv-font-label);
+}
+.bzrv-create-input:is([data-bzrv], [data-bzrv] *):focus { outline: none; border-color: var(--bzrv-accent-line); box-shadow: 0 0 0 2px var(--bzrv-accent-soft); }
+.bzrv-create-count:is([data-bzrv], [data-bzrv] *) { text-align: right; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+.bzrv-create-count.is-over:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-danger); }
+
+/* 媒体：缩略图 + 虚线添加块 + 音频行 */
+.bzrv-create-thumbs:is([data-bzrv], [data-bzrv] *) { display: flex; gap: 8px; flex-wrap: wrap; }
+.bzrv-create-thumb:is([data-bzrv], [data-bzrv] *) {
+  position: relative;
+  width: 118px;
+  height: 78px;
+  border-radius: var(--bzrv-radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--bzrv-border);
+  background: var(--bzrv-surface-1);
+}
+.bzrv-create-thumb img:is([data-bzrv], [data-bzrv] *) { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bzrv-create-thumb-x:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .55);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+.bzrv-create-addmedia:is([data-bzrv], [data-bzrv] *) {
+  width: 118px;
+  height: 78px;
+  border: 1px dashed var(--bzrv-border-strong);
+  border-radius: var(--bzrv-radius-sm);
+  background: transparent;
+  color: var(--bzrv-text-3);
+  font-size: var(--bzrv-font-meta);
+  cursor: pointer;
+}
+.bzrv-create-addmedia:is([data-bzrv], [data-bzrv] *):hover { border-color: var(--bzrv-accent-line); color: var(--bzrv-accent); }
+.bzrv-create-audio:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bzrv-create-addaudio:is([data-bzrv], [data-bzrv] *) {
+  padding: 5px 10px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-2);
+  color: var(--bzrv-text-2);
+  font-size: var(--bzrv-font-meta);
+  cursor: pointer;
+}
+.bzrv-create-addaudio:is([data-bzrv], [data-bzrv] *):hover { border-color: var(--bzrv-accent-line); color: var(--bzrv-accent); }
+.bzrv-create-addaudio.is-on:is([data-bzrv], [data-bzrv] *) { border-color: var(--bzrv-accent-line); color: var(--bzrv-accent); }
+.bzrv-create-audioval:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-1);
+  font-size: var(--bzrv-font-meta);
+  color: var(--bzrv-text-1);
+}
+.bzrv-create-audioname:is([data-bzrv], [data-bzrv] *) { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 图片遮挡：画布 + 区域列表 */
+.bzrv-create-occltop:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bzrv-create-filebtn:is([data-bzrv], [data-bzrv] *) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-2);
+  color: var(--bzrv-text-2);
+  font-size: var(--bzrv-font-meta);
+  cursor: pointer;
+}
+.bzrv-create-filebtn:is([data-bzrv], [data-bzrv] *):hover { border-color: var(--bzrv-accent-line); color: var(--bzrv-accent); }
+.bzrv-create-canvas:is([data-bzrv], [data-bzrv] *) {
+  position: relative;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  overflow: hidden;
+  background: var(--bzrv-surface-1);
+  min-height: 160px;
+  user-select: none;
+  touch-action: none;
+}
+.bzrv-create-canvas.is-empty:is([data-bzrv], [data-bzrv] *) { display: grid; place-items: center; border-style: dashed; }
+.bzrv-create-canvas.is-empty .bzrv-create-canvas-img:is([data-bzrv], [data-bzrv] *) { display: none; }
+.bzrv-create-canvas-img:is([data-bzrv], [data-bzrv] *) { display: block; width: 100%; height: auto; pointer-events: none; }
+.bzrv-create-canvas-grid:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--bzrv-text-3) 16%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--bzrv-text-3) 16%, transparent) 1px, transparent 1px);
+  background-size: 10% 10%;
+  opacity: .45;
+}
+.bzrv-create-canvas-grid.is-hidden:is([data-bzrv], [data-bzrv] *) { display: none; }
+.bzrv-create-regions:is([data-bzrv], [data-bzrv] *) { position: absolute; inset: 0; }
+.bzrv-create-region:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--bzrv-accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bzrv-accent) 74%, var(--bzrv-surface-2));
+  color: var(--bzrv-on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  padding: 2px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.bzrv-create-region-no:is([data-bzrv], [data-bzrv] *) { position: absolute; top: 1px; left: 4px; font-size: 9px; opacity: .8; }
+.bzrv-create-region-txt:is([data-bzrv], [data-bzrv] *) { text-align: center; }
+.bzrv-create-region-x:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 0 0 0 4px;
+  background: var(--bzrv-surface-2);
+  color: var(--bzrv-accent);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+.bzrv-create-rubber:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  border: 1.5px dashed var(--bzrv-accent);
+  background: var(--bzrv-accent-soft);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.bzrv-create-regempty:is([data-bzrv], [data-bzrv] *) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 10px 24px 14px;
+  text-align: center;
+  font-size: var(--bzrv-font-meta);
+  color: var(--bzrv-text-3);
+  pointer-events: none;
+  background: linear-gradient(to top, color-mix(in srgb, var(--bzrv-surface-2) 88%, transparent), transparent);
+}
+.bzrv-create-reglist:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 6px; }
+.bzrv-create-reglist-head:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+.bzrv-create-regrow:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-2);
+}
+.bzrv-create-regno:is([data-bzrv], [data-bzrv] *) {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bzrv-accent-soft);
+  color: var(--bzrv-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+.bzrv-create-reginput:is([data-bzrv], [data-bzrv] *) { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: var(--bzrv-font-meta); color: var(--bzrv-text-1); }
+.bzrv-create-reginput:is([data-bzrv], [data-bzrv] *)::placeholder { color: var(--bzrv-text-3); }
+.bzrv-create-regx:is([data-bzrv], [data-bzrv] *) { border: 0; background: none; color: var(--bzrv-text-3); font-size: 12px; cursor: pointer; flex: none; }
+.bzrv-create-regx:is([data-bzrv], [data-bzrv] *):hover { color: var(--bzrv-danger); }
+
+/* 底部：左侧一句状态说明，右侧取消 / 主按钮 */
+.bzrv-create-actions:is([data-bzrv], [data-bzrv] *) { justify-content: flex-end; align-items: center; gap: 8px; }
+/* 宿主 reset 会把按钮底色 unset：创建弹窗里这颗主按钮自己把品牌底接回来 */
+[data-bzrv] .bzrv-create-actions button.bzrv-btn--primary {
   background: var(--bzrv-brand);
   color: var(--bzrv-on-brand);
   border-color: transparent;
 }
 @media (hover: hover) {
-  [data-bzrv] .bzrv-create-card-actions button.bzrv-btn--primary:hover { background: var(--bzrv-brand-hover); }
-}
-@media (max-width: 768px) {
-  .bzrv-create-card-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: column; }
-  .bzrv-create-card-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { width: 100%; min-height: 44px; }
+  [data-bzrv] .bzrv-create-actions button.bzrv-btn--primary:hover { background: var(--bzrv-brand-hover); }
 }
 
+.bzrv-create-note:is([data-bzrv], [data-bzrv] *) { margin-right: auto; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+@media (max-width: 768px) {
+  /* 手机上主按钮放最下面（拇指区）：DOM 是 note → 取消 → 加入，用 column 而不是
+     通用弹窗那条 column-reverse，否则「加入」会跑到「取消」上面 */
+  .bzrv-create-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: column; }
+  .bzrv-create-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { width: 100%; min-height: 44px; }
+  .bzrv-create-note:is([data-bzrv], [data-bzrv] *) { flex: none; width: 100%; }
+}
+
+/* 库内文件选择器（创建媒体 / 遮挡用）：搜索 + 列表 */
+.bzrv-create-pick:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 8px; }
+.bzrv-create-pick-search:is([data-bzrv], [data-bzrv] *) {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--bzrv-border);
+  border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-1);
+  color: var(--bzrv-text-1);
+  font-size: var(--bzrv-font-label);
+}
+.bzrv-create-pick-list:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; }
+.bzrv-create-pick-row:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--bzrv-radius-sm);
+  background: none;
+  color: var(--bzrv-text-1);
+  text-align: left;
+  cursor: pointer;
+}
+.bzrv-create-pick-row:is([data-bzrv], [data-bzrv] *):hover { background: var(--bzrv-surface-hover); }
+.bzrv-create-pick-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+.bzrv-create-pick-dir:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bzrv-create-pick-empty:is([data-bzrv], [data-bzrv] *) { padding: 18px 8px; text-align: center; font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); }
 /* 自定义卡片模板：编辑弹窗的字段勾选项 + 复习时的正反面字段 */
 .bzrv-tpl-opt:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: var(--bzrv-font-label); color: var(--bzrv-text-2); cursor: pointer; }
 .bzrv-tpl-opt input:is([data-bzrv], [data-bzrv] *) { margin: 0; }
@@ -7165,6 +7490,11 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
 .bzrv-more-item-txt:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .bzrv-more-item-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); color: var(--bzrv-text-1); }
 .bzrv-more-item-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+/* 关闭是收场动作：拆开一组、用危险色，别和上面的浏览入口混在一起 */
+.bzrv-more-item.is-danger .bzrv-more-item-title:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-danger); }
+.bzrv-more-item.is-danger .bzrv-more-item-ic:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-danger); }
+.bzrv-more-item.is-danger:is([data-bzrv], [data-bzrv] *):hover { background: color-mix(in srgb, var(--bzrv-danger) 10%, transparent); }
+
 .bzrv-more-sep:is([data-bzrv], [data-bzrv] *) { height: 1px; background: var(--bzrv-border); margin: 6px 6px; }
 /* 嵌入 bz-reader 动作栏：那一条 overflow 可能裁掉下拉，抬高层级并把定位锚在可见区 */
 .bzrv-embed-acts .bzrv-more-menu:is([data-bzrv], [data-bzrv] *) { top: calc(100% + 6px); }
@@ -7172,7 +7502,6 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
    桌面保持原样（头行四颗 + 菜单副本），两端共用同一份菜单 HTML。 */
 @media (max-width: 768px) {
   .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="filter"]:is([data-bzrv], [data-bzrv] *),
-  .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="data"]:is([data-bzrv], [data-bzrv] *),
   .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="settings"]:is([data-bzrv], [data-bzrv] *) { display: none; }
 }
 

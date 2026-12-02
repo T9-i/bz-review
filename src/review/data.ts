@@ -6,6 +6,7 @@
  * 并发写同文件时按序落盘，后写者不再用陈旧基线覆盖先写者；坏文件由 jsonFileStore
  * 留档降级（原语 3）。read/saveItems 保持无锁原语（队列内调用，勿再入队——不可重入）。
  */
+import { hasOcclusionContent } from './card-input';
 import { stripMdExt } from '../core/utils';
 import { TFile, type App } from 'obsidian';
 import { cardTitleOf } from './card-title';
@@ -76,6 +77,11 @@ export interface ReviewCard {
    * 纯展示字段，编辑界面不暴露给用户。
    */
   displayTitle?: string;
+  /**
+   * 媒体卡的正面提示（2026-12-02）：揭示前显示在图片/音频上方的一句话。
+   * 与 displayTitle 分开：后者是列表里认卡用的短标题，这个是复习时要念的题面。
+   */
+  frontHint?: string;
   /** 用户当时的想法 */
   comment?: string;
   /** 回到原文的链接（obsidian:// 协议串） */
@@ -453,7 +459,9 @@ export class ReviewDataManager {
       for (const raw of list) {
         const key = String(raw?.key ?? '').trim();
         const text = String(raw?.text ?? '').trim();
-        if (!key || !text || have.has(key)) {
+        /* 图片遮挡卡没有正文（内容就是图 + 区域），别按「白纸卡」跳过 */
+        const hasOccl = hasOcclusionContent(raw?.occlusion);
+        if (!key || (!text && !hasOccl) || have.has(key)) {
           skipped++;
           continue;
         }

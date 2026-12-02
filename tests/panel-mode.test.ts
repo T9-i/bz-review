@@ -37,13 +37,18 @@ describe('队列空态文案', () => {
     expect(html).toContain('data-act="settings"');
   });
 
-  it('右上角不再有关闭按钮：手机点遮罩退出，桌面本来就没有', () => {
-    expect(queueViewHtml([])).not.toContain('data-act="close"');
+  it('右上角没有独立关闭按钮：关闭收在「更多」菜单最后一行', () => {
+    const html = queueViewHtml([]);
+    /* 按钮区里不直接摆 close（那是菜单项，不是头行图标） */
+    expect(html).not.toMatch(/class="bzrv-icon-btn[^"]*"[^>]*data-act="close"/);
+    expect(html).toContain('data-act="close"');
+    const menu = html.slice(html.indexOf('bzrv-more-menu'));
+    expect(menu).toContain('data-act="close"');
   });
 
-  it('当前页的图标高亮，再点一次可回主列表', () => {
+  it('进设置页时页签全不高亮，设置菜单项高亮', () => {
     const html = queueViewHtml([], { activePage: 'settings' });
+    expect(html).not.toMatch(/class="bzrv-stutab is-on"/);
     expect(html).toMatch(/data-act="settings"[^>]*is-on/);
-    expect(html).not.toMatch(/data-act="data"[^>]*is-on/);
   });
 });

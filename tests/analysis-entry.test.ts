@@ -24,7 +24,9 @@ const item = {
 describe('记忆分析（逐幕报幕）入口已摘', () => {
   it('底栏不再渲染可点的分析入口', () => {
     const html = queueViewHtml([item]);
-    expect(html).not.toContain('data-act="stats"');
+    /* 顶部页签里有「统计」，但底栏不该再冒出一个可点的分析 / 统计入口 */
+    const footer = html.slice(html.indexOf('bzrv-q-footer'));
+    expect(footer).not.toContain('data-act="stats"');
     expect(html).not.toContain('逐幕回放全馆记忆');
   });
 

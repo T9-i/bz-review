@@ -59,6 +59,7 @@ import {
 import { DEFAULT_R_THRESHOLD, isDueToday } from './queue';
 import { ratingForKey } from './keys';
 import { FILTER_CLICK_STATE, nextPanelPage, type PanelPage } from './panel-nav';
+import { STATS_TAB_STORAGE_KEY, statsTabOf, type StatsTab } from './stats-tabs';
 import { t } from '../i18n';
 import { applyFilter, collectFacets, describeFilter, isEmptyFilter, type ItemFilter } from './deck';
 import { removeNote as planRemoveNote, removeCard as planRemoveCard } from './plan-ops';
@@ -175,11 +176,14 @@ export class UIManager {
   private keepFilterFocus = false;
   /** 关键字输入的防抖句柄 */
   private filterTimer: number | null = null;
-  /** 面板内置页（批 8）：数据 / 设置；null = 队列主列表 */
-  /* 内置页（批 8 起）：数据 / 设置 / 已完成 / 已移出。同一内容区、同一行图标入口，
+  /** 面板内置页（批 8）：统计 / 设置 / 已完成 / 已移出 / 按书档案 / 卡片管理器 */
+  /* 内置页（批 8 起）：统计 / 设置 / 已完成 / 已移出。同一内容区、同一行页签入口，
      不再各开一套弹窗（用户 2026-11-15 口径：全部内置到面板，入口在右上角；
-     2026-11-19 追加「已移出」，移走的条目要在一个页面里找回来）。 */
-  private page: 'stats' | 'achv' | 'settings' | 'arch' | 'books' | 'manager' | 'trash' | null = null;
+     2026-11-19 追加「已移出」，移走的条目要在一个页面里找回来；
+     2026-12-02 成就并进统计页，不再单独占一页）。 */
+  private page: 'stats' | 'settings' | 'arch' | 'books' | 'manager' | 'trash' | null = null;
+  /** 统计页当前分页（记住上次停留的那页；App#loadLocalStorage 按库隔离） */
+  private statsTab: StatsTab = 'overview';
   /** 卡片管理器自己的筛选（与队列筛选互不干扰） */
   private mgrFilter: ItemFilter = {};
   /** 管理器搜索框重绘后要把光标放回去 */
@@ -203,7 +207,7 @@ export class UIManager {
   private hostEl: HTMLElement | null = null;
   /** 原生页模式下「关闭」的出口（关掉所在标签页）；浮层模式为 null */
   onRequestClose: (() => void) | null = null;
-  /** bz-reader 嵌入态的外置动作栏宿主：非 null 表示头栏四颗图标住在宿主头栏里，
+  /** bz-reader 嵌入态的外置动作栏宿主：非 null 表示头栏图标住在宿主头栏里，
    *  面板内那套由 .bzrv-embed 的 CSS 藏掉。cleanup 必须清空，否则单例会留残留引用。 */
   embedActionsHost: HTMLElement | null = null;
   /** bz-reader 书架「复习」页签的收场函数；命令要开独立页时先调它，避免共用同一份面板 DOM */
@@ -216,6 +220,9 @@ export class UIManager {
   constructor(app: App, dataManager: ReviewDataManager) {
     this.app = app;
     this.dataManager = dataManager;
+    /* 统计页记住上次停留的分页：存在库自己的 localStorage 里（App 的 API），
+       重开面板、重启 Obsidian 都还在 */
+    this.statsTab = statsTabOf(app.loadLocalStorage(STATS_TAB_STORAGE_KEY));
     this.createMainUI();
     this.registerEscLayer();
   }
@@ -291,25 +298,25 @@ export class UIManager {
   }
 
   /**
-   * bz-reader 嵌入门面：把头栏四颗图标渲染进宿主动作栏（面板内那套由 CSS 藏掉）。
+   * bz-reader 嵌入门面：把头栏图标渲染进宿主动作栏（面板内那套由 CSS 藏掉）。
    * 只在这里创建一次节点：之后重绘只走 syncEmbedActions 改高亮——重建节点会丢掉
    * bindPanelHead 挂的 click 监听，图标也会退回 <i data-lucide> 空壳。
    *
    * 外层另挂 bzrv-embed-acts：这组按钮此刻住在宿主的动作栏里，尺寸与间距要跟
-   * Reader 自己那四颗同档（34×32 / 图标 18 / 间距 4），贴边与距底则交给宿主，
+   * Reader 自己那几颗同档（34×32 / 图标 18 / 间距 4），贴边与距底则交给宿主，
    * 别在它的留白上再垫一层（见 core components.css 的头行段）。
    */
   mountEmbedActions(actionsHost: HTMLElement): void {
     markOwned(actionsHost);
     this.embedActionsHost = actionsHost;
-    setMarkup(actionsHost, `<div class="bzrv-panel-head-btns bzrv-embed-acts">${panelHeadBtnsHtml(this.page)}</div>`);
+    setMarkup(actionsHost, `<div class="bzrv-panel-head-btns bzrv-embed-acts">${panelHeadBtnsHtml(this.page, { embed: true })}</div>`);
     mountIcons(actionsHost);
     // 切页逻辑复用面板头那一份：querySelector('[data-act=…]') 天然支持外置宿主
     this.bindPanelHead(actionsHost);
     this.syncEmbedActions();
   }
 
-  /** 嵌入态下按当前页把 is-on 同步到外置四颗按钮（filter 不参与）。面板每次重绘都走这里：
+  /** 嵌入态下按当前页把 is-on 同步到外置图标（filter 不参与）。面板每次重绘都走这里：
    *  actionsHost 在内容区之外，不会被 setMarkup 重建，监听器与高亮两不误。 */
   syncEmbedActions(): void {
     const host = this.embedActionsHost;
@@ -629,26 +636,13 @@ export class UIManager {
     }
     this.syncEmbedActions();
   }
-  /** 内置页（批 8）：数据 / 设置 / 已完成 / 已移出——同一个内容区，头行换成「返回 + 标题」 */
+  /** 内置页（批 8）：统计 / 设置 / 已完成 / 已移出——同一个内容区，头行是顶部页签 */
   private renderPage(container: HTMLElement, items: ReviewItem[]): void {
-    const title = this.page === 'stats'
-      ? t('more.data')
-      : this.page === 'achv'
-        ? t('more.achv')
-        : this.page === 'arch'
-        ? t('more.arch')
-        : this.page === 'trash'
-          ? t('more.trash')
-          : this.page === 'books'
-            ? t('more.books')
-            : this.page === 'manager'
-              ? t('more.manager')
-              : t('more.settings');
     setMarkup(container, `<div class="bzrv-q-view bzrv-page">
-      ${panelHeadHtml({ activePage: this.page ?? undefined, title })}
+      ${panelHeadHtml({ activePage: this.page ?? undefined })}
       <div class="bzrv-page-body" data-page-body></div>
     </div>`);
-    /* 头行图标是 <i data-lucide> 占位：不 mount 就是四个空壳，真机上只剩高亮那枚
+    /* 头行图标是 <i data-lucide> 占位：不 mount 就是空壳，真机上只剩高亮那枚
        有底色的方块看得见（主队列渲染有 mountIcons，内置页这条路径漏了）。 */
     mountIcons(container);
     this.bindPanelHead(container);
@@ -660,22 +654,6 @@ export class UIManager {
 
   /** 填内置页内容（动态 import：统计/设置都不在主包里） */
   private async fillPage(body: HTMLElement, items: ReviewItem[]): Promise<void> {
-    if (this.page === 'achv') {
-      const { paintAchievementsInto } = await import('./stats-ui');
-      if (this.page !== 'achv' || !body.isConnected) return;
-      const holder = createDiv();
-      /* 借 .bzrv-stats-body 的徽章样式，但内容只有成就——统计与成就各占一页 */
-      holder.className = 'bzrv-stats-body bzrv-achv-body';
-      body.appendChild(holder);
-      let w: number[] | undefined;
-      try {
-        w = (await import('./app')).reviewApp.currentW();
-      } catch {
-        w = undefined;
-      }
-      paintAchievementsInto(holder, items, w);
-      return;
-    }
     if (this.page === 'arch') {
       this.fillArchPage(body, items);
       return;
@@ -701,7 +679,7 @@ export class UIManager {
       await renderReviewSettingsPage(wrap, { app: this.app, dataManager: this.dataManager });
       return;
     }
-    const [{ paintStatsInto }, { forecastLoad }, { forecastToText, renderForecastInto }] = await Promise.all([
+    const [{ paintStatsPage }, { forecastLoad }, { forecastToText, renderForecastInto }] = await Promise.all([
       import('./stats-ui'),
       import('./queue'),
       import('./report'),
@@ -711,7 +689,7 @@ export class UIManager {
     holder.className = 'bzrv-stats-body';
     body.appendChild(holder);
     let w: number[] | undefined;
-    let fit: Parameters<typeof paintStatsInto>[5] = null;
+    let fit: Parameters<typeof paintStatsPage>[4]['fit'] = null;
     try {
       const appMod = await import('./app');
       w = appMod.reviewApp.currentW();
@@ -719,19 +697,26 @@ export class UIManager {
     } catch {
       w = undefined;
     }
-    paintStatsInto(holder, this.app, this.dataManager, items, w, fit);
-    /* 未来负荷：以前是命令面板里的一个 Modal，这里直接排进数据页 */
-    const fc = createDiv();
-    fc.className = 'bzrv-page-forecast';
+    /* 未来负荷：以前是命令面板里的一个 Modal，现在排在统计的「时间」分页末尾 */
+    const forecast = createDiv();
+    forecast.className = 'bzrv-page-forecast';
     const bars = createDiv({ cls: 'bzrv-fc-bars' });
     renderForecastInto(bars, forecastToText(forecastLoad(items, 30), 21));
-    fc.appendChild(bars);
+    forecast.appendChild(bars);
     const tip = createEl('p');
     tip.textContent = t('ui.forecastHint');
-    fc.appendChild(tip);
-    holder.appendChild(fc);
-    /* 按书档案 / 卡片管理器的入口已收进头行「更多」菜单（2026-11-20）：数据页底部
-       不再重复摆两颗按钮，避免同一个功能两处入口。记忆分析入口亦已摘，analysis/ 保留。 */
+    forecast.appendChild(tip);
+    paintStatsPage(holder, this.app, this.dataManager, items, {
+      tab: this.statsTab,
+      w,
+      fit,
+      forecast,
+      onTab: (tab) => {
+        this.statsTab = tab;
+        this.app.saveLocalStorage(STATS_TAB_STORAGE_KEY, tab);
+      },
+    });
+    /* 按书档案 / 卡片管理器的入口在「更多」菜单：统计页底部不再重复摆按钮。 */
   }
 
   /** 「按书档案」内置页：分组列表 + 一键导出 Markdown。基础版功能，无门控。 */
@@ -1278,18 +1263,25 @@ export class UIManager {
     seek(tries);
   }
 
-  /** 打开「数据」内置页（命令与右上角那颗图钉共用一条路，不再有第二套弹窗） */
-  async openData(): Promise<void> {
+  /** 打开统计页；给了分页就落到那一页（命令「数据 / 成就」共用这一条路） */
+  async openStats(tab?: StatsTab): Promise<void> {
+    if (tab) {
+      this.statsTab = tab;
+      this.app.saveLocalStorage(STATS_TAB_STORAGE_KEY, tab);
+    }
     this.page = 'stats';
     void this.showMain();
     await this.refreshPanel();
   }
 
-  /** 打开「成就」内置页（徽章单列，不混在统计里） */
+  /** 打开「统计」内置页（命令与页签共用一条路，不再有第二套弹窗） */
+  async openData(): Promise<void> {
+    await this.openStats();
+  }
+
+  /** 打开统计页的「成就」分页（徽章已并进统计） */
   async openAchievements(): Promise<void> {
-    this.page = 'achv';
-    void this.showMain();
-    await this.refreshPanel();
+    await this.openStats('achv');
   }
 
   /** 打开「已完成」内置页 */
@@ -1336,22 +1328,26 @@ export class UIManager {
       void this.refreshPanel();
     };
     container.querySelector('[data-act="home"]')?.addEventListener('click', () => this.goHome());
-    /* 头行图标与菜单项同名时都要响应：手机上 filter/data/settings 只从菜单进，
+    /* 头行按钮与菜单项同名时都要响应：手机上 filter/settings 只从菜单进，
        桌面上两处都在。querySelectorAll 覆盖面板头 + 嵌入外置动作栏两套 DOM。 */
     container.querySelectorAll('[data-act="settings"]').forEach((el) => el.addEventListener('click', () => go('settings')));
-    container.querySelectorAll('[data-act="data"]').forEach((el) => el.addEventListener('click', () => go('stats')));
     /* 菜单里的入口都是基础版功能，无门控（entitlement.canUseCapability 恒 true）。 */
     container.querySelectorAll('[data-act="books"]').forEach((el) => el.addEventListener('click', () => go('books')));
     container.querySelectorAll('[data-act="manager"]').forEach((el) => el.addEventListener('click', () => go('manager')));
     container.querySelectorAll('[data-act="arch"]').forEach((el) => el.addEventListener('click', () => go('arch')));
+    container.querySelectorAll('[data-act="stats"]').forEach((el) => el.addEventListener('click', () => go('stats')));
     /* trash 有两处入口（菜单项 + 底栏「已移出 N 条」）：两处都绑同一动作。 */
     container.querySelectorAll('[data-act="trash"]').forEach((el) => el.addEventListener('click', () => go('trash')));
-    /* 成就入口在更多菜单（桌面手机同一份） */
-    container.querySelectorAll('[data-act="achv"]').forEach((el) => el.addEventListener('click', () => go('achv')));
-    /* 创建卡牌：手输文字走统一制卡流程。更多菜单唯一入口，嵌入态外置动作栏也走这里。 */
+    /* 创建：页签与菜单都是同一个入口，文字 / 媒体 / 遮挡都在制卡面板里选。
+       它不切页——关掉面板仍停在原来那一页，所以不走 go()。 */
     container.querySelectorAll('[data-act="create"]').forEach((el) => el.addEventListener('click', () => {
       this.closeMoreMenu();
       void import('./add-flow').then((m) => m.openCreateCardFlow(this.app));
+    }));
+    /* 关闭：原生页模式关掉所在标签页，浮层模式收起面板（hideMain 两种都认）。 */
+    container.querySelectorAll('[data-act="close"]').forEach((el) => el.addEventListener('click', () => {
+      this.closeMoreMenu();
+      this.hideMain();
     }));
     /* 批量选择从底栏收进菜单后仍是唯一入口：勾不勾由这里切，不走 go()。 */
     container.querySelectorAll('[data-act="batch"]').forEach((el) => el.addEventListener('click', () => {
