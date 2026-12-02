@@ -1,23 +1,28 @@
 /* ============================================================
- * 复习设置页 · 1:1 内页布局（src/review/ui/settings-page.ts）
+ * 复习设置页 · 与 bz Reader 同一套版式（src/review/ui/settings-page.ts）
  *
- * 原型 prototypes/settings-page.html 的落地：
- *   .bzs-set-page > 关于条 + .bzs-set-grid(.bzs-set-col × 2) + 通栏快捷键。
+ * 2026-12-02 折叠化：
+ *   .bzs-set-page > 品牌头 + .bzs-set-folds（一列折叠组）。
+ * 组头一行交代「图标 · 组名 · 当前值 · 项数 · 箭头」，收起时整页只剩
+ * 十几行；点开才铺内容。折叠状态记在模块级 FOLD_OPEN——改任一设置都会
+ * 重绘摘要，状态若挂在 DOM 上会被冲掉。
+ *
  * 内容仍是 reviewSettingsSchema 的真实分组和设置行——只换壳，不碰绑定。
- * 关于条五个出口全部接真功能：外链 / 复制群号 / 支持作者 / 更新日志。
+ * 品牌头五个出口全部接真功能：外链 / 复制群号 / 支持作者 / 更新日志。
  * ============================================================ */
-import type { App } from 'obsidian';
+import { setIcon, type App } from 'obsidian';
 import manifest from '../../../manifest.json';
 import { notice } from '../../core/notice';
-import { getLicenseState, GROUP_ID, isPaid } from '../../data/entitlement';
+import { getLicenseState, GROUP_ID, isPaid, licenseTierText } from '../../data/entitlement';
+import { tryGetSettings } from '../../core/settings-provider';
 import { openExternalUrl, openVideoTutorial, REVIEW_REPO_URL } from './links-bridge';
 import { openHotkeySettings, readHotkeys } from '../../core/hotkeys';
 import { openPluginMarket, watchPluginAppear } from '../../core/plugin-market';
 import { READER_PLUGIN_ID, enableReaderPlugin, openReaderShelf, readReaderInstall, type ReaderInstallState } from '../../core/reader-install';
 import { copyReviewGroupId } from './group-bridge';
-import { aboutBarHtml, groupColumns, GROUP_SUBTITLES, GROUP_WEIGHTS, orderGroups, pluginGroupHtml, type ReaderPluginState } from './settings-page-pure';
+import { aboutBarHtml, foldHeadHtml, GROUP_ICONS, GROUP_IDS, groupSummary, orderGroups, pluginGroupHtml, type ReaderPluginState } from './settings-page-pure';
 import { setHtml } from './set-html';
-import { isChinesePurchase, locale, t, type MsgKey } from '../../i18n';
+import { isChinesePurchase, t, type MsgKey } from '../../i18n';
 import type { ReviewDataManager } from '../data';
 
 /** 分组名：schema 里的 name 是内部标识（GROUP_ORDER / 权重 / 锚点都按它走），
@@ -43,6 +48,8 @@ function groupTitleOf(name: string): string {
 
 /** 同一个容器可能被多次渲染；事件只绑一次，避免点一次激活处理两遍 */
 const licenseBound = new WeakSet<HTMLElement>();
+/** 摘要 / 折叠的监听也只绑一次（容器会被复用） */
+const summaryBound = new WeakSet<HTMLElement>();
 
 /**
  * 「去市场安装」之后那个「等它出现」的观察器。
@@ -65,7 +72,13 @@ const HOTKEYS: Array<{ label: () => string; id: string }> = [
   { label: () => t('shortcuts.rate'), id: 'bz-review:review-rate' },
 ];
 
-function shortcutsHtml(app: App): string {
+/**
+ * 快捷键组（2026-12-02 改折叠组）：组头只写「快捷键 · 项数」，点开才铺四行。
+ *
+ * 折叠状态与其它组同一份 FOLD_OPEN；`open` 由调用方传入，重绘时不会把
+ * 用户刚点开的那一组收回去。
+ */
+function shortcutsGroupHtml(app: App, open: boolean): string {
   const rows = readHotkeys(app, HOTKEYS.map((h) => ({ id: h.id, label: h.label() })))
     .map((r) => {
       const label = r.label;
@@ -75,8 +88,16 @@ function shortcutsHtml(app: App): string {
       return `<button class="bzs-keyrow" type="button" data-hotkey="${r.id}" data-hotkey-query="${label}"><span>${label}</span>${keys}<span class="bzs-sr-only">${t('shortcuts.hint')}</span></button>`;
     })
     .join('');
-  const sub = locale() === 'zh' ? ' data-en="Shortcuts"' : '';
-  return `<div class="bzs-setgrp wide"><h3${sub}>${t('shortcuts.title')}</h3><div class="bzs-keys">${rows}</div></div>`;
+  return `<div class="bzs-setgrp bzs-fold${open ? ' is-open' : ''}" id="bz-set-keys" data-group="快捷键">
+      ${foldHeadHtml({
+        id: 'keys',
+        title: t('shortcuts.title'),
+        summary: t('settings.fold.items', { n: String(HOTKEYS.length) }),
+        count: HOTKEYS.length,
+        open,
+      })}
+      <div class="bzs-foldbody"><div class="bzs-foldinner"><div class="bzs-foldpad"><div class="bzs-keys">${rows}</div></div></div></div>
+    </div>`;
 }
 
 /** 打开更新日志：弹窗与数据都按需加载，入口点击才付这 100KB 的代价 */
@@ -104,9 +125,41 @@ function readerPluginStateOf(s: ReaderInstallState): ReaderPluginState {
 }
 
 /**
- * 把真实设置 schema 渲染成原型骨架。
- * 先让 renderSettingsInto 在暂存容器里把 11 组行建好（绑定、显隐、徽标全保留），
- * 再按原型顺序搬进两列，最后把组头换成「序号 + 中文组名 + 英文副标」。
+ * 展开着的组（2026-12-02）。
+ *
+ * 折叠状态放模块级 Set，不放设置：它只是「这次浏览看到哪」的临时状态，
+ * 不该落盘（换台设备不该继承另一半的翻阅位置）。放模块级的理由：改设置会
+ * 刷新摘要与项数，状态若挂在 DOM 上会被一起冲掉——用户刚点开一组、改个
+ * 开关，整页又全收起来了。
+ *
+ * **默认全收起**：设置项多，一屏先看十几个组名比先看一堵墙好。
+ */
+const FOLD_OPEN = new Set<string>();
+
+/** 组内可数的设置行（纯操作行不计，与 reader 的 rows 口径一致） */
+function countRows(root: HTMLElement): number {
+  return [...root.querySelectorAll('.setting-item')].filter(
+    (el) => !el.classList.contains('bz-setting-action-row'),
+  ).length;
+}
+
+/** 展开 / 收起一组；状态同步进 FOLD_OPEN，重绘后还在 */
+function toggleFold(head: HTMLElement): void {
+  const grp = head.closest<HTMLElement>('.bzs-setgrp');
+  if (!grp) return;
+  const open = !grp.classList.contains('is-open');
+  grp.classList.toggle('is-open', open);
+  head.setAttribute('aria-expanded', String(open));
+  const id = String(head.dataset.k || '');
+  if (open) FOLD_OPEN.add(id);
+  else FOLD_OPEN.delete(id);
+}
+
+/**
+ * 把真实设置 schema 渲染成折叠骨架。
+ * 先让 renderSettingsInto 在暂存容器里把各组行建好（绑定、显隐、徽标全保留），
+ * 再按阅读顺序改造成一列折叠组：组头换「图标 + 组名 + 当前值 + 项数 + 箭头」，
+ * 原组体收进 0fr 的折叠轨道里。
  */
 export async function renderReviewSettingsPage(
   container: HTMLElement,
@@ -129,9 +182,10 @@ export async function renderReviewSettingsPage(
   if (!container.isConnected) return;
 
   /* 分组顺序在渲染层统一：schema 的声明顺序留给别的消费者，界面只认 GROUP_ORDER。
-     数据目录里的自动收编紧跟数据，实验功能沉到最后，编号读起来才是顺着走的。 */
+     数据目录里的自动收编紧跟数据，实验功能沉到最后。 */
   const schema = { ...reviewSettingsSchema(deps) };
   schema.groups = orderGroups(schema.groups);
+  const iconOf = new Map(schema.groups.map((g) => [g.name, String((g as { icon?: string }).icon || '')]));
   const stage = createDiv();
   renderSettingsInto(stage, schema);
 
@@ -153,58 +207,135 @@ export async function renderReviewSettingsPage(
       setHtml(fresh, aboutBarHtml(manifest.version, isPaid(), current.name || '', GROUP_ID, isChinesePurchase()));
       const old = container.querySelector('.bzs-about');
       if (old && fresh.firstElementChild) old.replaceWith(fresh.firstElementChild);
+      refreshSummaries();
     });
   }
 
-  const grid = createDiv();
-  grid.className = 'bzs-set-grid';
-  /* 权重取真机实测高度：AI 组 24 行里大多按服务商显隐，按行数算会把左列架空 */
-  const [leftNames, rightNames] = groupColumns(
-    schema.groups.map((g) => g.name),
-    schema.groups.map((g) => GROUP_WEIGHTS[g.name] ?? (g.rows?.length ?? 0) * 45 + 80),
-  );
-  const cols = [leftNames, rightNames].map((names) => {
-    const col = createDiv();
-    col.className = 'bzs-set-col';
-    grid.appendChild(col);
-    return { col, names };
-  });
+  const folds = createDiv();
+  folds.className = 'bzs-set-folds';
+  container.appendChild(folds);
+
+  /* 摘要：授权组读授权结论，其余组读设置快照（每次调用都读最新值） */
+  const summaryOf = (name: string): string =>
+    name === '授权' ? licenseTierText() : groupSummary(name, tryGetSettings());
 
   const groups = Array.from(stage.children) as HTMLElement[];
   groups.forEach((g, i) => {
     const name = schema.groups[i]?.name ?? '';
-    g.classList.add('bzs-setgrp');
+    const id = GROUP_IDS[name] ?? `g${i}`;
+    const open = FOLD_OPEN.has(id);
+    g.classList.add('bzs-setgrp', 'bzs-fold');
+    if (open) g.classList.add('is-open');
+    g.id = `bz-set-${id}`;
     /* 「去设置 AI」这类跳转的落点（2026-11-19）：按组名打标，openSettings(anchor)
        据此滚到对应卡片。组名是这里唯一的稳定标识，别另造一套 id。 */
     g.setAttribute('data-group', name);
-    const head = g.querySelector<HTMLElement>('.bzrv-settings-group-head');
-    if (head) {
-      head.replaceChildren();
-      const h3 = createEl('h3');
-      h3.textContent = groupTitleOf(name);
-      /* 英文副标只在中文界面挂：英文界面里组名本身就是英文，再挂一遍会显示两次。 */
-      h3.setAttribute('data-en', locale() === 'zh' ? GROUP_SUBTITLES[name] ?? '' : '');
-      head.appendChild(h3);
-    }
-    const target = cols.find((c) => c.names.includes(name))?.col ?? cols[0].col;
-    target.appendChild(g);
-  });
-  container.appendChild(grid);
 
-  /* 插件组（2026-11-20）：通栏，放到两列之下、快捷键之上 */
+    /* 原组体先取出来，再把组头换成折叠头 */
+    const body = g.querySelector<HTMLElement>('.bzrv-settings-group-body');
+    const pad = createDiv();
+    pad.className = 'bzs-foldpad';
+    if (body) {
+      while (body.firstChild) pad.appendChild(body.firstChild);
+    }
+    const oldHead = g.querySelector<HTMLElement>('.bzrv-settings-group-head');
+    const headHost = createDiv();
+    setHtml(
+      headHost,
+      foldHeadHtml({
+        id,
+        title: groupTitleOf(name),
+        summary: summaryOf(name),
+        count: countRows(pad),
+        open,
+      }),
+    );
+    const head = headHost.firstElementChild;
+    if (oldHead && head) oldHead.replaceWith(head);
+    const ico = g.querySelector<HTMLElement>('.bzs-foldico');
+    if (ico) setIcon(ico, iconOf.get(name) || GROUP_ICONS[name] || 'settings');
+
+    const bodyWrap = createDiv();
+    bodyWrap.className = 'bzs-foldbody';
+    const inner = createDiv();
+    inner.className = 'bzs-foldinner';
+    inner.appendChild(pad);
+    bodyWrap.appendChild(inner);
+    if (body) body.replaceWith(bodyWrap);
+    else g.appendChild(bodyWrap);
+
+    folds.appendChild(g);
+  });
+
+  /* 插件组（2026-11-20）：已装 / 未装 / 未启用三态，做成折叠组 */
   const pluginGrp = createDiv();
   setHtml(
     pluginGrp,
-    pluginGroupHtml(readerState ? readerPluginStateOf(readerState) : { installed: false, enabled: false, broken: false, version: '' })
+    pluginGroupHtml(
+      readerState ? readerPluginStateOf(readerState) : { installed: false, enabled: false, broken: false, version: '' },
+      FOLD_OPEN.has('plugins'),
+    ),
   );
-  if (pluginGrp.firstElementChild) container.appendChild(pluginGrp.firstElementChild);
+  if (pluginGrp.firstElementChild) {
+    const grpEl = pluginGrp.firstElementChild as HTMLElement;
+    folds.appendChild(grpEl);
+    /* 先 append 再查图标会查到（组已移出临时容器），这里直接在组上查 */
+    const ico = grpEl.querySelector<HTMLElement>('.bzs-foldico');
+    if (ico) setIcon(ico, GROUP_ICONS['插件'] || 'puzzle');
+  }
 
   const keys = createDiv();
-  setHtml(keys, shortcutsHtml(deps.app));
-  if (keys.firstElementChild) container.appendChild(keys.firstElementChild);
+  setHtml(keys, shortcutsGroupHtml(deps.app, FOLD_OPEN.has('keys')));
+  if (keys.firstElementChild) {
+    const grpEl = keys.firstElementChild as HTMLElement;
+    folds.appendChild(grpEl);
+    const ico = grpEl.querySelector<HTMLElement>('.bzs-foldico');
+    if (ico) setIcon(ico, GROUP_ICONS['快捷键'] || 'keyboard');
+  }
 
   /* 动态显隐后重标两行式（renderSettingsInto 的 refresh 只在 stage 上跑，搬完要补一次） */
   markSettingSplitRows(container);
+
+  /**
+   * 改完任一设置后刷新组头摘要与项数。
+   *
+   * 只改文字，不重绘整页：折叠状态、输入框焦点与滚动位置都保住。授权结论
+   * 变化时 license-changed 会先重画品牌头，再走这里把「授权」组摘要跟上。
+   *
+   * 插件 / 快捷键两组的摘要是「安装状态 / 条数」，不读设置快照；这里跳过，
+   * 否则会被 groupSummary 的默认空串抹掉。
+   */
+  function refreshSummaries(): void {
+    if (!container.isConnected) return;
+    container.querySelectorAll<HTMLElement>('.bzs-setgrp[data-group]').forEach((grp) => {
+      const name = grp.getAttribute('data-group') || '';
+      const id = grp.id.replace(/^bz-set-/, '');
+      if (id === 'plugins' || id === 'keys') return;
+      const sumEl = grp.querySelector<HTMLElement>('.bzs-foldsum');
+      const pad = grp.querySelector<HTMLElement>('.bzs-foldpad');
+      if (sumEl) {
+        const text = summaryOf(name);
+        sumEl.textContent = text;
+        sumEl.hidden = !text;
+      }
+      const numEl = grp.querySelector<HTMLElement>('.bzs-foldnum');
+      if (numEl && pad) numEl.textContent = String(countRows(pad));
+    });
+  }
+
+  if (!summaryBound.has(container)) {
+    summaryBound.add(container);
+    container.addEventListener('change', () => window.setTimeout(refreshSummaries, 0));
+    container.addEventListener('click', () => window.setTimeout(refreshSummaries, 0));
+    /* 组头是 role=button 的 div：键盘 Enter / 空格也要能开合 */
+    container.addEventListener('keydown', (e) => {
+      const head = (e.target as HTMLElement | null)?.closest<HTMLElement>('.bzs-foldhead');
+      if (!head || !container.contains(head)) return;
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      toggleFold(head);
+    });
+  }
 
   /** 装完 / 已装：重画插件组，按钮在「安装 / 打开」之间切换 */
   const refreshPluginGroup = async (): Promise<void> => {
@@ -212,13 +343,18 @@ export async function renderReviewSettingsPage(
     try {
       const state = await readReaderInstall(deps.app);
       const fresh = createDiv();
-      setHtml(fresh, pluginGroupHtml(readerPluginStateOf(state)));
-      const old = container.querySelector('.bzs-plugin-grp');
-      if (old && fresh.firstElementChild) old.replaceWith(fresh.firstElementChild);
+      setHtml(fresh, pluginGroupHtml(readerPluginStateOf(state), FOLD_OPEN.has('plugins')));
+      const old = container.querySelector('#bz-set-plugins');
+      if (old && fresh.firstElementChild) {
+        const ico = fresh.querySelector<HTMLElement>('.bzs-foldico');
+        if (ico) setIcon(ico, GROUP_ICONS['插件'] || 'puzzle');
+        old.replaceWith(fresh.firstElementChild);
+      }
     } catch {
       /* 重画失败不影响「已装好」这个事实 */
     }
   };
+
 
   /**
    * 未安装：把人送到第三方插件页，搜索词填好（2026-11-29）。
@@ -246,6 +382,9 @@ export async function renderReviewSettingsPage(
     const act = target?.closest<HTMLElement>('[data-act]');
     if (act && container.contains(act)) {
       switch (act.dataset.act) {
+        case 'setfold':
+          toggleFold(act);
+          return;
         case 'aboutgithub':
           openExternalUrl(REVIEW_REPO_URL);
           return;

@@ -1374,10 +1374,23 @@ export const ZH = {
 
 
   /* ── 设置页：关于条 ──────────────────────────────────────── */
+  'settings.about': '关于',
   'settings.about.support': '支持作者',
   'settings.about.supportTip': '看看支持作者的方式',
   'settings.about.changelog': '更新日志',
   'settings.about.changelogTip': '看看每一版改了什么',
+  /* ── 设置页：折叠组头摘要 ────────────────────────────────── */
+  'settings.fold.sum.on': '开',
+  'settings.fold.sum.off': '关',
+  'settings.fold.sum.manual': '手动',
+  'settings.fold.sum.daily': '每日 {n}',
+  'settings.fold.sum.unlimited': '不限',
+  'settings.fold.sum.folders': '{n} 个文件夹',
+  'settings.fold.sum.unset': '未配置',
+  'settings.fold.sum.installed': '已安装',
+  'settings.fold.sum.disabled': '未启用',
+  'settings.fold.sum.notInstalled': '未安装',
+  'settings.fold.items': '{n} 项',
   'about.video': '视频教程',
   'about.group': 'QQ 交流群',
   'about.githubSr': '打开 GitHub 仓库',
