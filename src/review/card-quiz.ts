@@ -51,10 +51,11 @@ export function quizCountFor(text: string): number {
 }
 
 /** 拼出题提示词：四选一、带一句解析、只输出 JSON */
-export function buildCardQuizPrompt(card: ReviewCard, count: number): string {
+export function buildCardQuizPrompt(card: ReviewCard, count: number, extra?: string): string {
   const book = String(card.bookTitle ?? '').trim();
   const chapter = String(card.chapterTitle ?? '').trim();
   const idea = String(card.comment ?? '').trim();
+  const ask = String(extra ?? '').trim();
   const n = Math.min(QUIZ_MAX, Math.max(QUIZ_MIN, Math.round(Number(count) || QUIZ_MIN)));
   if (locale() !== 'zh') {
     const enWhere = chapter ? `"${book}" ${chapter}` : `"${book}"`;
@@ -67,6 +68,7 @@ export function buildCardQuizPrompt(card: ReviewCard, count: number): string {
       '3. Distractors should look real but must be decidable from the highlight itself.',
       '4. Each question has an explain: one sentence resolving the answer and pointing to the source evidence.',
       '5. Output JSON only, no explanation, no code block.',
+      ask ? `6. Extra requirement from the user: ${ask}` : '',
       '',
       'Structure:',
       '{"questions":[{"question":"question","options":["A","B","C","D"],"correctIndices":[0],"explain":"explanation"}]}',
@@ -87,6 +89,7 @@ export function buildCardQuizPrompt(card: ReviewCard, count: number): string {
     '3. 干扰项要像真的，但必须能从划线内容判出真假；',
     '4. 每题带一句 explain：一句话解析正确答案，并点出原文依据；',
     '5. 只输出 JSON，不要解释、不要代码块。',
+    ask ? `6. 用户补充要求（必须遵守）：${ask}` : '',
     '',
     '结构：',
     '{"questions":[{"question":"题目","options":["A","B","C","D"],"correctIndices":[0],"explain":"解析"}]}',
@@ -153,6 +156,7 @@ export async function generateCardQuiz(
   card: ReviewCard,
   makeAI: () => AIService | null,
   count?: number,
+  extra?: string,
 ): Promise<QuizQuestion[] | null> {
   let ai: AIService | null = null;
   try {
@@ -163,7 +167,7 @@ export async function generateCardQuiz(
   if (!ai) return null;
   const n = Math.min(QUIZ_MAX, Math.max(QUIZ_MIN, Math.round(Number(count) || quizCountFor(aiTextOf(card)))));
   try {
-    const reply = await ai.json(buildCardQuizPrompt(card, n));
+    const reply = await ai.json(buildCardQuizPrompt(card, n, extra));
     return parseCardQuiz(String(reply ?? ''), n);
   } catch {
     return null;

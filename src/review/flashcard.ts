@@ -31,9 +31,10 @@ const MAX_Q = 80;
  * 强调「不许复述原文」不是客气话：模型默认会写「划线中『XX』是什么意思」，
  * 那是把答案塞进问题里，复习就退化成认字。
  */
-export function buildFlashcardPrompt(card: ReviewCard): string {
+export function buildFlashcardPrompt(card: ReviewCard, extra?: string): string {
   const book = String(card.bookTitle ?? '').trim();
   const chapter = String(card.chapterTitle ?? '').trim();
+  const ask = String(extra ?? '').trim();
   if (locale() !== 'zh') {
     const enWhere = chapter ? `"${book}" ${chapter}` : `"${book}"`;
     return [
@@ -45,6 +46,7 @@ export function buildFlashcardPrompt(card: ReviewCard): string {
       '3. The question must stand on its own, without seeing the source first.',
       `4. Question length: ${MIN_Q}-${MAX_Q} words;`,
       '5. The answer (a) is the highlight itself, returned verbatim.',
+      ...(ask ? [`6. Extra requirement from the user: ${ask}`] : []),
       '',
       'Output only one JSON object, no explanation, no code block:',
       '{"q": "question", "a": "source text"}',
@@ -63,6 +65,7 @@ export function buildFlashcardPrompt(card: ReviewCard): string {
     '3. 问题要能独立读懂，不需要先看到原文；',
     `4. 问题长度 ${MIN_Q}~${MAX_Q} 个汉字；`,
     '5. 答案（a）就是划线原文，原样返回，不要改写。',
+    ...(ask ? [`6. 用户补充要求（必须遵守）：${ask}`] : []),
     '',
     '只输出一个 JSON 对象，不要解释、不要代码块：',
     '{"q": "问题", "a": "原文"}',
@@ -142,6 +145,7 @@ export async function generateFlashcard(
   card: ReviewCard,
   makeAI: () => AIService | null,
   isCancelled?: () => boolean,
+  extra?: string,
 ): Promise<{ q: string; a: string } | null> {
   let ai: AIService | null = null;
   try {
@@ -151,7 +155,7 @@ export async function generateFlashcard(
   }
   if (!ai) return null;
   try {
-    const reply = await ai.json(buildFlashcardPrompt(card));
+    const reply = await ai.json(buildFlashcardPrompt(card, extra));
     if (isCancelled?.()) return null;
     return parseFlashcard(String(reply ?? ''), card);
   } catch {

@@ -131,6 +131,7 @@ export async function generateCardRegenerateDraft(
   key: string,
   modeOverride?: CardMode,
   onGenerate?: () => void,
+  requirements?: string,
 ): Promise<CardRegenerateDraft | null> {
   if (!dataManager) return null;
   const items = await dataManager.loadItems();
@@ -152,7 +153,7 @@ export async function generateCardRegenerateDraft(
   }
   onGenerate?.();
   try {
-    const draft = await generateCardContent(card, cardPrepareCtx(prepareMode));
+    const draft = await generateCardContent(card, cardPrepareCtx(prepareMode), requirements);
     return draft ? { card, mode, draft, reused: false } : null;
   } catch {
     return null;

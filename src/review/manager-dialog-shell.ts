@@ -1,0 +1,137 @@
+/**
+ * 管理页增强弹窗的壳（原型 s4–s10）。
+ *
+ * 这一层只管「遮罩 + 标题 + 可滚动主体 + 底部按钮」的几何与关闭路径：
+ * 遮罩点击、右上角 ×、Esc 三处都能关；主体与底部由各弹窗自己填。
+ * 样式全部收在 `.bzrv-mgd-*` 前缀下，不碰宿主主题的通用类。
+ */
+import { mountIcons } from '../core/ui';
+import { markOwned } from '../core/scope';
+import { topifyZ } from '../core/z-order';
+import { escManager } from '../core/esc-manager';
+import { esc } from '../core/ui/str';
+
+export type RichDialogSize = 'narrow' | 'mid' | 'wide' | 'default';
+
+export interface RichDialogAction {
+  label: string;
+  kind?: 'primary' | 'ghost' | 'danger' | 'plain';
+  icon?: string;
+  disabled?: boolean;
+  onClick?: () => void;
+}
+
+export interface RichDialogHandle {
+  root: HTMLElement;
+  body: HTMLElement;
+  footer: HTMLElement;
+  close: () => void;
+  setHint: (text: string, tone?: 'normal' | 'warn') => void;
+  setActions: (actions: readonly RichDialogAction[]) => void;
+}
+
+export function openRichDialog(opts: {
+  kicker: string;
+  title: string;
+  sub?: string;
+  size?: RichDialogSize;
+  bodyHtml: string;
+  hint?: string;
+  actions: readonly RichDialogAction[];
+  onClose?: () => void;
+}): RichDialogHandle {
+  document.querySelector<HTMLElement>('[data-mgd-overlay]')?.remove();
+
+  const overlay = document.createElement('div');
+  overlay.className = 'bzrv-mgd-overlay';
+  overlay.dataset.mgdOverlay = '1';
+  const size = opts.size && opts.size !== 'default' ? ` is-${opts.size}` : '';
+  overlay.innerHTML = `
+    <div class="bzrv-mgd-dlg${size}" role="dialog" aria-modal="true">
+      <div class="bzrv-mgd-head">
+        <div class="bzrv-mgd-kick">${esc(opts.kicker)}</div>
+        <h3 class="bzrv-mgd-title">${esc(opts.title)}</h3>
+        ${opts.sub ? `<p class="bzrv-mgd-sub">${esc(opts.sub)}</p>` : ''}
+        <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">关闭</span><span aria-hidden="true">×</span></button>
+      </div>
+      <div class="bzrv-mgd-body">${opts.bodyHtml}</div>
+      <div class="bzrv-mgd-foot">
+        <span class="bzrv-mgd-hint" data-mgd-hint>${esc(opts.hint ?? '')}</span>
+        <span class="bzrv-mgd-sp"></span>
+      </div>
+    </div>`;
+  const dlg = overlay.querySelector<HTMLElement>('.bzrv-mgd-dlg')!;
+  const body = overlay.querySelector<HTMLElement>('.bzrv-mgd-body')!;
+  const footer = overlay.querySelector<HTMLElement>('.bzrv-mgd-foot')!;
+  const hint = overlay.querySelector<HTMLElement>('[data-mgd-hint]')!;
+
+  function setActions(actions: readonly RichDialogAction[]): void {
+    footer.querySelectorAll('.bzrv-mgd-btn').forEach((el) => el.remove());
+    for (const a of actions) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `bzrv-mgd-btn${a.kind && a.kind !== 'plain' ? ` is-${a.kind}` : ''}`;
+      btn.disabled = !!a.disabled;
+      if (a.icon) {
+        const i = document.createElement('i');
+        i.dataset.lucide = a.icon;
+        btn.appendChild(i);
+      }
+      btn.appendChild(document.createTextNode(a.label));
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        a.onClick?.();
+      });
+      footer.appendChild(btn);
+    }
+    mountIcons(footer);
+  }
+  setActions(opts.actions);
+
+  markOwned(overlay);
+  document.body.appendChild(overlay);
+  topifyZ(overlay);
+  mountIcons(overlay);
+
+  let closed = false;
+  const escHandle = escManager.register('bzrv-mgd-dialog', {
+    isVisible: () => overlay.isConnected,
+    close: () => close(),
+  });
+  function close(): void {
+    if (closed) return;
+    closed = true;
+    escHandle.unregister();
+    overlay.remove();
+    opts.onClose?.();
+  }
+  overlay.addEventListener('pointerdown', (e) => {
+    if (e.target === overlay) close();
+  });
+  dlg.addEventListener('pointerdown', (e) => e.stopPropagation());
+  overlay.querySelector<HTMLElement>('[data-mgd-close]')?.addEventListener('click', close);
+  window.setTimeout(() => {
+    const first = dlg.querySelector<HTMLElement>('textarea, input, button:not(.bzrv-mgd-x)');
+    first?.focus();
+  }, 30);
+
+  return {
+    root: overlay,
+    body,
+    footer,
+    close,
+    setActions,
+    setHint: (text, tone) => {
+      hint.textContent = text;
+      hint.classList.toggle('is-warn', tone === 'warn');
+    },
+  };
+}
+
+/** 弹窗里的小工具：给按钮加选中态（同一组内单选） */
+export function selectOne(root: ParentNode, selector: string, active: Element | null): void {
+  root.querySelectorAll<HTMLElement>(selector).forEach((el) => {
+    el.classList.toggle('is-on', el === active);
+    el.setAttribute('aria-pressed', el === active ? 'true' : 'false');
+  });
+}

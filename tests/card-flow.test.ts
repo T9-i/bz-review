@@ -32,6 +32,7 @@ describe('开卡前确认已删除（划线卡「开卡前先看一眼」）', (
 
   it('重新生成后的确认（confirmRegenerated）仍在，没被一刀切删掉', () => {
     expect(read('src/review/card-flow.ts')).toContain('export async function confirmRegenerated');
-    expect(read('src/review/ui.ts')).toContain('confirmRegenerated');
+    /* 2026-12-02：s4 向导搬到 manager-dialogs.ts，确认页调用也跟着搬过去 */
+    expect(read('src/review/manager-dialogs.ts')).toContain('confirmRegenerated');
   });
 });

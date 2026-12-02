@@ -85,7 +85,16 @@ export function collectFacets(items: readonly ReviewItem[], tagsByPath?: Map<str
   return { decks: byCount(counts), tags: byCount(tagCounts), counts };
 }
 
-export type StatusFilter = 'all' | 'overdue' | 'today' | 'future' | 'hidden';
+export type StatusFilter =
+  | 'all'
+  | 'active'
+  | 'overdue'
+  | 'today'
+  | 'future'
+  | 'hidden'
+  | 'suspended'
+  | 'done'
+  | 'missing';
 
 export interface ItemFilter {
   /** 关键字：匹配标题、文件名、卡片原文 */
@@ -136,15 +145,26 @@ export function applyFilter(items: readonly ReviewItem[], filter: ItemFilter = {
   });
   const status = filter.status ?? 'all';
   if (status === 'all') return kept;
+  /* 管理器总览的四个入口：直接看持久化字段，不借三区列。
+     这样「已挂起 / 已完成 / 文件缺失 / 待复习」在任何调用路径
+     （包括单测和外部读盘）都有一致口径，不会因为运行期字段缺失而空。 */
+  const now = Date.now();
+  if (status === 'suspended') return kept.filter((it) => !!it.suspended || isHiddenFromQueue(it, { now }));
+  if (status === 'done') return kept.filter((it) => !!(it.completed || it.isCompleted));
+  if (status === 'missing') return kept.filter((it) => !!it.isMissing);
+  if (status === 'active') {
+    return kept.filter(
+      (it) => !it.completed && !it.isCompleted && !it.isMissing && !isHiddenFromQueue(it, { now })
+    );
+  }
   /* 隐藏筛：挂起/埋藏的条目被 queue.active() 挡在三区列外（全部落 done 桶），
      不能直接借分区结果，否则「只看隐藏」永远为空。这里按同一套纯函数判一遍。 */
-  if (status === 'hidden') return kept.filter((it) => isHiddenFromQueue(it));
+  if (status === 'hidden') return kept.filter((it) => isHiddenFromQueue(it, { now }));
   /* 状态筛：借三区列的分区结果（口径单源），但两边都有坑——partitionQueue 看的是
      loadItems 预置的 isOverdue/isCompleted 运行期字段，脱离读盘路径（单测、外部调用）
      时这些字段不存在，一条都分不出来。所以先按持久化字段补一遍，再交给 partitionQueue。
      suspended / buriedUntil 一并写进 staged：active() 会读它们，漏了就会造出
      「三区列不看挂起、单测却看」的口径分叉。 */
-  const now = Date.now();
   const staged: ReviewItem[] = kept.map((it) => ({
     ...it,
     isCompleted: !!it.isCompleted || !!it.completed,
