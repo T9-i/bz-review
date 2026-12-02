@@ -432,6 +432,7 @@ export const EN: Record<MsgKey, string> = {
 
   /* ── Card wizard ────────────────────────────────────────── */
   'wiz.new': 'New',
+  'wiz.update': 'Edit',
   'wiz.inPlan': 'In plan',
   'wiz.overLimit': 'Over limit',
   'wiz.pickError': 'Something went wrong while picking content. Try again later.',
@@ -451,6 +452,7 @@ export const EN: Record<MsgKey, string> = {
   'wiz.allSkipped': 'All {n} items are already in the plan and will not be added again.',
   'wiz.nothingHint': 'Nothing to add \u2014 highlight a few lines first, or try another passage.',
   'wiz.confirmHint': 'Nothing enters the plan until the prompt is confirmed; reviews then follow it.',
+  'wiz.updateHint': 'Your changes replace the card’s current prompt only after you confirm; canceling writes nothing.',
   'wiz.generating': 'Generating ({done}/{total})',
   'wiz.fallback': 'AI did not produce this one, so a local fallback was used. Press "Regenerate" below to try again.',
   'wiz.regenerating': 'Regenerating this card…',
@@ -506,8 +508,6 @@ export const EN: Record<MsgKey, string> = {
   'add.manualHint': 'Write something worth remembering; next choose a method and confirm the prompt to add it.',
   'add.manualPlaceholder': 'e.g. Light travels about 300,000 km per second, circling Earth about 7.5 times.',
   'add.createCard': 'Create',
-  'add.chars': '{n} / {limit} characters{clipped}',
-  'add.clippedNote': ' (excess will be trimmed)',
   'add.alreadyIn': 'This text is already in the review plan',
 
   /* ── Create panel: three card types ─────────────────────── */
@@ -516,6 +516,11 @@ export const EN: Record<MsgKey, string> = {
   'create.mode.occl': 'Image occlusion',
   'create.textHint': 'Write something worth remembering; next choose a method and confirm the prompt to add it.',
   'create.direct': 'This card skips AI and is saved as soon as you finish',
+  'create.editTitle': 'Edit card',
+  'create.editHint': 'Saves directly; the card’s review history and schedule stay unchanged',
+  'create.saveEdit': 'Save changes',
+  'create.saved': 'Changes saved',
+  'create.saveFailed': 'Couldn’t save — try again',
   'create.media.hint': 'Images and audio are embedded in the card. Media cards skip AI: you see or hear them first, then reveal your note.',
   'create.media.images': 'Images (multiple allowed)',
   'create.media.audio': 'Audio (optional)',
@@ -1663,7 +1668,7 @@ export const EN: Record<MsgKey, string> = {
   'mgr.suspendSr': 'Suspend',
   'mgr.removeSr': 'Remove from review',
   'mgr.moreSr': 'More actions',
-  'mgr.regen': 'Regenerate AI content',
+  'mgr.regen': 'Regenerate',
   'mgr.media': 'Configure media and images',
   'mgr.template': 'Custom card template',
   'mgr.reverse': 'Create reverse card',

@@ -4,14 +4,11 @@
  * 「创建」面板让用户直接做三种卡：文字 / 媒体 / 图片遮挡。手输与媒体内容没有
  * 文件路径当钥匙，也没有「回到原文」的出处，几件事必须在这里钉住：
  *   1. 同样的内容 → 同一个稳定钥匙（FNV-1a），重复创建能被查重拦住；
- *   2. 文字卡空白一律不收，超长按字符截断；
+ *   2. 文字卡空白一律不收；正文不再设上限，用户写多少存多少；
  *   3. 卡型选择记在本地，下次打开停在上一档。
  *
  * 零 DOM、零 IO，单测直接跑。
  * ============================================================ */
-
-/** 手输正文上限（字符，按 Unicode 码点算，和面板字数提示同源） */
-export const MANUAL_TEXT_LIMIT = 2000;
 
 /** 手搓卡的固定来源名（不指向任何文件；复习列表里据此知道这张卡从哪来） */
 export const MANUAL_BOOK_TITLE = '手动创建';
@@ -76,15 +73,30 @@ export function occlusionCardKey(occlusion: {
 
 export interface ManualTextResult {
   text: string;
-  clipped: boolean;
   error?: string;
 }
 
-/** 归一面板里输入的文字：空白拒绝，超长截断 */
+/** 归一面板里输入的文字：空白拒绝，正文原样保留（不再截断） */
 export function normalizeManualText(raw: string): ManualTextResult {
   const text = String(raw ?? '').trim();
-  if (!text) return { text: '', clipped: false, error: '先写点要复习的内容' };
-  const chars = Array.from(text);
-  if (chars.length <= MANUAL_TEXT_LIMIT) return { text, clipped: false };
-  return { text: chars.slice(0, MANUAL_TEXT_LIMIT).join(''), clipped: true };
+  if (!text) return { text: '', error: '先写点要复习的内容' };
+  return { text };
+}
+
+/**
+ * 一张卡是不是创建面板手动做的，以及该回到哪一个页签。
+ *
+ * 钥匙前缀最稳：manual: / media: / occl: 只由创建面板产出；老数据没有
+ * bookTitle 变化、也不会因为用户改牌组而变。
+ */
+export function createKindOfCard(
+  card: { key?: string; mode?: string } | null | undefined,
+): CreateKind | null {
+  const key = String(card?.key ?? '');
+  if (key.startsWith('media:')) return 'media';
+  if (key.startsWith('occl:')) return 'occl';
+  if (key.startsWith('manual:')) return 'text';
+  if (card?.mode === 'media') return 'media';
+  if (card?.mode === 'occlusion') return 'occl';
+  return null;
 }

@@ -19,12 +19,13 @@ import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from '.
 import { AUDIO_EXT, IMAGE_EXT } from './media-ext';
 import { addHappened, addSummaryText } from './add-flow-model';
 import type { CardWizardSource } from './card-wizard';
+import type { ReviewCard } from './data';
 import {
   CREATE_KINDS,
   CREATE_KIND_STORAGE_KEY,
   MANUAL_BOOK_TITLE,
-  MANUAL_TEXT_LIMIT,
   createKindOf,
+  createKindOfCard,
   manualCardKey,
   mediaCardKey,
   normalizeManualText,
@@ -39,6 +40,8 @@ const CSS_ZERO = '0%';
 /** 创建面板与统一制卡流程的接线（避免 add-flow ↔ create-card-ui 循环依赖） */
 export interface CreatePanelHost {
   deliver(sources: CardWizardSource[], opts?: { focusKey?: string }): void;
+  /** 编辑文字卡：把改后的正文交给统一制卡流程，确认后写回原卡 */
+  deliverEdit?(card: ReviewCard, text: string): void;
   afterAdd(): Promise<void>;
   focusAfterAdd(key: string): Promise<void>;
 }
@@ -75,16 +78,19 @@ interface RegionGesture {
   box: HTMLElement;
 }
 
-/** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里） */
-export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
+/** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里；传 edit 则改原卡） */
+export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: ReviewCard): void {
+  const editKind = edit ? createKindOfCard(edit) : null;
   const state = {
-    kind: createKindOf(app.loadLocalStorage(CREATE_KIND_STORAGE_KEY)),
-    images: [] as string[],
-    audio: '',
-    front: '',
-    back: '',
-    image: '',
-    regions: [] as OcclusionRegion[],
+    kind: editKind ?? createKindOf(app.loadLocalStorage(CREATE_KIND_STORAGE_KEY)),
+    images: edit?.media?.images ? [...edit.media.images] : [],
+    audio: edit?.media?.audio ?? '',
+    front: edit?.frontHint ?? '',
+    back: edit?.text ?? '',
+    image: edit?.occlusion?.image ?? '',
+    regions: edit?.occlusion?.regions
+      ? edit.occlusion.regions.map((r) => ({ ...r }))
+      : [] as OcclusionRegion[],
   };
 
   const body = createDiv({ cls: 'bzrv-create' });
@@ -112,7 +118,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
   const area = textPane.createEl('textarea', { cls: 'bzrv-create-area' });
   area.rows = 8;
   area.placeholder = t('add.manualPlaceholder');
-  const counter = textPane.createDiv({ cls: 'bzrv-create-count' });
+  area.value = edit?.text ?? '';
 
   /* ── 媒体 ── */
   const mediaPane = body.createDiv({ cls: 'bzrv-create-pane' });
@@ -152,6 +158,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
   const frontInput = frontField.createEl('input', { cls: 'bzrv-create-input' });
   frontInput.type = 'text';
   frontInput.placeholder = t('create.media.front');
+  frontInput.value = state.front;
   frontInput.addEventListener('input', () => { state.front = frontInput.value; });
 
   const backField = mediaPane.createDiv({ cls: 'bzrv-create-field' });
@@ -159,6 +166,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
   const backArea = backField.createEl('textarea', { cls: 'bzrv-create-area bzrv-create-area--sm' });
   backArea.rows = 3;
   backArea.placeholder = t('create.media.back');
+  backArea.value = state.back;
   backArea.addEventListener('input', () => { state.back = backArea.value; });
 
   /* ── 图片遮挡 ── */
@@ -488,7 +496,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
 
   /* ── 弹窗与底部 ── */
   const modal = uiModal({
-    title: t('add.createCard'),
+    title: edit ? t('create.editTitle') : t('add.createCard'),
     head: true,
     content: body,
     size: 'lg',
@@ -502,38 +510,26 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
 
   function selectKind(kind: CreateKind, remember = true): void {
     state.kind = createKindOf(kind);
-    if (remember) app.saveLocalStorage(CREATE_KIND_STORAGE_KEY, state.kind);
+    if (remember && !edit) app.saveLocalStorage(CREATE_KIND_STORAGE_KEY, state.kind);
     modeBtns.forEach((btn, k) => btn.toggleClass('is-on', k === state.kind));
     [textPane, mediaPane, occlPane].forEach((pane) => {
       pane.toggleClass('is-on', pane.dataset.pane === state.kind);
     });
     const direct = state.kind !== 'text';
-    noteEl.textContent = direct ? t('create.direct') : '';
-    ok.textContent = direct ? t('add.add') : t('wiz.next');
-
+    noteEl.textContent = edit
+      ? (direct ? t('create.editHint') : '')
+      : (direct ? t('create.direct') : '');
+    ok.textContent = direct
+      ? (edit ? t('create.saveEdit') : t('add.add'))
+      : t('wiz.next');
 
     if (state.kind === 'occl' && !state.image) paintImage();
     if (state.kind === 'text') {
-      paintTextCount();
       window.setTimeout(() => area.focus(), 0);
     } else {
       ok.disabled = false;
     }
   }
-
-  const paintTextCount = (): void => {
-    const r = normalizeManualText(area.value);
-    const n = Array.from(r.text).length;
-    counter.textContent = t('add.chars', {
-      n,
-      limit: MANUAL_TEXT_LIMIT,
-      clipped: r.clipped ? t('add.clippedNote') : '',
-    });
-    counter.toggleClass('is-over', r.clipped);
-    if (state.kind === 'text') ok.disabled = !!r.error;
-  };
-  area.addEventListener('input', paintTextCount);
-  paintTextCount();
 
   ok.addEventListener('click', () => {
     if (state.kind === 'text') submitText();
@@ -546,6 +542,11 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
     const r = normalizeManualText(area.value);
     if (r.error) {
       notice(r.error, 'info');
+      return;
+    }
+    if (edit) {
+      modal.close();
+      host.deliverEdit?.(edit, r.text);
       return;
     }
     const key = manualCardKey(r.text);
@@ -580,6 +581,19 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
       return;
     }
     const media = { images: state.images.slice(), audio: state.audio || undefined };
+    if (edit) {
+      void commitEdit({
+        text: back,
+        mode: 'media',
+        media,
+        displayTitle: state.front.trim() || fileNameOf(media.images?.[0] ?? '') || undefined,
+        frontHint: state.front.trim() || undefined,
+        occlusion: undefined,
+        qa: undefined,
+        cloze: undefined,
+      });
+      return;
+    }
     const key = mediaCardKey(media, back);
     const input: ReviewCardInput = {
       key,
@@ -607,6 +621,19 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
       return;
     }
     const occlusion = { image: state.image, regions };
+    if (edit) {
+      void commitEdit({
+        text: '',
+        mode: 'occlusion',
+        occlusion,
+        displayTitle: fileNameOf(state.image),
+        media: undefined,
+        frontHint: undefined,
+        qa: undefined,
+        cloze: undefined,
+      });
+      return;
+    }
     const key = occlusionCardKey(occlusion);
     const input: ReviewCardInput = {
       key,
@@ -655,6 +682,32 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
     notice(addSummaryText(res), 'info');
   }
 
+  /** 编辑媒体 / 遮挡卡：原地写回，排期与复习历史不动 */
+  async function commitEdit(patch: Partial<ReviewCard>): Promise<void> {
+    if (!edit) return;
+    const api = getReviewPlanApi();
+    if (!api) {
+      notice(t('add.moduleNotReady'), 'warning');
+      return;
+    }
+    let ok = false;
+    try {
+      ok = await api.updateCard(edit.key, patch);
+    } catch (e) {
+      notifyActionError(e, t('create.editTitle'));
+      return;
+    }
+    if (!ok) {
+      notice(t('create.saveFailed'), 'warning');
+      return;
+    }
+    modal.close();
+    notice(t('create.saved'), 'success');
+    void host.afterAdd();
+    void host.focusAfterAdd(edit.key);
+  }
+
+  if (edit) modes.remove();
   selectKind(state.kind, false);
   paintImages();
   paintAudio();

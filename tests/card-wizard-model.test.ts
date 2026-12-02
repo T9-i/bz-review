@@ -8,6 +8,8 @@ import {
   plainHeadOf,
   presetModeNote,
   WIZARD_MODES,
+  wizardDraftOf,
+  wizardDraftToContent,
 } from '../src/review/card-wizard-model';
 import type { WizardDraft } from '../src/review/card-wizard-model';
 
@@ -148,5 +150,48 @@ describe('plainHeadOf：兜底问句取哪一行（2026-11-21 真机发现）', 
 
   it('整篇只有标题行时回退成去掉井号的原文', () => {
     expect(plainHeadOf('# 甲')).toBe('甲');
+  });
+});
+
+describe('重新生成用的草稿转换', () => {
+  const src = { key: 'pin:1', bookTitle: '书名', text: '光速约每秒 30 万公里', comment: '我的批注' };
+
+  it('flashcard：AI 出了问句就用，没出就用原文头部兜底', () => {
+    expect(wizardDraftOf(src, 'flashcard', { mode: 'flashcard' }).front).toBe('光速约每秒 30 万公里');
+    expect(wizardDraftOf(src, 'flashcard', {
+      mode: 'flashcard',
+      qa: { q: '光速多快？', a: '每秒 30 万公里', at: 0 },
+    }).front).toBe('光速多快？');
+  });
+
+  it('quiz：逐题保留，标题取第一题题干', () => {
+    const d = wizardDraftOf(src, 'quiz', {
+      mode: 'quiz',
+      questions: [
+        { question: '甲乙', options: ['A', 'B'], correctIndices: [0] },
+        { question: '丁', options: ['C', 'D'], correctIndices: [1] },
+      ],
+    });
+    expect(d.questions.map((x) => x.question)).toEqual(['甲乙', '丁']);
+    expect(d.title).toBe('甲乙');
+  });
+
+  it('cloze：挖空文本与答案原样保留', () => {
+    const d = wizardDraftOf(src, 'cloze', {
+      mode: 'cloze',
+      cloze: { text: '光速约 {{1}}', blanks: ['30 万公里'], at: 0 },
+    });
+    expect(d.cloze?.text).toBe('光速约 {{1}}');
+    expect(d.cloze?.blanks).toEqual(['30 万公里']);
+  });
+
+  it('写回内容时按方式落到对应字段', () => {
+    const flash = wizardDraftOf(src, 'flashcard', { mode: 'flashcard', qa: { q: '问', a: '答', at: 0 } });
+    expect(wizardDraftToContent({ ...flash, front: '新问' })).toMatchObject({
+      mode: 'flashcard',
+      qa: { q: '新问', a: '光速约每秒 30 万公里' },
+    });
+    const cloze = wizardDraftOf(src, 'cloze', { mode: 'cloze' });
+    expect(wizardDraftToContent(cloze).mode).toBe('cloze');
   });
 });

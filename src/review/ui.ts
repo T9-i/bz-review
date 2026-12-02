@@ -31,7 +31,7 @@ import { setTooltip, TFile, type App } from 'obsidian';
 import { topifyZ, allocZ } from '../core/z-order';
 import { bindMaskDismiss } from '../core/mask-dismiss';
 import { trapPanelFocus } from '../core/ui/focus-trap';
-import { notice, notify, notifyUndo, notifySaveError } from '../core/notice';
+import { notice, notifyUndo, notifySaveError } from '../core/notice';
 import { openFlowDialog } from '../core/flow-dialog';
 import { escManager } from '../core/esc-manager';
 import { getSettings, tryGetSettings, panelSizePersist, saveSettings } from '../core/settings-provider';
@@ -40,8 +40,7 @@ import { openAnnouncementDialog } from './ui/announcement-dialog';import { creat
 import { isMobileEnv } from '../core/mobile';
 import { uiEmpty, mountIcons, uiResizable } from '../core/ui';
 import { openVideoTutorial } from './ui/links-bridge';
-import { pickModeModal } from './mode-picker';
-import { WIZARD_MODES, modeLabelOf, type WizardMode } from './card-wizard-model';
+import { createKindOfCard } from './manual-card';
 import { DEFAULT_W } from './fsrs';
 import type { ReviewItem } from './data';
 import { ReviewDataManager } from './data';
@@ -1836,71 +1835,35 @@ export class UIManager {
   }
 
   /**
-   * 「重新生成 AI 内容」的唯一入口（右键抽屉 / 卡片管理器行内按钮共用）。
+   * 「重新生成」的唯一入口（右键抽屉 / 卡片管理器行内按钮共用）。
    *
-   * 2026-11-19 用户口径：点了重新生成也要先把新题面摆出来确认，确认后才替换。
-   * 所以这里三步走——生成草稿（进度通知）→ 确认页 → 确认后写盘；取消则卡上
-   * 一个字节都不动。生成与结果各一条通知，进度先收起再出结果，不再两条叠着。
+   * 按卡的类型分流（2026-12-02 用户口径）：
+   *   · 划线 / 笔记卡：直接进统一制卡流程的「四选一」；
+   *   · 创建面板做的卡：回到创建面板，按卡型展示原来的文字 / 媒体 / 图片遮挡，
+   *     让用户重新编辑；文字改完仍走统一制卡流程确认，媒体与遮挡原地保存。
+   * 两条路共用一个界面：制卡流程只有一套，不再另开确认窗。
    */
   private async regenerateWithConfirm(item: ReviewItem): Promise<void> {
-    /* 先选题再生成：与「加入复习」同一套四选一卡片，取消则一个字节不动。
-       2026-12-01：AI 引导挪到「真的没生成出来」之后——换方式且旧题面还在时
-       根本不碰模型，没配 AI 的用户也该能秒切。 */
-    const current = item.card?.mode ?? 'flashcard';
-    const seed = (WIZARD_MODES as readonly string[]).includes(current)
-      ? (current as WizardMode)
-      : 'flashcard';
-    const mode = await pickModeModal({
-      title: t('ui.regenTitle'),
-      lead: t('ui.regenBody'),
-      mode: seed,
-    });
-    if (!mode) return;
-
-    /* 进度只在真要生成时才弹：换方式且旧题面还在时不打模型，不该闪一条「正在生成」。 */
-    const progressRef: { handle: ReturnType<typeof notify> | null } = { handle: null };
-    const { generateCardRegenerateDraft, applyCardRegenerateDraft } = await import('./index');
-    const entry = await generateCardRegenerateDraft(item.filePath, mode, () => {
-      progressRef.handle = notify(t('ui.regenBusy'), { type: 'progress' });
-    });
-    progressRef.handle?.hide();
-    if (!entry) {
-      /* 生成失败才需要 AI：没配就引导一次，配了就直接报失败 */
-      const { aiReadyOrGuide } = await import('./ai-guide');
-      if (!(await aiReadyOrGuide(t('ui.regenNeedsAi')))) return;
-      notify(t('ui.regenFailed'), { type: 'warning' });
+    const card = item.card;
+    if (!card) return;
+    const kind = createKindOfCard(card);
+    const { openCardWizardForRegen } = await import('./index');
+    if (!kind) {
+      openCardWizardForRegen(this.app, card, { after: () => this.refreshPanel() });
       return;
     }
-
-    /* 换方式且卡上已经有这种方式的题面：不弹确认页，直接切过去（2026-12-01「秒切换」） */
-    if (entry.reused) {
-      const ok = await applyCardRegenerateDraft(entry);
-      notify(
-        ok ? t('ui.modeSwitched', { mode: modeLabelOf(mode) }) : t('ui.regenFailed'),
-        { type: ok ? 'success' : 'warning' },
-      );
-      if (ok) await this.refreshPanel();
-      return;
-    }
-
-    const { confirmRegenerated } = await import('./card-flow');
-    const res = await confirmRegenerated({
-      item,
-      mode,
-      draft: entry.draft,
-      /* 确认页里再点「重新生成」：只换草稿，仍然不写盘 */
-      regenerate: async () =>
-        (await generateCardRegenerateDraft(item.filePath, mode))?.draft ?? null,
-    });
-    if (!res.ok) return;
-
-    const draft = { ...entry.draft };
-    if (res.qa) draft.qa = { q: res.qa.q, a: res.qa.a, at: Date.now() };
-    if (res.cloze) draft.cloze = { ...res.cloze, at: Date.now() };
-    if (res.questions) draft.questions = res.questions;
-    const ok = await applyCardRegenerateDraft({ ...entry, draft });
-    notify(ok ? t('ui.regenDone') : t('ui.regenFailed'), { type: ok ? 'success' : 'warning' });
-    if (ok) await this.refreshPanel();
+    const { openCreateCardPanel } = await import('./create-card-ui');
+    openCreateCardPanel(this.app, {
+      deliver: () => { /* 编辑态不走新增交付 */ },
+      deliverEdit: (target, text) => {
+        openCardWizardForRegen(this.app, target, {
+          textOverride: text,
+          after: () => this.refreshPanel(),
+        });
+      },
+      afterAdd: () => this.refreshPanel(),
+      focusAfterAdd: (key) => this.focusCardKey(key),
+    }, card);
   }
 
   private async openDrawer(item: ReviewItem, x: number, y: number): Promise<void> {

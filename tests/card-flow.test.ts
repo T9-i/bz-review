@@ -1,12 +1,13 @@
 /**
- * 「开卡前先看一眼」已删除（2026-11-20 用户拍板）。
+ * 制卡流程只有一套（2026-12-02 用户口径）。
  *
- * 这条反馈要的是：划线卡设置页不再有那个开关，点开卡片也不再先弹确认框，
- * 相关判定/弹窗代码随之退役。重新生成后的确认（confirmRegenerated）是另一个
- * 功能，照常保留——这里只守「开卡前确认已彻底移除、重新生成确认没被误删」。
+ * 以前「重新生成」另开一个确认窗（card-flow.ts），和创建卡片那套
+ * （card-wizard.ts）是两套界面、两条流程。用户要求所有制卡 / 改卡都走创建
+ * 那一套：划线 / 笔记卡直接四选一；创建面板做的卡回到创建面板按类型编辑。
+ * 这里守「旧确认窗已退役、重新生成接回统一制卡流程」。
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
@@ -23,15 +24,27 @@ describe('开卡前确认已删除（划线卡「开卡前先看一眼」）', (
     expect(ui).not.toContain('confirmBeforeRound');
     expect(ui).not.toContain('needsCardConfirm');
   });
+});
 
-  it('card-flow.ts 不再导出开卡前那两个判定/弹窗', () => {
-    const flow = read('src/review/card-flow.ts');
-    expect(flow).not.toContain('export function needsCardConfirm');
-    expect(flow).not.toContain('export async function confirmBeforeRound');
+describe('重新生成接回统一制卡流程', () => {
+  it('旧的独立确认窗已退役', () => {
+    expect(existsSync(resolve(process.cwd(), 'src/review/card-flow.ts'))).toBe(false);
+    expect(read('src/review/ui.ts')).not.toContain('confirmRegenerated');
+    expect(read('src/review/mode-picker.ts')).not.toContain('pickModeModal');
   });
 
-  it('重新生成后的确认（confirmRegenerated）仍在，没被一刀切删掉', () => {
-    expect(read('src/review/card-flow.ts')).toContain('export async function confirmRegenerated');
-    expect(read('src/review/ui.ts')).toContain('confirmRegenerated');
+  it('划线 / 笔记卡进四选一，创建面板做的卡回创建面板', () => {
+    const ui = read('src/review/ui.ts');
+    expect(ui).toContain('openCardWizardForRegen');
+    expect(ui).toContain('openCreateCardPanel');
+    expect(ui).toContain('createKindOfCard');
+    expect(read('src/review/index.ts')).toContain('export function openCardWizardForRegen');
+  });
+
+  it('统一制卡流程能改原卡，不再只支持新增', () => {
+    const wiz = read('src/review/card-wizard.ts');
+    expect(wiz).toContain('target?: CardWizardTarget');
+    expect(wiz).toContain('generateTarget');
+    expect(wiz).toContain('wizardDraftToContent');
   });
 });

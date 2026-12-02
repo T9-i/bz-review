@@ -13,6 +13,7 @@
 
 /** 没加进去的原因：已在计划中 / 文件不存在 */
 import type { CardMode } from './card-mode';
+import type { ReviewCard } from './data';
 
 export type ReviewAddReason = 'exists' | 'notFound';
 
@@ -174,6 +175,8 @@ export interface ReviewPlanApi {
   addCards(cards: ReviewCardInput[]): Promise<ReviewAddSummary>;
   /** 移出一张划线卡 */
   removeCard(key: string): Promise<boolean>;
+  /** 原地更新一张卡的字段（编辑创建面板做的卡；key 与排期不变） */
+  updateCard(key: string, patch: Partial<ReviewCard>): Promise<boolean>;
   /** 批量查现状（一趟读盘）；返回顺序与入参一致 */
   statusOf(paths: string[]): Promise<ReviewNoteStatus[]>;
   /** 划线卡额度预知（无限额时 limit/remaining 是 Infinity） */

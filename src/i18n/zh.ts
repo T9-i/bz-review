@@ -440,6 +440,7 @@ export const ZH = {
 
   /* ── 卡片向导 ────────────────────────────────────────────── */
   'wiz.new': '新增',
+  'wiz.update': '修改',
   'wiz.inPlan': '已在计划',
   'wiz.overLimit': '超出上限',
   'wiz.pickError': '挑内容的时候出错了，稍后再试一次',
@@ -459,6 +460,7 @@ export const ZH = {
   'wiz.allSkipped': '这 {n} 条都已经在复习计划里，不会重复加入。',
   'wiz.nothingHint': '没有可加入的内容——先划几笔，或换一段试试。',
   'wiz.confirmHint': '题面确认后才进复习计划，之后按它复习。',
+  'wiz.updateHint': '确认后才覆盖原卡上的题面；取消一个字节不动。',
   'wiz.generating': '正在出题（{done}/{total}）',
   'wiz.fallback': '这张 AI 没生成出来，先用本地兜底出了一版。点下面「重新生成」再试一次。',
   'wiz.regenerating': '正在重新生成这一张…',
@@ -514,8 +516,6 @@ export const ZH = {
   'add.manualHint': '写点要记住的内容，下一步选复习方式、确认题面后加入计划。',
   'add.manualPlaceholder': '例如：光速约每秒 30 万公里，绕地球一圈约 7.5 圈。',
   'add.createCard': '创建',
-  'add.chars': '{n} / {limit} 字{clipped}',
-  'add.clippedNote': '（超出部分会被截掉）',
   'add.alreadyIn': '这段文字已经在复习计划里了',
 
   /* ── 创建面板：三种卡型 ──────────────────────────────────── */
@@ -524,6 +524,11 @@ export const ZH = {
   'create.mode.occl': '图片遮挡',
   'create.textHint': '写点要记住的内容，下一步选复习方式、确认题面后加入计划。',
   'create.direct': '这张卡不经过 AI，选完直接入库',
+  'create.editTitle': '编辑卡片',
+  'create.editHint': '改完直接保存，原卡的复习记录和排期不动',
+  'create.saveEdit': '保存修改',
+  'create.saved': '已保存修改',
+  'create.saveFailed': '没保存上，稍后再试一次',
   'create.media.hint': '图片和音频直接嵌在卡上。媒体卡不经过 AI 出题，复习时先看 / 先听，再揭示你写的说明。',
   'create.media.images': '图片（可多张）',
   'create.media.audio': '音频（可选）',
@@ -1674,7 +1679,7 @@ export const ZH = {
   'mgr.suspendSr': '挂起',
   'mgr.removeSr': '移出复习',
   'mgr.moreSr': '更多操作',
-  'mgr.regen': '重新生成 AI 内容',
+  'mgr.regen': '重新生成',
   'mgr.media': '配置媒体与图片',
   'mgr.template': '自定义卡片模板',
   'mgr.reverse': '生成反向卡',

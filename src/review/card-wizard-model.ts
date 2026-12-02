@@ -10,6 +10,7 @@
 import type { CardMode } from './card-mode';
 import type { ReviewCardInput } from './reader-api';
 import type { QuizQuestion } from './quiz-core/manager';
+import type { CardContentDraft } from './card-ai';
 import { t as tr, type MsgKey } from '../i18n/strings';
 
 /** 统一弹窗里可选的方式（其余方式老卡照常复习，但不再从这里新造） */
@@ -79,6 +80,74 @@ export interface WizardDraft {
   cloze: { text: string; blanks: string[] } | null;
   /** AI 没生成出来，这张用的是原文 / 规则兜底（卡上要提示「重试这一张」） */
   aiFailed?: boolean;
+}
+
+/** 制卡来源的纯数据形状（CardWizardSource 与之结构一致） */
+export interface WizardDraftSource {
+  key: string;
+  bookTitle: string;
+  chapterTitle?: string;
+  text: string;
+  aiText?: string;
+  comment?: string;
+  backlink?: string;
+  sourceNote?: { path: string; from: number; to: number };
+}
+
+/** 已生成的一版内容 → 确认页草稿（创建与「重新生成」共用这一套转换） */
+export function wizardDraftOf(
+  src: WizardDraftSource,
+  mode: WizardMode,
+  content: CardContentDraft,
+): WizardDraft {
+  const d: WizardDraft = {
+    key: src.key,
+    bookTitle: src.bookTitle,
+    text: src.text,
+    mode,
+    front: '',
+    title: '',
+    questions: [],
+    cloze: null,
+  };
+  if (src.aiText) d.aiText = src.aiText;
+  if (src.chapterTitle) d.chapterTitle = src.chapterTitle;
+  if (src.comment) d.comment = src.comment;
+  if (src.backlink) d.backlink = src.backlink;
+  if (src.sourceNote) d.sourceNote = src.sourceNote;
+  if (mode === 'plain') return d;
+
+  if (mode === 'flashcard') {
+    d.front = String(content.qa?.q ?? '').trim() || clipTitle(plainHeadOf(src.text), 60);
+    return d;
+  }
+  if (mode === 'quiz') {
+    d.questions = content.questions ?? [];
+    d.title = clipTitle(d.questions[0]?.question ?? '');
+    return d;
+  }
+  const cloze = content.cloze ?? { text: src.text, blanks: [] };
+  d.cloze = cloze.blanks.length
+    ? { text: cloze.text, blanks: [...cloze.blanks] }
+    : { text: src.text, blanks: [] };
+  return d;
+}
+
+/** 确认页草稿 → 写回原卡的内容（挖空已由确认页写回 d.cloze） */
+export function wizardDraftToContent(d: WizardDraft): CardContentDraft {
+  const at = Date.now();
+  if (d.mode === 'flashcard') {
+    const q = String(d.front ?? '').trim();
+    return { mode: 'flashcard', qa: q ? { q, a: d.text, at } : undefined };
+  }
+  if (d.mode === 'quiz') return { mode: 'quiz', questions: d.questions };
+  if (d.mode === 'cloze') {
+    return {
+      mode: 'cloze',
+      cloze: d.cloze ? { text: d.cloze.text, blanks: [...d.cloze.blanks], at } : undefined,
+    };
+  }
+  return { mode: 'plain' };
 }
 
 /**
@@ -177,7 +246,7 @@ export function draftToInput(d: WizardDraft): ReviewCardInput {
   return p;
 }
 
-export type WizardState = 'new' | 'exists' | 'over';
+export type WizardState = 'new' | 'exists' | 'over' | 'update';
 
 /**
  * 确认题面时先标出「已在计划 / 超出上限」（增强 4）。
