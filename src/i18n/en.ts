@@ -1451,6 +1451,7 @@ export const EN: Record<MsgKey, string> = {
 
   /* ── Panel: top tabs ─────────────────────────────────────── */
   'nav.create': 'Create',
+  'nav.queue': 'Queue',
   'nav.manager': 'Manage',
   'nav.arch': 'Completed',
   'nav.stats': 'Stats',

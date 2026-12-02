@@ -17,51 +17,61 @@
   /* 移动端全屏（issue 254 迭代）：钉满视口，不受内容高度收缩（原 max-height:100% 短内容时缩成悬浮卡） */
   #bzrv-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
 }
-/* 独立界面顶部的页签（2026-12-02 二改，Reader 形制）：
-   只留 复习 / 管理 / 已完成，各带图标；选中态是一块浅底凸起的小片，不再只靠字色。
-   头栏底色压深一档，凸起片才有对比；日期副题整块撤掉。 */
-#bzrv-popup .bzrv-panel-head { background: var(--bzrv-surface-0); }
+/* 独立界面顶部的页签（2026-12-02 三改，Reader 形制）：
+   只留 队列 / 管理 / 已完成，各带图标；头栏不上底色，也不再用浅底凸起的小片。
+   选中态是贴着页签底边的 2px 强调色下划线，页签条整体下沉 1px，
+   让下划线与头栏那条 1px 底线刚好重叠成一条线（Reader 的 .bzs-stunav 同法）。 */
 .bzrv-stutab {
   position: relative;
   appearance: none;
-  border: 1px solid transparent;
+  border: 0;
   background: none;
   cursor: pointer;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: var(--bzrv-radius-ctl);
-  font-size: var(--bzrv-font-label);
+  height: auto;
+  padding: 8px 2px 12px;
+  border-radius: 0;
+  font-size: var(--bzrv-font-body);
   font-weight: var(--bzrv-weight-medium);
   color: var(--bzrv-text-3);
   display: inline-flex;
   align-items: center;
   gap: 6px;
   letter-spacing: 0;
-  transition: color var(--bzrv-dur-base) var(--bzrv-ease-out),
-              background-color var(--bzrv-dur-base) var(--bzrv-ease-out);
+  transition: color var(--bzrv-dur-base) var(--bzrv-ease-out);
 }
 @media (hover: hover) {
-  .bzrv-stutab:hover { color: var(--bzrv-text-2); background: var(--bzrv-surface-hover); }
+  .bzrv-stutab:hover {
+    color: var(--bzrv-text-2);
+    background: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .bzrv-stutab.is-on:hover { color: var(--bzrv-text-1); background: none; }
 }
 .bzrv-stutab.is-on {
   color: var(--bzrv-text-1);
   font-weight: var(--bzrv-weight-semibold);
-  background: var(--bzrv-surface-2);
-  /* 凸起片只留一条 4% 的内描边（原型同款），用实边框会变成分段控件 */
-  border-color: transparent;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .06), inset 0 0 0 1px color-mix(in srgb, var(--bzrv-text-1) 4%, transparent);
+}
+.bzrv-stutab.is-on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--bzrv-accent);
 }
 .bzrv-stutab:focus-visible { outline: 2px solid var(--bzrv-brand); outline-offset: 2px; }
-.bzrv-stutab .bzrv-stutab-ic { width: 15px; height: 15px; opacity: .72; flex-shrink: 0; }
+.bzrv-stutab .bzrv-stutab-ic { width: 16px; height: 16px; opacity: .72; flex-shrink: 0; }
 .bzrv-stutab.is-on .bzrv-stutab-ic { opacity: 1; }
-/* 页签与右侧图标同一底线：都距头栏底边 9px（图标钮的 --bzrv-head-act-pb） */
+/* 页签条沉到头顶底线：-1px 让选中页签的下划线正好压住 1px 底线 */
 .bzrv-head-tabs {
-  display: flex; align-items: center; gap: 2px; flex-shrink: 0;
-  padding-bottom: var(--bzrv-head-act-pb, 9px);
+  display: flex; align-items: flex-end; gap: 22px; flex-shrink: 0;
+  margin-bottom: -1px; padding-bottom: 0;
 }
 @media (max-width: 768px) {
-  .bzrv-head-tabs { gap: 0; padding-bottom: 0; }
-  .bzrv-head-tabs .bzrv-stutab { height: 28px; padding: 0 8px; font-size: 13px; }
+  .bzrv-head-tabs { gap: 14px; margin-bottom: -1px; padding-bottom: 0; }
+  .bzrv-head-tabs .bzrv-stutab { height: auto; padding: 6px 2px 8px; font-size: 13px; }
   .bzrv-head-tabs .bzrv-stutab-ic { width: 14px; height: 14px; }
 }
 /* 头行四颗图标里的「创建」：品牌色常亮，表示它是这一排里的主操作 */

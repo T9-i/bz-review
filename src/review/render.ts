@@ -214,13 +214,14 @@ export function panelHeadBtnsHtml(activePage?: string | null, opts?: { embed?: b
 <button data-act="settings" class="bzrv-icon-btn${on('settings')}"><span class="bzrv-sr-only">${t('more.settings')}</span>${iconSpan('settings', 'bzrv-q-ic')}</button>`;
 }
 
-/** 顶部页签：复习 / 管理 / 已完成。
- *  2026-12-02（二改）用户口径：只留三个带图标的页签；创建升成右侧图标，
- *  统计收进「更多」，日期副题整块去掉。顺序是用户定的，挪动前先问。 */
+/** 顶部页签：队列 / 管理 / 已完成。
+ *  2026-12-02（三改）用户口径：第一个页签的文字由「复习」改成「队列」，
+ *  仍只留三个带图标的页签；创建在右侧图标，统计在「更多」。
+ *  顺序是用户定的，挪动前先问。 */
 export const HEAD_TABS = ['home', 'manager', 'arch'] as const;
 export type HeadTab = (typeof HEAD_TABS)[number];
 
-/** 页签图标（lucide 名）：复习=回环箭头、管理=宫格、已完成=带勾文件夹 */
+/** 页签图标（lucide 名）：队列=回环箭头、管理=宫格、已完成=带勾文件夹 */
 const TAB_ICON: Record<HeadTab, string> = {
   home: 'rotate-ccw',
   manager: 'layout-grid',
@@ -233,7 +234,7 @@ function headTabsHtml(activePage?: string | null): string {
     return activePage === tab ? ' is-on' : '';
   };
   const label: Record<HeadTab, string> = {
-    home: t('ribbon.review'),
+    home: t('nav.queue'),
     manager: t('nav.manager'),
     arch: t('nav.arch'),
   };
@@ -245,8 +246,9 @@ function headTabsHtml(activePage?: string | null): string {
 /**
  * 面板头行（主列表与内置页共用）。
  *
- * 2026-12-02 用户拍板（二改）：页签只留「复习、管理、已完成」三项并各带图标，
- * 日期副题去掉；右侧四颗图标 = 创建 / 筛选 / 更多 / 设置，悬停出 Obsidian 原生提示。
+ * 2026-12-02 用户拍板（三改）：页签只留「队列、管理、已完成」三项并各带图标，
+ * 头栏去掉底色，选中态改成与头栏底线重叠的下划线；日期副题去掉；
+ * 右侧四颗图标 = 创建 / 筛选 / 更多 / 设置，悬停出 Obsidian 原生提示。
  * 嵌入 bz-reader 时整条页签由宿主画，这里按 .bzrv-head-tabs 整体收起。
  */
 export function panelHeadHtml(opts: { activePage?: string } = {}): string {

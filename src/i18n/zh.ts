@@ -1464,6 +1464,7 @@ export const ZH = {
 
   /* ── 复习面板：顶部页签 ──────────────────────────────────── */
   'nav.create': '创建',
+  'nav.queue': '队列',
   'nav.manager': '管理',
   'nav.arch': '已完成',
   'nav.stats': '统计',
