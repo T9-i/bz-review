@@ -51,9 +51,7 @@ describe('嵌入动作栏 · 头行图标 HTML', () => {
     expect(menu).toContain('批量选择');
     expect(menu).toContain('关闭');
     const html = queueViewHtml([], {});
-    const footer = html.slice(html.indexOf('bzrv-q-footer'));
-    expect(footer).not.toContain('data-act="batch"');
-    expect(footer).not.toContain('data-act="create"');
+    expect(html).not.toContain('bzrv-q-footer');
   });
 
   it('头行图标有 sr-only 可读名，菜单项用真实文本，HTML 不挂悬停气泡属性', () => {

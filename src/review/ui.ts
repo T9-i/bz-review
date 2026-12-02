@@ -644,6 +644,7 @@ export class UIManager {
    *  翻篇/冲刺回收等一切刷新不再把滚位打回顶部、不再丢键盘焦点。 */
   renderEntries(items: ReviewItem[]): void {
     if (this.sprint) return;
+    this.popup?.classList.toggle('bzrv-queue-page', !this.page);
     const container = this.entriesContainer;
     if (!container) return;
     this.destroyAutoLists();
@@ -2302,6 +2303,7 @@ export class UIManager {
     this.sprint = null;
     prevSprint?.destroy();
     this.cardSession?.destroy();
+    this.popup?.classList.remove('bzrv-queue-page');
     const { reviewApp } = await import('./app');
     const mode = cardModeOf();
     /* 生成完把卡的最新内容换进队列——否则界面还拿着进会话时的旧卡（问答/挖空/题库都是空的） */
@@ -2402,6 +2404,7 @@ export class UIManager {
     const old = this.sprint;
     this.sprint = null;
     old?.destroy();
+    this.popup?.classList.remove('bzrv-queue-page');
     this.sprint = new SprintSession({
       app: this.app,
       host: container,

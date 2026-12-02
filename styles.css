@@ -6298,6 +6298,16 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-q-col-head:is([data-bzrv], [data-bzrv] *) { position: sticky; top: 0; z-index: 1; background: var(--bzrv-surface-1); }
   .bzrv-q-strip:is([data-bzrv], [data-bzrv] *) { padding: 8px var(--bzrv-page-x) 10px; }
   .bzrv-q-cols:is([data-bzrv], [data-bzrv] *) { padding: 0 var(--bzrv-page-x) var(--bzrv-space-md); }
+  /* 队列页不再用面板壳的底部让位：滚动区自己伸到导航栏后面，末条靠
+     --bzrv-bottom-gap 垫出安全距离；没有底栏时也不会在底部留一整条白带。 */
+  .bzrv-panel-frame.bzrv-queue-page:is([data-bzrv], [data-bzrv] *) { padding-bottom: 0; }
+  .bzrv-panel-frame.bzrv-queue-page .bzrv-q-cols:is([data-bzrv], [data-bzrv] *) {
+    padding-bottom: calc(var(--bzrv-bottom-gap, 0px) + var(--bzrv-space-md));
+  }
+  /* 归档「返回队列」/ 已移出恢复等动作底栏仍保留：整条抬到导航栏上方。 */
+  .bzrv-panel-frame.bzrv-queue-page .bzrv-q-footer:is([data-bzrv], [data-bzrv] *) {
+    margin-bottom: var(--bzrv-bottom-gap, 0px);
+  }
   /* 底栏不再自己让 56px：面板壳已按实测的 --bzrv-bottom-gap 让过一次，
      这里只留 8px 呼吸，否则「累计/连续」会被顶到导航栏上方一大截。 */
   .bzrv-q-footer:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-sm) var(--bzrv-page-x) var(--bzrv-space-sm); }
