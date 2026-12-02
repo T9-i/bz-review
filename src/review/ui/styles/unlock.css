@@ -106,3 +106,24 @@
   padding: 12px 20px;
   justify-content: flex-end;
 }
+
+/* 手机档：对照表字号抬到可读，底栏按钮 44 高；弹窗贴底并让开原生导航栏 */
+@media (max-width: 768px) {
+  .bzrv-overlay-popup.bzs-unlock-modal {
+    position: fixed;
+    top: auto;
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    max-height: calc(100dvh - 24px);
+  }
+  .bzs-unlock { font-size: var(--bzrv-font-meta); }
+  .bzs-unlock-sub { font-size: var(--bzrv-font-caption); }
+  .bzs-plan-head small,
+  .bzs-plan-row > span em { font-size: var(--bzrv-font-caption); }
+  .bzs-btn { min-height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); }
+  .bzrv-overlay-popup.bzs-unlock-modal .bzs-unlock-foot {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+}

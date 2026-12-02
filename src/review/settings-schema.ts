@@ -392,6 +392,7 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
             name: t('settings.lic.status'),
             render: (body, ctx) => {
               const setting = new Setting(body).setName(t('settings.lic.status'));
+              setting.settingEl.addClass('bzrv-setting-stack');
               const state = setting.controlEl.createSpan({ cls: 'bzrv-license-state' });
               const acts = setting.controlEl.createDiv({ cls: 'bzrv-license-acts' });
               /* 核对 / 下载新版两颗动作按钮：按当前处境显隐，位置在状态句右侧。 */
@@ -463,6 +464,7 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
             visibleWhen: () => currentLicenseCode() !== '',
             render: (body, ctx) => {
               const setting = new Setting(body).setName(t('settings.lic.lastCheck'));
+              setting.settingEl.addClass('bzrv-setting-stack');
               const text = setting.controlEl.createSpan({ cls: 'bzrv-license-state' });
               const retryBtn = setting.controlEl.createEl('button', {
                 cls: 'bzrv-btn',
@@ -524,6 +526,7 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
             name: t('settings.lic.code'),
             render: (body, ctx) => {
               const setting = new Setting(body).setName(t('settings.lic.code'));
+              setting.settingEl.addClass('bzrv-setting-stack');
               const wrap = setting.controlEl.createDiv({ cls: 'bzrv-license-code' });
               const input = wrap.createEl('input', {
                 type: 'text',

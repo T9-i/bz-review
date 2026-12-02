@@ -170,6 +170,50 @@
   }
 }
 
+/* ── 手机端七档字号阶梯（≤768px，2026-12-02 统一设计）──
+   桌面档（11/12/13/14/15/17/20）在手机上整体偏小：同一屏里 10px 和 16px 混排，
+   头栏 13px、管理页 9.5px 都要凑近看。这里只改**手机档**，桌面逐像素不变：
+
+     caption  13  角标/日期/计数/说明（原 9~11）
+     meta     14  辅助行/标签/统计小字（原 10.5~12）
+     label    15  控件/列表主信息/页签（原 11~13）
+     body     16  正文/卡片标题（原 14~16）
+     emphasis 18  区块标题/结果篇名（原 15~18）
+     title    21  页面标题/大数字（原 17~20）
+     display  26  结算数字/主展示（原 20~22）
+
+   档距越往上越大（+1 / +1 / +1 / +2 / +3 / +5），保持单调、不出现同层两种字号。
+   间距/控件同步抬到 4px 栅格与 44px 触控档；语义变量供域内直接消费。 */
+@media (max-width: 768px) {
+  :root {
+    --bzrv-font-caption: 13px;
+    --bzrv-font-meta: 14px;
+    --bzrv-font-label: 15px;
+    --bzrv-font-body: 16px;
+    --bzrv-font-emphasis: 18px;
+    --bzrv-font-title: 21px;
+    --bzrv-font-display: 26px;
+
+    --bzrv-control-h: 44px;
+    --bzrv-control-h-sm: 30px;
+    --bzrv-control-h-md: 36px;
+    --bzrv-control-h-lg: 46px;
+    --bzrv-icon-btn-w: 40px;
+    --bzrv-icon-btn-h: 40px;
+    --bzrv-icon-btn-lg: 44px;
+
+    /* 页面节奏：左右 16 / 上下 12 / 卡内 14×12 / 段间 16 / 行间 8 */
+    --bzrv-page-x: 16px;
+    --bzrv-page-y: 12px;
+    --bzrv-card-pad-x: 14px;
+    --bzrv-card-pad-y: 12px;
+    --bzrv-stack-gap: 8px;
+    --bzrv-section-gap: 16px;
+    --bzrv-row-min-h: 48px;
+    --bzrv-touch-min: 44px;
+  }
+}
+
 /* ── 暗色（默认）── */
 /* 只声明 --bzrv-* 变量：变量名已带私有前缀，宿主和其它插件读不到也写不进来，
    所以选择器保持 .theme-dark（要命中 body 上的主题类）不构成污染。

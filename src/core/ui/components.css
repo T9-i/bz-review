@@ -3930,3 +3930,111 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
 @media (hover: hover) {
   .bzrv-tut-cover:hover { border-color: var(--bzrv-brand); }
 }
+
+/* ═══════════ 手机端组件档（≤768px，2026-12-02 统一设计） ═══════════
+   字号走 tokens.css 的七档阶梯；这里只补几何：控件抬到 40/44 触控档、
+   菜单/列表行 ≥44、弹窗收边距、徽标/分段/统计卡随字号同步。
+   桌面不生效；域内不再逐页重写这些数字。 */
+@media (max-width: 768px) {
+  .bzrv-btn {
+    padding: 0 18px;
+    gap: 8px;
+  }
+  .bzrv-btn .bzrv-ic { width: 16px; height: 16px; }
+  .bzrv-btn--sm { min-height: 32px; padding: 0 12px; }
+  .bzrv-btn--lg { padding: 0 22px; }
+  .bzrv-btn--icon { width: var(--bzrv-control-h); }
+
+  .bzrv-icon-btn .bzrv-ic { width: 18px; height: 18px; }
+  .bzrv-icon-btn--lg { width: var(--bzrv-icon-btn-lg); height: var(--bzrv-icon-btn-lg); }
+
+  .bzrv-chip { height: 30px; padding: 0 13px; gap: 5px; }
+  .bzrv-chip .bzrv-ic, .bzrv-chip-ic { width: 14px; height: 14px; }
+  .bzrv-chip-cnt { font-size: var(--bzrv-font-caption); }
+  .bzrv-chip-x { width: 22px; height: 22px; }
+  .bzrv-chip-x .bzrv-ic { width: 12px; height: 12px; }
+
+  .bzrv-badge { height: 20px; padding: 0 8px; }
+
+  .bzrv-input { padding: 0 12px; }
+  .bzrv-input-wrap .bzrv-input { padding-left: 34px; }
+  .bzrv-input-wrap > .bzrv-ic { left: 12px; width: 16px; height: 16px; }
+  textarea.bzrv-input { padding: 10px 12px; min-height: 96px; }
+  .bzrv-field { gap: 8px; margin-bottom: 8px; }
+  .bzrv-field-label { font-size: var(--bzrv-font-label); }
+  .bzrv-field-desc, .bzrv-field-error { font-size: var(--bzrv-font-caption); }
+
+  .bzrv-segmented { padding: 4px; }
+  .bzrv-segmented-btn { height: 34px; padding: 0 16px; font-size: var(--bzrv-font-label); }
+  .bzrv-choice { gap: 8px; }
+  .bzrv-choice-btn { min-height: 40px; padding: 0 16px; }
+
+  .bzrv-menu { min-width: 220px; padding: 6px; }
+  .bzrv-menu-item, .bzrv-popover-item {
+    min-height: 44px;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .bzrv-menu-item .bzrv-ic, .bzrv-popover-item .bzrv-ic { width: 16px; height: 16px; }
+  .bzrv-menu-sep { margin: 6px 8px; }
+  .bzrv-popover { padding: 6px; max-height: 46vh; }
+
+  .bzrv-tabs { gap: 4px; }
+  .bzrv-tab { min-height: 44px; padding: 10px 14px; }
+
+  .bzrv-dialog-head { margin-bottom: 16px; }
+  .bzrv-dialog-x:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; font-size: 18px; }
+  .bzrv-overlay-mask { padding: 12px; }
+  .bzrv-overlay-popup {
+    min-width: 0;
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: 88vh;
+    padding: 18px;
+    border-radius: var(--bzrv-radius-lg);
+  }
+
+  .bzrv-sheet {
+    max-height: 86vh;
+    padding: 0 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+  }
+  .bzrv-sheet-grip { margin: 10px auto 4px; }
+  .bzrv-sheet-head { padding: 8px 0 12px; }
+  .bzrv-sheet-act { min-height: 48px; padding: 12px 8px; }
+  .bzrv-sheet-act-ic { width: 24px; }
+  .bzrv-sheet-act-ic .bzrv-ic { width: 18px; height: 18px; }
+
+  .bzrv-stat { padding: 12px var(--bzrv-card-pad-x); gap: 4px; }
+  .bzrv-stat-label { font-size: var(--bzrv-font-meta); gap: 6px; }
+  .bzrv-stat-label .bzrv-ic { width: 14px; height: 14px; }
+  .bzrv-stat-num { font-size: var(--bzrv-font-title); margin-top: 2px; }
+  .bzrv-stat-hint { font-size: var(--bzrv-font-caption); white-space: normal; }
+
+  .bzrv-empty { padding: 40px 20px; gap: 10px; }
+  .bzrv-empty-ic { width: 40px; height: 40px; }
+  .bzrv-empty-note { max-width: 320px; font-size: var(--bzrv-font-meta); line-height: 1.7; }
+
+  .bzrv-rail-item { min-height: 44px; padding: 9px 10px; }
+  .bzrv-rail-label { font-size: var(--bzrv-font-caption); margin-top: 14px; }
+  .bzrv-mobstrip { gap: 8px; padding: 8px 12px; }
+  .bzrv-mobstrip-chip { height: 34px; padding: 0 13px; }
+  .bzrv-mobstrip-chip .bzrv-ic { width: 15px; height: 15px; }
+
+  .bzrv-search .bzrv-ic { width: 15px; height: 15px; left: 12px; }
+  .bzrv-search .bzrv-input { padding-left: 34px; }
+  .bzrv-search .bzrv-search-clear { right: 8px; padding: 6px; }
+
+  .bzrv-alert { padding: 12px 14px; gap: 10px; }
+  .bzrv-alert .bzrv-ic { width: 16px; height: 16px; }
+
+  .bzrv-tut-cover { padding: 14px; gap: 12px; }
+  .bzrv-tut-kicker { font-size: var(--bzrv-font-caption); }
+  .bzrv-tut-name { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-tut-play { width: 44px; height: 44px; }
+
+  /* 底部浮层让位：由 core/ui/bottom-gap 实测写 --bzrv-bottom-gap。
+     面板壳只让这一次；底栏/评级条不再各自叠 56/92 的写死值。 */
+  .bzrv-panel-frame {
+    padding-bottom: var(--bzrv-bottom-gap, 0px);
+  }
+}

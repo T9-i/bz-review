@@ -242,6 +242,12 @@ body.is-mobile .bzrv-ann-mask {
 }
 
 body.is-mobile .bzrv-ann-dialog {
+  position: fixed;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
   width: 100%;
   max-width: none;
   max-height: 92vh;
@@ -268,10 +274,17 @@ body.is-mobile .bzrv-ann-title {
   font-size: 28px;
 }
 
+body.is-mobile .bzrv-ann-kicker { font-size: var(--bzrv-font-caption); }
+body.is-mobile .bzrv-ann-seal { font-size: 11px; }
+body.is-mobile .bzrv-ann-summary,
+body.is-mobile .bzrv-ann-p { font-size: var(--bzrv-font-meta); line-height: 1.75; }
+body.is-mobile .bzrv-ann-link-text { font-size: var(--bzrv-font-meta); }
+body.is-mobile .bzrv-ann-foot .bzrv-btn { min-height: 44px; font-size: var(--bzrv-font-label); }
+
 body.is-mobile .bzrv-ann-body {
   gap: 12px;
 }
 
 body.is-mobile .bzrv-ann-foot {
-  padding: 10px 20px calc(92px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
 }

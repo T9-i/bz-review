@@ -850,6 +850,17 @@
     min-width: 16px;
     height: 16px;
   }
+
+  /* 手机档字号：标题 16 / 版本 21 / 正文 15 / 元信息 12–13 */
+  .bzs-chgn-mtitle { font-size: var(--bzrv-font-body); }
+  .bzs-chgn-mver { font-size: var(--bzrv-font-title); }
+  .bzs-chgn-mcur,
+  .bzs-chgn-mcnt { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-mdate,
+  .bzs-chgn-mdom { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-mblk-t { font-size: var(--bzrv-font-label); }
+  .bzs-chgn-mtxt { font-size: var(--bzrv-font-label); }
+  .bzs-chgn-mtools .bzs-chgn-support { font-size: var(--bzrv-font-meta); }
 }
 
 @keyframes bzs-chgn-sheet {

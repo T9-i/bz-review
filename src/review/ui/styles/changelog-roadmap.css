@@ -244,3 +244,34 @@
   color:var(--cc-ink-2);cursor:pointer;text-align:center;
 }
 .bzs-chgn-confirm-acts button.primary{color:var(--bzrv-on-accent);background:var(--cc-accent);border-color:var(--cc-accent)}
+
+/* ── 手机档字号与底距（≤768px，2026-12-02 统一设计） ──
+   路线图/反馈卡原来的 9–12.5px 在手机上不可读，统一抬到 12–15；
+   列表底部让位改读 --bzrv-bottom-gap，浮条与原生导航栏不叠。 */
+@media (max-width: 768px) {
+  .bzs-chgn-m .bzs-chgn-mini-stat,
+  .bzs-chgn-m .bzs-chgn-toolbtn { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-m .bzs-chgn-toolbtn { height: 36px; }
+  .bzs-chgn-m .bzs-chgn-tooln { font-size: 12px; }
+  .bzs-chgn-fbtitle,
+  .bzs-chgn-rmtitle,
+  .bzs-chgn-rmthemehd b { font-size: var(--bzrv-font-label); }
+  .bzs-chgn-fbdesc,
+  .bzs-chgn-fbreply { font-size: var(--bzrv-font-caption); line-height: 1.6; }
+  .bzs-chgn-fbmeta,
+  .bzs-chgn-rmmeta,
+  .bzs-chgn-fb,
+  .bzs-chgn-fbplugin,
+  .bzs-chgn-fbsrc,
+  .bzs-chgn-fbstate,
+  .bzs-chgn-prog small { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-fbempty,
+  .bzs-chgn-rmempty { font-size: var(--bzrv-font-meta); }
+  .bzs-chgn-m .bzs-chgn-rmlist,
+  .bzs-chgn-m .bzs-chgn-fblist {
+    padding-bottom: 140px;
+  }
+  .bzs-chgn-confirm-box h3 { font-size: var(--bzrv-font-emphasis); }
+  .bzs-chgn-confirm-box p { font-size: var(--bzrv-font-meta); }
+  .bzs-chgn-confirm-acts button { height: 44px; line-height: 42px; font-size: var(--bzrv-font-label); }
+}

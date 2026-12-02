@@ -527,3 +527,45 @@
     padding: 0 18px;
   }
 }
+
+/* ── 手机字号与底距（≤768px，2026-12-02 统一设计） ──
+   弹窗挂 body，底部让位读 body 级的 --bzrv-bottom-gap（bottom-gap.ts 实测），
+   不再用 88%/安全区猜导航栏高度。 */
+@media (max-width: 768px) {
+  /* 壳层桌面版是 fixed + translate 居中，手机要真正贴底；
+     底边让给原生导航栏，footer 再按实测 gap 抬高内容，避免正文悬在半空。 */
+  .bzs-sup-dialog {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 40px);
+    border-radius: 14px 14px 0 0;
+    border-bottom: 0;
+  }
+  .bzs-sup-kicker { font-size: var(--bzrv-font-caption); }
+  .bzs-sup-lead { font-size: var(--bzrv-font-meta); line-height: 1.8; }
+  .bzs-sup-ways { font-size: var(--bzrv-font-caption); }
+  .bzs-sup .bzs-sup-sponsor,
+  .bzs-sup .bzs-sup-star,
+  .bzs-sup .bzs-sup-exit-sep { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-list-hd b,
+  .bzs-sup-list-hd span { font-size: var(--bzrv-font-caption); }
+  .bzs-sup-who { font-size: var(--bzrv-font-label); }
+  .bzs-sup-no,
+  .bzs-sup-when { font-size: var(--bzrv-font-caption); }
+  .bzs-sup-amt { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-msg { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-empty { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-retry { height: 36px; font-size: var(--bzrv-font-meta); }
+  .bzs-sup-ft {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 22px;
+  }
+  .bzs-sup-note { font-size: var(--bzrv-font-caption); }
+  .bzs-sup .bzs-sup-done { height: 40px; font-size: var(--bzrv-font-label); }
+}

@@ -24,6 +24,8 @@
  * 「面板高度随键盘收缩」是两个诉求，未强行合并，避免动到小橘的行为单源。
  * ============================================================ */
 
+import { syncAllBottomGaps } from './ui/bottom-gap';
+
 /** --bzrv-vvh 在 :root 上的变量名（components.css 的 .bzrv-panel-mtop 消费） */
 export const VVH_VAR = '--bzrv-vvh';
 
@@ -33,6 +35,21 @@ const MIN_VVH = 120;
 type Cleanup = () => void;
 
 let cleanup: Cleanup | null = null;
+
+/** 底部让位的合帧句柄：visualViewport 在键盘动画里会连发，量一次就够 */
+let gapFrame = 0;
+
+/** 监听新面板挂到 body：面板打开时也重量一次让位（不只旋屏/键盘时）。 */
+let bodyObserver: MutationObserver | null = null;
+
+function scheduleBottomGaps(): void {
+  if (typeof window === 'undefined') return;
+  if (gapFrame) return;
+  gapFrame = window.requestAnimationFrame(() => {
+    gapFrame = 0;
+    syncAllBottomGaps();
+  });
+}
 
 /**
  * 同步一次可视视口高度到 `--bzrv-vvh`。
@@ -45,6 +62,8 @@ export function syncMobileViewport(): void {
   if (!h || h < MIN_VVH) return;
   // 写 px（不写 100vh 之类）：CSS 变量最终要被 calc() 消费，必须带单位且可结算
   document.documentElement.style.setProperty(VVH_VAR, `${Math.round(h)}px`);
+  // 键盘收放/旋屏会改可视视口，也会改底部浮层的相对位置：顺手重量一次让位
+  scheduleBottomGaps();
 }
 
 /**
@@ -67,9 +86,30 @@ export function bindMobileViewport(): Cleanup {
   // 兜底：个别内核 visualViewport 事件不全，window resize / orientationchange 也同步一次
   window.addEventListener('resize', syncMobileViewport);
   window.addEventListener('orientationchange', syncMobileViewport);
+  // 新面板挂到 body（做题练习、弹窗壳等）时也量一次：打开当下没有 resize 事件
+  if (typeof MutationObserver !== 'undefined') {
+    bodyObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (!(node instanceof HTMLElement)) continue;
+          if (node.matches('.bzrv-panel-frame') || node.querySelector('.bzrv-panel-frame')) {
+            scheduleBottomGaps();
+            return;
+          }
+        }
+      }
+    });
+    bodyObserver.observe(document.body, { childList: true });
+  }
   syncMobileViewport();
 
   cleanup = () => {
+    if (gapFrame) {
+      window.cancelAnimationFrame(gapFrame);
+      gapFrame = 0;
+    }
+    bodyObserver?.disconnect();
+    bodyObserver = null;
     removeEventListenerSafe(vv, 'resize', syncMobileViewport);
     removeEventListenerSafe(vv, 'scroll', syncMobileViewport);
     window.removeEventListener('resize', syncMobileViewport);

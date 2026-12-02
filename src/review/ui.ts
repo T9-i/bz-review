@@ -31,6 +31,7 @@ import { setTooltip, TFile, type App } from 'obsidian';
 import { topifyZ, allocZ } from '../core/z-order';
 import { bindMaskDismiss } from '../core/mask-dismiss';
 import { trapPanelFocus } from '../core/ui/focus-trap';
+import { syncBottomGap } from '../core/ui/bottom-gap';
 import { notice, notifyUndo, notifySaveError } from '../core/notice';
 import { openFlowDialog } from '../core/flow-dialog';
 import { escManager } from '../core/esc-manager';
@@ -462,6 +463,9 @@ export class UIManager {
     }
     this.motionBootPending = true; // 动效首屏编排由紧随的 renderEntries 消费
     await this.showQueue();
+    /* 面板刚挂上、内容刚渲染：量一次底部浮层让位（只写 --bzrv-bottom-gap，
+       几何归 CSS；原生页宿主里底部通常已经让开，量到 0 就不垫）。 */
+    requestAnimationFrame(() => syncBottomGap(this.popup));
     void this.maybeShowAnnouncement();
   }
 

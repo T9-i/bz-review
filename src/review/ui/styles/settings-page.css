@@ -972,3 +972,115 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
 @media (prefers-reduced-motion: reduce) {
   .bzrv-settings-content.bzs-set-page * { transition: none; }
 }
+
+/* ==================== 手机端设置页档（≤768px，2026-12-02） ====================
+   只改手机：字号跟 core 七档，行高/控件抬到 44 触控档，底部不再预埋 140px
+   （面板壳已按 --bzrv-bottom-gap 实测让位，设置页只留 24px 呼吸）。 */
+@media (max-width: 768px) {
+  .bzrv-settings-content.bzs-set-page {
+    --bzsp-fs-caption: 13px;
+    --bzsp-fs-mini: 14px;
+    --bzsp-fs-strong: 18px;
+    gap: 16px;
+    padding: 18px var(--bzrv-page-x) 24px;
+  }
+
+  .bzrv-settings-content .bzs-set-folds { gap: 10px; }
+
+  .bzrv-settings-content .bzs-foldhead {
+    gap: 12px;
+    padding: 14px 16px;
+    min-height: 56px;
+  }
+  .bzrv-settings-content .bzs-foldico {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .bzrv-settings-content .bzs-foldico svg { width: 18px; height: 18px; }
+  .bzrv-settings-content .bzs-foldtx { gap: 8px; }
+  .bzrv-settings-content .bzs-foldtx h3 { font-size: 17px; }
+  .bzrv-settings-content .bzs-foldsum { font-size: var(--bzsp-fs-caption); }
+  .bzrv-settings-content .bzs-foldnum { font-size: var(--bzsp-fs-caption); }
+  .bzrv-settings-content .bzs-foldchev svg { width: 17px; height: 17px; }
+  .bzrv-settings-content .bzs-foldpad { padding: 0 16px 16px; }
+
+  .bzrv-settings-content .bzs-setgrp .setting-item {
+    gap: 14px;
+    padding: 10px 0;
+    min-height: 52px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-info {
+    min-width: 0;
+    max-width: 52%;
+    gap: 4px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-name {
+    font-size: var(--bzrv-font-label);
+    line-height: 1.4;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-description {
+    font-size: var(--bzsp-fs-caption);
+    line-height: 1.55;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control input,
+  .bzrv-settings-content .bzs-setgrp .setting-item-control select,
+  .bzrv-settings-content .bzs-setgrp .setting-item-control textarea {
+    min-height: 40px;
+    padding: 9px 12px;
+    font: var(--bzrv-font-label) var(--bzsp-ui);
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control button {
+    min-height: 36px;
+    padding: 8px 14px;
+    font-size: var(--bzrv-font-meta);
+  }
+
+  .bzrv-settings-content .bzrv-pickdir-row .bzs-pickdir,
+  .bzrv-settings-content .bzrv-path-picker-setting-row .bzrv-path-pick {
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: var(--bzrv-font-meta);
+  }
+
+  .bzrv-settings-content .bzs-keys { gap: 4px; }
+  .bzrv-settings-content .bzs-keyrow { min-height: 44px; padding: 10px 0; font-size: var(--bzrv-font-meta); }
+  .bzrv-settings-content .bzs-keyrow kbd { font-size: var(--bzrv-font-caption); padding: 4px 9px; }
+
+  .bzrv-settings-content .bzsp-about,
+  .bzrv-settings-content .bzs-about { font-size: var(--bzrv-font-meta); }
+  .bzrv-settings-content .bzs-setgrp[data-group="插件"] .bzs-capchip,
+  .bzrv-settings-content .bzs-setgrp[data-group="插件"] .bzs-tag { font-size: var(--bzrv-font-caption); }
+
+  .bzrv-settings-content .bzrv-license-code .bzrv-license-input { min-height: 44px; }
+
+  /* 授权行在手机上改成上下两段：状态/说明独占一行，按钮与输入框铺满下一行。
+     原来 max-width:52% 的信息列与 300px 输入框在 390px 屏上互相挤，码被裁掉。 */
+  .bzrv-page-body > .bzrv-settings-content.bzs-set-page { padding-bottom: 24px; }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack .setting-item-info {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack .setting-item-control {
+    flex: 1 1 100%;
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack .bzrv-license-state {
+    margin-left: 0;
+    text-align: left;
+  }
+  .bzrv-settings-content .bzrv-license-code { width: 100%; min-width: 0; }
+  .bzrv-settings-content .bzrv-license-input { width: 100%; min-width: 0; }
+}

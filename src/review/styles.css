@@ -70,9 +70,9 @@
   margin-bottom: -1px; padding-bottom: 0;
 }
 @media (max-width: 768px) {
-  .bzrv-head-tabs { gap: 14px; margin-bottom: -1px; padding-bottom: 0; }
-  .bzrv-head-tabs .bzrv-stutab { height: auto; padding: 6px 2px 8px; font-size: 13px; }
-  .bzrv-head-tabs .bzrv-stutab-ic { width: 14px; height: 14px; }
+  .bzrv-head-tabs { gap: 18px; margin-bottom: -1px; padding-bottom: 0; }
+  .bzrv-head-tabs .bzrv-stutab { height: auto; padding: 7px 2px 9px; font-size: var(--bzrv-font-label); }
+  .bzrv-head-tabs .bzrv-stutab-ic { width: 17px; height: 17px; }
 }
 /* 头行四颗图标里的「创建」：品牌色常亮，表示它是这一排里的主操作 */
 #bzrv-popup .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="create"] { color: var(--bzrv-accent); }
@@ -358,18 +358,18 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
    区列头吸顶（下一区列头滚上来顶走，不透明底防卡片透出）；归档「已完成」单列同规则。
    注意 .bzrv-q-col.done 基线 flex:1.4 特异性更高，放开内滚须与其同提。 */
 @media (max-width: 768px) {
-  .bzrv-q-cols { flex-direction: column; gap: 10px; overflow-y: auto; }
+  .bzrv-q-cols { flex-direction: column; gap: 12px; overflow-y: auto; }
   .bzrv-q-col, .bzrv-q-col.done { flex: none; overflow-y: visible; min-height: 0; }
   .bzrv-q-col-head { position: sticky; top: 0; z-index: 1; background: var(--bzrv-surface-1); }
-  .bzrv-q-strip { padding: 6px 14px 10px; }
-  .bzrv-q-cols { padding: 0 14px var(--bzrv-space-md); }
-  /* 底栏让位给 Obsidian 移动端那条浮在内容上的导航栏（约 56px，且不计入 safe-area）。
-     不留这段，底栏就整条压在导航底下——「已完成 / 累计天数」两个入口点不到。 */
-  .bzrv-q-footer { padding: var(--bzrv-space-sm) 14px calc(var(--bzrv-space-md) + 56px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
-  .bzrv-sprint-head { padding: var(--bzrv-space-md) 14px 6px; }
-  .bzrv-sprint-body { padding: var(--bzrv-space-xs) 14px var(--bzrv-space-md); flex-direction: column; }
+  .bzrv-q-strip { padding: 8px var(--bzrv-page-x) 10px; }
+  .bzrv-q-cols { padding: 0 var(--bzrv-page-x) var(--bzrv-space-md); }
+  /* 底栏不再自己让 56px：面板壳已按实测的 --bzrv-bottom-gap 让过一次，
+     这里只留 8px 呼吸，否则「累计/连续」会被顶到导航栏上方一大截。 */
+  .bzrv-q-footer { padding: var(--bzrv-space-sm) var(--bzrv-page-x) var(--bzrv-space-sm); }
+  .bzrv-sprint-head { padding: var(--bzrv-space-md) var(--bzrv-page-x) 8px; }
+  .bzrv-sprint-body { padding: var(--bzrv-space-xs) var(--bzrv-page-x) var(--bzrv-space-md); flex-direction: column; }
   .bzrv-sprint-queue { width: auto; max-height: 140px; }
-  .bzrv-sprint-qcard { padding: var(--bzrv-space-md) 14px; }
+  .bzrv-sprint-qcard { padding: var(--bzrv-space-md) var(--bzrv-page-x); }
 }
 
 /* ==================== 普通复习悬浮迷你评级条（item 4，屏幕底部） ==================== */
@@ -669,112 +669,115 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   /* ---- L1 面板题 ---- */
   /* 头行几何不再在这里定：≤820px 已由 tokens 收成 Reader 的窄屏档
      （顶 12 / 左右 16 / 按钮 34×32 / 距底 0）。这里只定字。 */
-  #bzrv-popup .bzrv-panel-title { font-size: 16px; white-space: nowrap; flex-shrink: 0; }
+  #bzrv-popup .bzrv-panel-title { font-size: var(--bzrv-font-emphasis); white-space: nowrap; flex-shrink: 0; }
   /* 窄屏头行：日期整条收起——品牌 24 + 标题 + 四颗图标，390 宽里没地方给它，
      卡片上本来就带着日期。 */
   #bzrv-popup .bzrv-panel-head-sub,
   #bzrv-popup .bzrv-panel-head-pipe { display: none; }
-  .bzrv-sprint-title { font-size: 20px; }
-  .bzrv-sprint-sub { font-size: 13px; }
-  .bzrv-summary-title { font-size: 22px; }
+  .bzrv-sprint-title { font-size: var(--bzrv-font-title); }
+  .bzrv-sprint-sub { font-size: var(--bzrv-font-caption); }
+  .bzrv-summary-title { font-size: var(--bzrv-font-title); }
 
   /* ---- L5 控件：面板内主钮抬到触控档；头行那四颗是例外 ----
      Reader 动作栏里就是 34×32，Review 的窄屏档跟着它——两边切页时图标不跳。 */
-  #bzrv-popup .bzrv-btn { height: 40px; padding: 0 18px; font-size: 15px; }
-  #bzrv-popup .bzrv-icon-btn { width: 40px; height: 44px; }
+  #bzrv-popup .bzrv-btn { height: var(--bzrv-control-h); padding: 0 18px; font-size: var(--bzrv-font-label); }
+  #bzrv-popup .bzrv-icon-btn { width: var(--bzrv-icon-btn-w); height: var(--bzrv-icon-btn-h); }
   #bzrv-popup .bzrv-icon-btn .bzrv-ic { width: 18px; height: 18px; }
   #bzrv-popup .bzrv-panel-head .bzrv-icon-btn { width: var(--bzrv-head-act-w); height: var(--bzrv-head-act-h); }
   #bzrv-popup .bzrv-panel-head .bzrv-icon-btn .bzrv-ic { width: var(--bzrv-head-act-ic); height: var(--bzrv-head-act-ic); }
 
   /* ---- 开始本轮条：字号抬档后一行放不下 → 信息一行、主钮独占一行（满宽 40px 靶） ---- */
   .bzrv-q-strip { flex-wrap: wrap; }
-  .bzrv-q-strip strong { font-size: 16px; }
-  .bzrv-q-strip-txt { font-size: 14px; }
+  .bzrv-q-strip strong { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-q-strip-txt { font-size: var(--bzrv-font-meta); }
   .bzrv-q-strip .bzrv-btn { flex: 1 0 100%; }
 
   /* ---- L2/L3/L6 三区队列 ---- */
-  .bzrv-q-col { padding: 10px; }
-  .bzrv-q-col-head .cnt { font-size: 19px; }
-  .bzrv-q-col-head .name { font-size: 15px; }
-  .bzrv-q-card { padding: 10px 12px; }
-  .bzrv-q-card-title { font-size: 16px; }
-  .bzrv-q-card-stage { font-size: 13px; }
-  .bzrv-q-tag { font-size: 13px; padding: 3px 9px; }
-  .bzrv-q-hint { font-size: 14px; }
+  .bzrv-q-col { padding: 12px; }
+  .bzrv-q-col-head .cnt { font-size: var(--bzrv-font-title); }
+  .bzrv-q-col-head .name { font-size: var(--bzrv-font-label); }
+  .bzrv-q-card { padding: 12px var(--bzrv-card-pad-x); }
+  .bzrv-q-card-title { font-size: var(--bzrv-font-body); }
+  .bzrv-q-card-stage { font-size: var(--bzrv-font-caption); }
+  .bzrv-q-tag { font-size: var(--bzrv-font-caption); padding: 3px 9px; }
+  .bzrv-q-hint { font-size: var(--bzrv-font-meta); }
 
   /* ---- L4 底部信息行 ---- */
-  .bzrv-q-fitem { font-size: 14px; }
+  .bzrv-q-fitem { font-size: var(--bzrv-font-meta); }
   .bzrv-q-fitem .bzrv-q-ic { width: 14px; height: 14px; }
 
   /* ---- 空态（core .bzrv-empty 在面板内的实例，尺寸随层级抬档） ---- */
-  #bzrv-popup .bzrv-empty-ic { width: 40px; height: 40px; }
-  #bzrv-popup .bzrv-empty-title { font-size: 17px; }
-  #bzrv-popup .bzrv-empty-desc { font-size: 14px; max-width: 300px; }
+  #bzrv-popup .bzrv-empty-ic { width: 44px; height: 44px; }
+  #bzrv-popup .bzrv-empty-title { font-size: var(--bzrv-font-emphasis); }
+  #bzrv-popup .bzrv-empty-desc { font-size: var(--bzrv-font-meta); max-width: 300px; }
 
   /* ---- 整窗冲刺 ---- */
-  .bzrv-sprint-loading { font-size: 15px; }
-  .bzrv-sprint-progress { font-size: 14px; }
-  .bzrv-sprint-qtype { font-size: 13px; }
-  .bzrv-sprint-qtext { font-size: 17.5px; line-height: 1.65; }
-  .bzrv-sprint-opt { padding: 12px 14px; gap: 10px; }
-  .bzrv-sprint-opt .k { font-size: 14px; width: 20px; }
-  .bzrv-sprint-opt .t { font-size: 16px; }
-  .bzrv-sprint-explain { font-size: 14px; }
+  .bzrv-sprint-loading { font-size: var(--bzrv-font-label); }
+  .bzrv-sprint-progress { font-size: var(--bzrv-font-meta); }
+  .bzrv-sprint-qtype { font-size: var(--bzrv-font-caption); }
+  .bzrv-sprint-qtext { font-size: var(--bzrv-font-emphasis); line-height: 1.65; }
+  .bzrv-sprint-opt { padding: 13px 14px; gap: 10px; }
+  .bzrv-sprint-opt .k { font-size: var(--bzrv-font-meta); width: 22px; }
+  .bzrv-sprint-opt .t { font-size: var(--bzrv-font-body); }
+  .bzrv-sprint-explain { font-size: var(--bzrv-font-meta); }
   .bzrv-sprint-queue { max-height: 170px; }
-  .bzrv-sq-head b { font-size: 14px; }
-  .bzrv-sq-item { padding: 8px 10px; }
-  .bzrv-sq-item .nm { font-size: 14px; }
+  .bzrv-sq-head b { font-size: var(--bzrv-font-meta); }
+  .bzrv-sq-item { padding: 9px 10px; }
+  .bzrv-sq-item .nm { font-size: var(--bzrv-font-meta); }
 
   /* ---- 结果卡 / 结算屏 ---- */
-  .bzrv-result { padding: 24px 12px; }
-  .bzrv-result-name { font-size: 18px; }
-  .bzrv-result-score { font-size: 38px; }
-  .bzrv-result-score .sl { font-size: 20px; }
-  .bzrv-result-rating { font-size: 14px; }
-  .bzrv-mark-state.ok.lg, .bzrv-mark-state.bad.lg { font-size: 38px; }
-  .bzrv-summary { padding: 30px 12px; }
+  .bzrv-result { padding: 24px 14px; }
+  .bzrv-result-name { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-result-score { font-size: 40px; }
+  .bzrv-result-score .sl { font-size: var(--bzrv-font-title); }
+  .bzrv-result-rating { font-size: var(--bzrv-font-meta); }
+  .bzrv-mark-state.ok.lg, .bzrv-mark-state.bad.lg { font-size: 40px; }
+  .bzrv-summary { padding: 30px 14px; }
   .bzrv-summary-stats .st { padding: 14px 8px; max-width: 120px; }
-  .bzrv-summary-stats .st b { font-size: 26px; }
-  .bzrv-summary-stats .st span { font-size: 13px; }
-  .bzrv-summary-streak { font-size: 14.5px; }
+  .bzrv-summary-stats .st b { font-size: var(--bzrv-font-display); }
+  .bzrv-summary-stats .st span { font-size: var(--bzrv-font-caption); }
+  .bzrv-summary-streak { font-size: var(--bzrv-font-meta); }
 
   /* ---- 悬浮迷你评级条（手机主交互）：篇名/进度一行 + 评级钮一行，钮 ≥44px 热区 ----
      宽度须给**定值**：条是 fixed + 内容收缩宽，子项 flex-basis:100% 无定值可解会塌成窄条
      （实测按钮被压到 42px 宽、两字竖排）；定宽后两行各占满，钮按内容宽排布。 */
-  /* 让开 Obsidian 移动端那条浮在内容上的导航栏（约 56px，不计入 safe-area）：
-     不留这段，评级条整条压在导航底下——「忘了/困难/一般」点不动（真机实测）。 */
-  .bzrv-review-bar { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(56px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
-  .bzrv-review-bar-info { font-size: 14px; max-width: 100%; flex: 1 0 100%; text-align: center; }
+  /* 让开 Obsidian 移动端那条浮在内容上的导航栏：
+     由 core/ui/bottom-gap 实测面板底边与导航顶边的重叠写进 --bzrv-bottom-gap，
+     这里只加 8px 呼吸；不再写死 56px（Android 没有安全区时会多留一截）。 */
+  .bzrv-review-bar { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(var(--bzrv-bottom-gap, 0px) + 8px); }
+  .bzrv-review-bar-info { font-size: var(--bzrv-font-meta); max-width: 100%; flex: 1 0 100%; text-align: center; }
   .bzrv-review-bar-act { flex: 1 1 100%; justify-content: center; gap: 8px; flex-wrap: wrap; }
-  .bzrv-review-bar-btn { font-size: 14.5px; padding: 10px 12px; min-height: 44px; }
+  .bzrv-review-bar-btn { font-size: var(--bzrv-font-label); padding: 10px 12px; min-height: var(--bzrv-touch-min); }
 
-  /* 所有内嵌页统一让出底部浮动导航（52px + 8px 呼吸）+ 安全区：垫在面板壳上，
-     队列 / 统计 / 设置 / 历史都吃同一份，不再逐页各加。 */
-  .bzrv-panel-frame { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
-  .bzrv-page-body { padding-bottom: 8px; }
+  /* 所有内嵌页的底部让位统一由面板壳消费 --bzrv-bottom-gap（实测一次），
+     页体只留 8px 呼吸；不在每页各写 56/92 的写死值。 */
+  .bzrv-panel-frame { padding-bottom: var(--bzrv-bottom-gap, 0px); }
+  .bzrv-page-body { padding-bottom: var(--bzrv-space-sm); }
   .bzrv-page-body > .bzrv-settings-content.bzs-set-page { padding-bottom: 0; }
 
   /* ---- 数据内置页 / 复习历史弹窗（底行两条入口的落点，rem 小字同档抬升） ---- */
-  .bzrv-stats-body .stat-cards { grid-template-columns: repeat(2, 1fr); }
-  .bzrv-stats-body .stat-card .v { font-size: 22px; }
-  .bzrv-stats-body .stat-card .k { font-size: .8rem; }
-  .bzrv-stats-body .sec-title { font-size: 1.05rem; }
-  .bzrv-stats-body .bzrv-stats-empty { font-size: .9rem; }
-  .bzrv-stats-body .bar-label { width: 64px; font-size: .85rem; }
+  .bzrv-stats-body .stat-cards { grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 12px var(--bzrv-page-x) 0; }
+  .bzrv-stats-body .stat-card { padding: 12px 14px; }
+  .bzrv-stats-body .stat-card .v { font-size: var(--bzrv-font-title); }
+  .bzrv-stats-body .stat-card .k { font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .sec { padding: 14px 16px; margin: 12px var(--bzrv-page-x); }
+  .bzrv-stats-body .sec-title { font-size: var(--bzrv-font-emphasis); margin-bottom: 12px; }
+  .bzrv-stats-body .bzrv-stats-empty { font-size: var(--bzrv-font-meta); }
+  .bzrv-stats-body .bar-label { width: 72px; font-size: var(--bzrv-font-caption); }
   .bzrv-stats-body .bar-track { height: 12px; }
-  .bzrv-stats-body .bar-num { width: 34px; font-size: .85rem; }
-  .bzrv-stats-body .kv-inline { font-size: .85rem; }
-  .bzrv-stats-body .top-row { font-size: 15px; }
-  .bzrv-stats-body .top-name { font-size: .95rem; }
+  .bzrv-stats-body .bar-num { width: 36px; font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .kv-inline { font-size: var(--bzrv-font-meta); }
+  .bzrv-stats-body .top-row { font-size: var(--bzrv-font-label); padding: 9px 4px; }
+  .bzrv-stats-body .top-name { font-size: var(--bzrv-font-body); }
   .bzrv-stats-body .top-sub,
-  .bzrv-stats-body .top-val { font-size: .8rem; }
-  .bzrv-stats-body .bzrv-stats-hint { font-size: .78rem; }
-  #bzrv-history-popup .bzrv-review-history-name { font-size: 18px; }
-  #bzrv-history-popup .bzrv-review-history-sub { font-size: 13.5px; }
-  #bzrv-history-popup .bzrv-review-history-empty { font-size: 14.5px; }
-  #bzrv-history-popup .bzrv-review-history-row { font-size: 14.5px; }
-  #bzrv-history-popup .bzrv-review-history-time { font-size: 13.5px; min-width: 96px; }
-  #bzrv-history-popup .bzrv-review-history-stage { font-size: 13.5px; }
+  .bzrv-stats-body .top-val { font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .bzrv-stats-hint { font-size: var(--bzrv-font-caption); }
+  #bzrv-history-popup .bzrv-review-history-name { font-size: var(--bzrv-font-emphasis); }
+  #bzrv-history-popup .bzrv-review-history-sub { font-size: var(--bzrv-font-meta); }
+  #bzrv-history-popup .bzrv-review-history-empty { font-size: var(--bzrv-font-label); }
+  #bzrv-history-popup .bzrv-review-history-row { font-size: var(--bzrv-font-label); }
+  #bzrv-history-popup .bzrv-review-history-time { font-size: var(--bzrv-font-meta); min-width: 96px; }
+  #bzrv-history-popup .bzrv-review-history-stage { font-size: var(--bzrv-font-meta); }
 }
 
 /* ==================== 做题练习独立面板（issue 362） ====================
@@ -3235,3 +3238,220 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 
 
+
+/* ==================== 手机端统一设计（≤768px，2026-12-02） ====================
+   七档字号在 core/ui/tokens.css；本段把各页的几何、间距、触控档一次收口。
+   数字只走 token 或 4px 栅格；桌面不生效，域内不再逐页写死小字。 */
+@media (max-width: 768px) {
+  /* ---- 管理页 ---- */
+  .bzrv-mgr-view { padding: 12px var(--bzrv-page-x) 24px; gap: 12px; }
+  .bzrv-mgr-title-row { flex-wrap: wrap; row-gap: 4px; }
+  .bzrv-mgr-title-row h3 { font-size: var(--bzrv-font-title); }
+  .bzrv-mgr-total, .bzrv-mgr-sort-note { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-sp { display: none; }
+  .bzrv-mgr-sort-note { margin-left: auto; }
+  .bzrv-mgr-stats { gap: 8px; margin: 4px 0; }
+  .bzrv-mgr-stat { flex: 0 0 calc(33.333% - 6px); min-width: 0; padding: 10px 12px; border-radius: 10px; }
+  .bzrv-mgr-stat b { font-size: var(--bzrv-font-title); }
+  .bzrv-mgr-stat span, .bzrv-mgr-stat i { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-toolbar { gap: 8px; }
+  .bzrv-mgr-search { min-width: 100%; height: 44px; padding: 0 12px; gap: 8px; }
+  .bzrv-mgr-search .bzrv-input { height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-search .bzrv-mgr-ic { width: 18px; height: 18px; }
+  .bzrv-mgr-search-x { font-size: 18px; padding: 6px; }
+  .bzrv-mgr-tool { height: 44px; padding: 0 12px; gap: 6px; font-size: var(--bzrv-font-label); border-radius: 8px; }
+  .bzrv-mgr-tool .bzrv-mgr-ic { width: 16px; height: 16px; }
+  .bzrv-mgr-tool-cnt { min-width: 20px; height: 20px; font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-pop { top: 48px; width: calc(100vw - 32px); padding: 14px; border-radius: 12px; }
+  .bzrv-mgr-pop-row { grid-template-columns: 54px 1fr; gap: 10px; margin-bottom: 10px; }
+  .bzrv-mgr-pop-row label { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-pop-row .bzrv-input { height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-pop-foot .bzrv-btn { height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-chiprow { gap: 6px; margin-top: 10px; min-height: 30px; }
+  .bzrv-mgr-chip { height: 30px; padding: 0 4px 0 10px; font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-chip span { font-size: 15px; padding: 4px; }
+  .bzrv-mgr-fclear { font-size: var(--bzrv-font-caption); padding: 6px 4px; }
+  .bzrv-mgr-result { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-grp { margin-top: 12px; }
+  .bzrv-mgr-grp-head { justify-content: flex-start; min-height: 44px; padding: 8px 6px; gap: 8px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-grp-head b { font-size: var(--bzrv-font-body); }
+  .bzrv-mgr-grp-act { font-size: var(--bzrv-font-caption); padding: 6px; }
+  .bzrv-mgr-row { grid-template-columns: 22px minmax(0, 1fr) auto 44px; min-height: 56px; padding: 10px 8px; gap: 8px; border-radius: 10px; }
+  .bzrv-mgr-name {
+    display: -webkit-box;
+    width: 100%;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    font-size: var(--bzrv-font-body);
+    line-height: 1.35;
+  }
+  .bzrv-mgr-rsub { font-size: var(--bzrv-font-caption); line-height: 1.5; }
+  .bzrv-mgr-bdg { font-size: var(--bzrv-font-caption); padding: 1px 7px; }
+  .bzrv-mgr-rdue b { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-rdue span { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-rr em { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-ck { width: 22px; height: 22px; }
+  .bzrv-mgr-ck .bzrv-mgr-ic { width: 14px; height: 14px; }
+  .bzrv-mgr-rops .bzrv-mgr-mini { width: 44px; height: 44px; }
+  .bzrv-mgr-mini.is-more { font-size: 20px; }
+  .bzrv-mgr-row .bzrv-mgr-ic { width: 16px; height: 16px; }
+  .bzrv-mgr-foot { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-bulkbar { left: 12px; right: 12px; width: auto; bottom: 8px; padding: 10px 12px; }
+  .bzrv-mgr-bulkbar b { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-bbtn { height: 40px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-empty { font-size: var(--bzrv-font-meta); padding: 32px 12px; }
+
+  /* ---- 行详情抽屉 ---- */
+  /* 抽屉在桌面是贴着面板右边的侧栏；手机上列表本身是滚动容器，
+     绝对定位的侧栏会跟着内容滚出屏幕（2026-12-02 真机：标题被顶到 y=-46）。
+     改成视口内的底部抽屉，底边正好落在导航栏上沿。 */
+  .bzrv-mgr-drawer {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-bottom-gap, 0px);
+    left: 0;
+    z-index: 1001;
+    width: 100%;
+    height: auto;
+    max-height: calc(100dvh - var(--bzrv-bottom-gap, 0px) - 64px);
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+  }
+  .bzrv-mgr-drawer-body { min-height: 0; }
+  .bzrv-mgr-drawer-head { padding: 16px; }
+  .bzrv-mgr-drawer-kick { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-title { font-size: var(--bzrv-font-title); line-height: 1.3; }
+  .bzrv-mgr-drawer-sub { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-drawer-x { width: 40px; height: 40px; font-size: 22px; }
+  .bzrv-mgr-drawer-body { padding: 0 16px; }
+  .bzrv-mgr-drawer-tabs { gap: 4px; margin: 12px 0; }
+  .bzrv-mgr-drawer-tabs button { min-height: 40px; padding: 0 14px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-drawer-quote { font-size: var(--bzrv-font-body); line-height: 1.65; }
+  .bzrv-mgr-drawer-quote.is-small { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-drawer-answer { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-drawer-meta { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-sec { margin-top: 18px; }
+  .bzrv-mgr-drawer-sec h4 { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-drawer-stat b { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-mgr-drawer-stat span { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-hrow { min-height: 40px; font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-drawer-rate { width: 44px; height: 24px; font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-hrow em { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-tag { font-size: var(--bzrv-font-caption); padding: 2px 7px; }
+  .bzrv-mgr-drawer-source { font-size: var(--bzrv-font-caption); line-height: 1.55; }
+  .bzrv-mgr-drawer-acts { padding: 12px 16px 16px; gap: 8px; }
+  .bzrv-mgr-drawer-danger { min-height: 44px; font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-menu { width: 240px; padding: 6px; }
+  .bzrv-mgr-menu-item { height: 44px; padding: 0 10px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-menu-ic, .bzrv-mgr-menu-ic .bzrv-mgr-ic, .bzrv-mgr-menu-ic svg { width: 17px; height: 17px; }
+
+  /* ---- 头行「更多」菜单 ---- */
+  .bzrv-more-menu { width: 240px; padding: 6px; }
+  .bzrv-more-group { font-size: var(--bzrv-font-caption); padding: 10px 10px 4px; }
+  .bzrv-more-item { height: 44px; padding: 0 10px; gap: 10px; }
+  .bzrv-more-item-ic, .bzrv-more-item-ic svg { width: 18px; height: 18px; }
+  .bzrv-more-sep { margin: 6px; }
+
+  /* ---- 管理增强弹窗（底部抽屉） ---- */
+  .bzrv-mgd-dlg { font-size: var(--bzrv-font-body); max-height: 90vh; }
+  .bzrv-mgd-head { padding: 16px 16px 0; }
+  .bzrv-mgd-kick { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-title { font-size: var(--bzrv-font-title); padding-right: 48px; }
+  .bzrv-mgd-sub { font-size: var(--bzrv-font-meta); line-height: 1.55; }
+  .bzrv-mgd-x { width: 40px; height: 40px; font-size: 22px; top: 8px; right: 8px; }
+  .bzrv-mgd-body { padding: 14px 16px 4px; }
+  .bzrv-mgd-foot { padding: 12px 16px calc(14px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); gap: 8px; }
+  .bzrv-mgd-hint, .bzrv-mgd-hintline, .bzrv-mgd-cnt, .bzrv-mgd-kicker,
+  .bzrv-mgd-meta, .bzrv-mgd-sg, .bzrv-mgd-rowline { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-btn { height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); border-radius: 8px; }
+  .bzrv-mgd-step { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-field > label { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-input, .bzrv-mgd-area { min-height: 44px; font-size: var(--bzrv-font-label); padding: 10px 12px; }
+  .bzrv-mgd-h3 { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-mgd-callout { font-size: var(--bzrv-font-meta); padding: 12px 14px; line-height: 1.55; }
+  .bzrv-mgd-opt { padding: 12px; gap: 10px; min-height: 56px; }
+  .bzrv-mgd-opt-t { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-opt-d { font-size: var(--bzrv-font-caption); line-height: 1.5; }
+  .bzrv-mgd-tagnow { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-numseg button { height: 40px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-quote { font-size: var(--bzrv-font-body); line-height: 1.65; }
+  .bzrv-mgd-quote.is-small { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-answer { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-cand-h { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-cand-h b { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-cand p { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-fcard h5 { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-fcard h5 span, .bzrv-mgd-fcardp .bzrv-mgd-lab { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-frow { min-height: 40px; font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-why { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-tab { min-height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-tx { font-size: var(--bzrv-font-body); }
+  .bzrv-mgd-fcardp .bzrv-mgd-q { font-size: var(--bzrv-font-body); }
+  .bzrv-mgd-fcardp .bzrv-mgd-a { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-deckopt { min-height: 48px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-deckopt .bzrv-mgd-cnt { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-dp-h, .bzrv-mgd-dp-line, .bzrv-mgd-dp-row, .bzrv-mgd-dp-note,
+  .bzrv-mgd-dp-deck, .bzrv-mgd-dp-tags span, .bzrv-mgd-callegend,
+  .bzrv-mgd-scharrow span { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-tagchip { font-size: var(--bzrv-font-caption); padding: 3px 8px; }
+  .bzrv-mgd-calhead b { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-cday { min-height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-st b { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-st span, .bzrv-mgd-dn, .bzrv-mgd-badge { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-rpline { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-schcur { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-schnew { font-size: var(--bzrv-font-emphasis); }
+
+  /* ---- 已移出 / 空状态提示 ---- */
+  .bzrv-trash-note { align-items: flex-start; padding: 14px var(--bzrv-page-x) 10px; font-size: var(--bzrv-font-meta); }
+  .bzrv-trash-note-txt { white-space: normal; overflow: visible; }
+  .bzrv-trash-note .bzrv-btn { height: 36px; min-height: 36px; }
+
+  /* ---- 复习历史 ---- */
+  .bzrv-review-history-status { padding: 16px var(--bzrv-page-x) 10px; }
+  .bzrv-review-history-name { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-review-history-sub { font-size: var(--bzrv-font-meta); }
+  .bzrv-review-history-empty { font-size: var(--bzrv-font-meta); }
+  .bzrv-review-history-tl { padding: 4px var(--bzrv-page-x) 20px; }
+  .bzrv-review-history-item { padding-left: 22px; padding-bottom: 16px; }
+  .bzrv-review-history-row { font-size: var(--bzrv-font-label); }
+  .bzrv-review-history-time { font-size: var(--bzrv-font-meta); min-width: 96px; }
+  .bzrv-review-history-stage { font-size: var(--bzrv-font-meta); }
+
+  /* ---- 统计页页签与图表小字 ---- */
+  .bzrv-stats-tab { min-height: 44px; padding: 12px 4px; font-size: var(--bzrv-font-label); }
+  .bzrv-stats-pane { padding-bottom: 16px; }
+  .bzrv-stats-body .sub-h { font-size: var(--bzrv-font-caption); margin: 14px 0 8px; }
+  /* 分区标题只靠字号分层，不拉横线（用户 2026-12-02 的界面偏好） */
+  .bzrv-stats-body .sec-title::after { display: none; }
+  .bzrv-stats-body .strip-xs { font-size: 12px; }
+  .bzrv-stats-body .strip-cols { height: 64px; }
+  .bzrv-stats-body .badge { padding: 10px; gap: 5px; }
+  .bzrv-stats-body .badge .bn { font-size: var(--bzrv-font-caption); line-height: 1.35; }
+  .bzrv-stats-body .badge .bv { font-size: 12px; }
+  .bzrv-stats-body .rank-row { min-height: 40px; font-size: var(--bzrv-font-meta); }
+  .bzrv-stats-body .rank-row .rs, .bzrv-stats-body .rank-row .rv { font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .achv-head { padding: 16px var(--bzrv-page-x) 4px; font-size: var(--bzrv-font-caption); }
+
+  /* ---- 创建卡 / 向导里仍是写死小字的角标 ---- */
+  .bzrv-cs-mode-ic, .bzrv-cs-qic, .bzrv-cs-occl-no { font-size: var(--bzrv-font-caption); }
+  .bzrv-create-region { font-size: var(--bzrv-font-caption); }
+  .bzrv-create-region-no, .bzrv-create-regno, .bzrv-create-region-x { font-size: var(--bzrv-font-caption); }
+  .bzrv-apkg-opt-mark { font-size: var(--bzrv-font-caption); }
+  .bzrv-wiz-blank-no { font-size: var(--bzrv-font-caption); }
+  .bzrv-wiz-q-del { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-x { min-width: 40px; min-height: 40px; }
+
+  /* ---- 划线卡选项 / 练习弹窗 ---- */
+  .bzrv-cs-slot { font-size: var(--bzrv-font-body); }
+  .quiz-option-btn { padding: 12px 14px; font-size: var(--bzrv-font-body); min-height: 48px; }
+  .quiz-submit-btn, .quiz-next-btn { min-height: 44px; padding: 10px 22px; font-size: var(--bzrv-font-label); }
+
+  /* ---- 底部信息行里的入口保持 44 热区 ---- */
+  .bzrv-q-fitem { min-height: 44px; padding: 0 2px; }
+  .bzrv-q-footer .sep { height: 16px; }
+}

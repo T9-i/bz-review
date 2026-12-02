@@ -178,7 +178,7 @@
 @media (max-width: 768px) {
   .bzrv-overlay-popup.bzrv-sup-modal {
     top: auto;
-    bottom: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     left: 12px;
     right: 12px;
     transform: none;
@@ -188,8 +188,11 @@
   }
 
   .bzrv-sup {
-    padding: 24px 20px max(18px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    padding: 24px 20px 18px;
   }
+
+  .bzrv-sup-kicker { font-size: 12px; }
+  .bzrv-sup-note { font-size: 13px; }
 
   /* 13px 是量出来的：第二句 24 字 × 13 = 312，卡内可用 326，两行正好收住。
      再大一点就会把「收益。」挤成孤行——手机上这种孤字最扎眼。 */

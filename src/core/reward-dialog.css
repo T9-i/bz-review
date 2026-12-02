@@ -443,5 +443,15 @@
   .bzrv-rw-code { padding: 20px 24px 18px; }
   .bzrv-rw-code-box { width: 134px; height: 134px; }
   .bzrv-rw-list { margin: 0 24px; }
-  .bzrv-rw-lead { font-size: 13.5px; }
+  .bzrv-rw-lead { font-size: 15px; }
+  .bzrv-rw-kicker { font-size: 12px; }
+  .bzrv-rw-ways { font-size: 12px; }
+  .bzrv-rw-sponsor-link,
+  .bzrv-rw-exit-sep { font-size: 13px; }
+  .bzrv-rw-no,
+  .bzrv-rw-when { font-size: 12px; }
+  .bzrv-rw-who { font-size: 14px; }
+  .bzrv-rw-amt { font-size: 13px; }
+  .bzrv-rw-msg { font-size: 14px; }
+  .bzrv-rw-empty p { font-size: 13px; }
 }
