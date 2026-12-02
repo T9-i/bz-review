@@ -1,7 +1,7 @@
 /**
- * 听卡片 / 跳回原文的纯逻辑（review/card-session.ts）
+ * 听卡片的纯逻辑（review/card-session.ts）
  *
- * 这两块的 UI 都走 innerHTML 整段替换，真机点击在 node 里不好测；所以把
+ * 这块的 UI 走 innerHTML 整段替换，真机点击在 node 里不好测；所以把
  * 「按钮文案 / 朗读文本 / 按钮要不要出现、以什么形态出现」抽成纯函数，
  * 这里只盯这些口径：能力门控不能露出真入口，超限要能给出人话提示。
  */
@@ -23,7 +23,6 @@ vi.mock('obsidian', () => ({
 
 import {
   SPEAK_CHAR_LIMIT,
-  backButtonHtml,
   speakButtonHtml,
   speakLabelOf,
   speakTextOf,
@@ -104,27 +103,5 @@ describe('喇叭按钮 · 能力门控', () => {
       expect(html).toContain('data-act="speak-locked"');
       expect(html).not.toContain('data-act="speak"');
     }
-  });
-});
-
-describe('回到原文按钮 · 形态与门控', () => {
-  it('没有链接就不渲染（连免费档拦截按钮也不给）', () => {
-    expect(backButtonHtml(false, true)).toBe('');
-    expect(backButtonHtml(false, false)).toBe('');
-  });
-
-  it('有链接且已解锁：button 而非 a，保留 bzrv-cs-back class', () => {
-    const html = backButtonHtml(true, true);
-    expect(html).toContain('<button');
-    expect(html).toContain('class="bzrv-cs-back"');
-    expect(html).toContain('data-act="back"');
-    expect(html).not.toContain('href=');
-  });
-
-  it('免费档只给拦截按钮', () => {
-    const html = backButtonHtml(true, false);
-    expect(html).toContain('data-act="back-locked"');
-    expect(html).not.toContain('data-act="back"');
-    expect(html).toContain('bzrv-cs-back');
   });
 });
