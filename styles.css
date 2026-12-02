@@ -6509,6 +6509,12 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-review-bar-act:is([data-bzrv], [data-bzrv] *) { flex: 1 1 100%; justify-content: center; gap: 8px; flex-wrap: wrap; }
   .bzrv-review-bar-btn:is([data-bzrv], [data-bzrv] *) { font-size: 14.5px; padding: 10px 12px; min-height: 44px; }
 
+  /* 所有内嵌页统一让出底部浮动导航（52px + 8px 呼吸）+ 安全区：垫在面板壳上，
+     队列 / 统计 / 设置 / 历史都吃同一份，不再逐页各加。 */
+  .bzrv-panel-frame:is([data-bzrv], [data-bzrv] *) { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+  .bzrv-page-body:is([data-bzrv], [data-bzrv] *) { padding-bottom: 8px; }
+  .bzrv-page-body > .bzrv-settings-content.bzs-set-page:is([data-bzrv], [data-bzrv] *) { padding-bottom: 0; }
+
   /* ---- 数据内置页 / 复习历史弹窗（底行两条入口的落点，rem 小字同档抬升） ---- */
   .bzrv-stats-body .stat-cards:is([data-bzrv], [data-bzrv] *) { grid-template-columns: repeat(2, 1fr); }
   .bzrv-stats-body .stat-card .v:is([data-bzrv], [data-bzrv] *) { font-size: 22px; }
@@ -10962,6 +10968,283 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     height: 36px;
     padding: 0 18px;
   }
+}
+/* ==========================================================
+   公告弹窗（review/ui/announcement-dialog.ts）
+
+   构建时整条选择器会被加上 `:is([data-bzrv], [data-bzrv] *)`，弹窗
+   根节点由 uiModal 的 markOwned 补锚点，挂 body 也能命中。
+   版式 = A「纸页」：品牌章 + kicker、衬线大标题、可选摘要、单列正文、
+   底部只弹一次说明。桌面无关闭钮，手机上从底部升起成抽屉。
+   ========================================================== */
+
+.bzrv-ann-dialog,
+.bzrv-ann {
+  --ann-accent: var(--bzrv-accent, var(--interactive-accent));
+  --ann-panel: var(--bzrv-surface-1, var(--background-primary));
+  --ann-ink: var(--bzrv-text-1, var(--text-normal));
+  --ann-ink-2: var(--bzrv-text-2, var(--text-muted));
+  --ann-line: var(--bzrv-border, var(--background-modifier-border));
+  --ann-soft: var(--bzrv-surface-2, var(--background-secondary));
+}
+
+.bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *) {
+  width: min(560px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(92vh, 780px);
+  padding: 0;
+  border: 1px solid var(--ann-line);
+  border-radius: 18px;
+  background: var(--ann-panel);
+  overflow: hidden;
+}
+
+.bzrv-ann-dialog .bzr-dialog-body:is([data-bzrv], [data-bzrv] *) {
+  padding: 0;
+  overflow: hidden;
+}
+
+.bzrv-ann:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  flex-direction: column;
+  max-height: min(92vh, 780px);
+}
+
+.bzrv-ann-head:is([data-bzrv], [data-bzrv] *) {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 30px 0;
+}
+
+.bzrv-ann-brand:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.bzrv-ann-seal:is([data-bzrv], [data-bzrv] *) {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ann-accent);
+  color: var(--bzrv-on-accent, var(--text-on-accent, #fff));
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.bzrv-ann-kicker:is([data-bzrv], [data-bzrv] *) {
+  overflow: hidden;
+  color: var(--ann-ink-2);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bzrv-ann-x:is([data-bzrv], [data-bzrv] *) {
+  display: none;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: -4px -6px 0 0;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  color: var(--ann-ink-2);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bzrv-ann-x:is([data-bzrv], [data-bzrv] *):hover {
+  color: var(--ann-ink);
+}
+
+.bzrv-ann-scroll:is([data-bzrv], [data-bzrv] *) {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 15px 30px 4px;
+}
+
+.bzrv-ann-title:is([data-bzrv], [data-bzrv] *) {
+  margin: 0 0 12px;
+  color: var(--ann-ink);
+  font-family: "Iowan Old Style", "Palatino Linotype", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  font-size: clamp(29px, 4.4vw, 34px);
+  font-weight: 500;
+  line-height: 1.11;
+  letter-spacing: -0.045em;
+}
+
+.bzrv-ann-summary:is([data-bzrv], [data-bzrv] *) {
+  margin: 0 0 15px;
+  color: var(--ann-ink-2);
+  font-size: 13px;
+  line-height: 1.75;
+}
+
+.bzrv-ann-body:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.bzrv-ann-p:is([data-bzrv], [data-bzrv] *) {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.72;
+  color: var(--ann-ink-2);
+  white-space: pre-wrap;
+}
+
+.bzrv-ann-fig:is([data-bzrv], [data-bzrv] *) {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--ann-line);
+  border-radius: 14px;
+  background: var(--ann-soft);
+}
+
+.bzrv-ann-fig img:is([data-bzrv], [data-bzrv] *) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border-radius: 9px;
+}
+
+.bzrv-ann-link:is([data-bzrv], [data-bzrv] *),
+.bzrv-ann-video-card:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--ann-line);
+  border-radius: 11px;
+  background: var(--ann-soft);
+  color: var(--ann-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bzrv-ann-link:is([data-bzrv], [data-bzrv] *):hover,
+.bzrv-ann-video-card:is([data-bzrv], [data-bzrv] *):hover {
+  background: color-mix(in srgb, var(--ann-accent) 8%, var(--ann-soft));
+}
+
+.bzrv-ann-link-text:is([data-bzrv], [data-bzrv] *) {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bzrv-ann-link-arrow:is([data-bzrv], [data-bzrv] *) {
+  margin-left: auto;
+  color: var(--ann-accent);
+  font-size: 16px;
+}
+
+.bzrv-ann-play svg:is([data-bzrv], [data-bzrv] *) {
+  width: 18px;
+  height: 18px;
+  display: block;
+  color: var(--ann-accent);
+}
+
+.bzrv-ann-video:is([data-bzrv], [data-bzrv] *) {
+  width: 100%;
+  border-radius: 14px;
+  background: #000;
+}
+
+.bzrv-ann-foot:is([data-bzrv], [data-bzrv] *) {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  padding: 12px 30px 16px;
+  background: color-mix(in srgb, var(--ann-accent) 4%, var(--ann-panel));
+}
+
+/* [data-bzrv] button 的重置特异性压过通用 .bzrv-btn--primary；公告脚行
+   单独补一条，保住品牌实底主按钮。 */
+.bzrv-ann-foot .bzrv-btn.bzrv-btn--primary:is([data-bzrv], [data-bzrv] *) {
+  background: var(--ann-accent);
+  border-color: var(--ann-accent);
+  color: var(--bzrv-on-brand, #fff);
+}
+
+/* 链接行同样被 [data-bzrv] button 的 background: unset 抹成透明，
+   这里用三段类名压回来，保证纸页里的浅底卡片。 */
+.bzrv-ann .bzrv-ann-body .bzrv-ann-link:is([data-bzrv], [data-bzrv] *) {
+  background: var(--ann-soft);
+  border: 1px solid var(--ann-line);
+}
+
+@media (hover: hover) {
+  .bzrv-ann .bzrv-ann-body .bzrv-ann-link:is([data-bzrv], [data-bzrv] *):hover {
+    background: color-mix(in srgb, var(--ann-accent) 8%, var(--ann-soft));
+  }
+}
+
+@media (hover: hover) {
+  .bzrv-ann-foot .bzrv-btn.bzrv-btn--primary:is([data-bzrv], [data-bzrv] *):hover {
+    background: var(--bzrv-brand-hover);
+    border-color: var(--bzrv-brand-hover);
+    color: var(--bzrv-on-brand, #fff);
+  }
+}
+
+body.is-mobile .bzrv-ann-mask:is([data-bzrv], [data-bzrv] *) {
+  align-items: flex-end;
+  padding: 0;
+}
+
+body.is-mobile .bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *) {
+  width: 100%;
+  max-width: none;
+  max-height: 92vh;
+  border-radius: 18px 18px 0 0;
+}
+
+body.is-mobile .bzrv-ann:is([data-bzrv], [data-bzrv] *) {
+  max-height: 92vh;
+}
+
+body.is-mobile .bzrv-ann-head:is([data-bzrv], [data-bzrv] *) {
+  padding: 17px 20px 0;
+}
+
+body.is-mobile .bzrv-ann-x:is([data-bzrv], [data-bzrv] *) {
+  display: flex;
+}
+
+body.is-mobile .bzrv-ann-scroll:is([data-bzrv], [data-bzrv] *) {
+  padding: 13px 20px 4px;
+}
+
+body.is-mobile .bzrv-ann-title:is([data-bzrv], [data-bzrv] *) {
+  font-size: 28px;
+}
+
+body.is-mobile .bzrv-ann-body:is([data-bzrv], [data-bzrv] *) {
+  gap: 12px;
+}
+
+body.is-mobile .bzrv-ann-foot:is([data-bzrv], [data-bzrv] *) {
+  padding: 10px 20px calc(92px + env(safe-area-inset-bottom, 0px));
 }
 /* 高级功能对照弹窗：照 bz-reader 解锁层口径，两列勾位 + 高级版淡底 */
 .bzs-unlock:is([data-bzrv], [data-bzrv] *) {
