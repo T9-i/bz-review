@@ -1691,6 +1691,50 @@ button.bzrv-rowbtn--fail:is([data-bzrv], [data-bzrv] *) {
   }
 }
 
+/* ── 手机端七档字号阶梯（≤768px，2026-12-02 统一设计）──
+   桌面档（11/12/13/14/15/17/20）在手机上整体偏小：同一屏里 10px 和 16px 混排，
+   头栏 13px、管理页 9.5px 都要凑近看。这里只改**手机档**，桌面逐像素不变：
+
+     caption  13  角标/日期/计数/说明（原 9~11）
+     meta     14  辅助行/标签/统计小字（原 10.5~12）
+     label    15  控件/列表主信息/页签（原 11~13）
+     body     16  正文/卡片标题（原 14~16）
+     emphasis 18  区块标题/结果篇名（原 15~18）
+     title    21  页面标题/大数字（原 17~20）
+     display  26  结算数字/主展示（原 20~22）
+
+   档距越往上越大（+1 / +1 / +1 / +2 / +3 / +5），保持单调、不出现同层两种字号。
+   间距/控件同步抬到 4px 栅格与 44px 触控档；语义变量供域内直接消费。 */
+@media (max-width: 768px) {
+  :root {
+    --bzrv-font-caption: 13px;
+    --bzrv-font-meta: 14px;
+    --bzrv-font-label: 15px;
+    --bzrv-font-body: 16px;
+    --bzrv-font-emphasis: 18px;
+    --bzrv-font-title: 21px;
+    --bzrv-font-display: 26px;
+
+    --bzrv-control-h: 44px;
+    --bzrv-control-h-sm: 30px;
+    --bzrv-control-h-md: 36px;
+    --bzrv-control-h-lg: 46px;
+    --bzrv-icon-btn-w: 40px;
+    --bzrv-icon-btn-h: 40px;
+    --bzrv-icon-btn-lg: 44px;
+
+    /* 页面节奏：左右 16 / 上下 12 / 卡内 14×12 / 段间 16 / 行间 8 */
+    --bzrv-page-x: 16px;
+    --bzrv-page-y: 12px;
+    --bzrv-card-pad-x: 14px;
+    --bzrv-card-pad-y: 12px;
+    --bzrv-stack-gap: 8px;
+    --bzrv-section-gap: 16px;
+    --bzrv-row-min-h: 48px;
+    --bzrv-touch-min: 44px;
+  }
+}
+
 /* ── 暗色（默认）── */
 /* 只声明 --bzrv-* 变量：变量名已带私有前缀，宿主和其它插件读不到也写不进来，
    所以选择器保持 .theme-dark（要命中 body 上的主题类）不构成污染。
@@ -5781,6 +5825,114 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
 @media (hover: hover) {
   .bzrv-tut-cover:is([data-bzrv], [data-bzrv] *):hover { border-color: var(--bzrv-brand); }
 }
+
+/* ═══════════ 手机端组件档（≤768px，2026-12-02 统一设计） ═══════════
+   字号走 tokens.css 的七档阶梯；这里只补几何：控件抬到 40/44 触控档、
+   菜单/列表行 ≥44、弹窗收边距、徽标/分段/统计卡随字号同步。
+   桌面不生效；域内不再逐页重写这些数字。 */
+@media (max-width: 768px) {
+  .bzrv-btn:is([data-bzrv], [data-bzrv] *) {
+    padding: 0 18px;
+    gap: 8px;
+  }
+  .bzrv-btn .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; }
+  .bzrv-btn--sm:is([data-bzrv], [data-bzrv] *) { min-height: 32px; padding: 0 12px; }
+  .bzrv-btn--lg:is([data-bzrv], [data-bzrv] *) { padding: 0 22px; }
+  .bzrv-btn--icon:is([data-bzrv], [data-bzrv] *) { width: var(--bzrv-control-h); }
+
+  .bzrv-icon-btn .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 18px; height: 18px; }
+  .bzrv-icon-btn--lg:is([data-bzrv], [data-bzrv] *) { width: var(--bzrv-icon-btn-lg); height: var(--bzrv-icon-btn-lg); }
+
+  .bzrv-chip:is([data-bzrv], [data-bzrv] *) { height: 30px; padding: 0 13px; gap: 5px; }
+  .bzrv-chip .bzrv-ic:is([data-bzrv], [data-bzrv] *), .bzrv-chip-ic:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; }
+  .bzrv-chip-cnt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-chip-x:is([data-bzrv], [data-bzrv] *) { width: 22px; height: 22px; }
+  .bzrv-chip-x .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 12px; height: 12px; }
+
+  .bzrv-badge:is([data-bzrv], [data-bzrv] *) { height: 20px; padding: 0 8px; }
+
+  .bzrv-input:is([data-bzrv], [data-bzrv] *) { padding: 0 12px; }
+  .bzrv-input-wrap .bzrv-input:is([data-bzrv], [data-bzrv] *) { padding-left: 34px; }
+  .bzrv-input-wrap > .bzrv-ic:is([data-bzrv], [data-bzrv] *) { left: 12px; width: 16px; height: 16px; }
+  textarea.bzrv-input:is([data-bzrv], [data-bzrv] *) { padding: 10px 12px; min-height: 96px; }
+  .bzrv-field:is([data-bzrv], [data-bzrv] *) { gap: 8px; margin-bottom: 8px; }
+  .bzrv-field-label:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-field-desc:is([data-bzrv], [data-bzrv] *), .bzrv-field-error:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+
+  .bzrv-segmented:is([data-bzrv], [data-bzrv] *) { padding: 4px; }
+  .bzrv-segmented-btn:is([data-bzrv], [data-bzrv] *) { height: 34px; padding: 0 16px; font-size: var(--bzrv-font-label); }
+  .bzrv-choice:is([data-bzrv], [data-bzrv] *) { gap: 8px; }
+  .bzrv-choice-btn:is([data-bzrv], [data-bzrv] *) { min-height: 40px; padding: 0 16px; }
+
+  .bzrv-menu:is([data-bzrv], [data-bzrv] *) { min-width: 220px; padding: 6px; }
+  .bzrv-menu-item:is([data-bzrv], [data-bzrv] *), .bzrv-popover-item:is([data-bzrv], [data-bzrv] *) {
+    min-height: 44px;
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .bzrv-menu-item .bzrv-ic:is([data-bzrv], [data-bzrv] *), .bzrv-popover-item .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; }
+  .bzrv-menu-sep:is([data-bzrv], [data-bzrv] *) { margin: 6px 8px; }
+  .bzrv-popover:is([data-bzrv], [data-bzrv] *) { padding: 6px; max-height: 46vh; }
+
+  .bzrv-tabs:is([data-bzrv], [data-bzrv] *) { gap: 4px; }
+  .bzrv-tab:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 10px 14px; }
+
+  .bzrv-dialog-head:is([data-bzrv], [data-bzrv] *) { margin-bottom: 16px; }
+  .bzrv-dialog-x:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; font-size: 18px; }
+  .bzrv-overlay-mask:is([data-bzrv], [data-bzrv] *) { padding: 12px; }
+  .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) {
+    min-width: 0;
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: 88vh;
+    padding: 18px;
+    border-radius: var(--bzrv-radius-lg);
+  }
+
+  .bzrv-sheet:is([data-bzrv], [data-bzrv] *) {
+    max-height: 86vh;
+    padding: 0 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+  }
+  .bzrv-sheet-grip:is([data-bzrv], [data-bzrv] *) { margin: 10px auto 4px; }
+  .bzrv-sheet-head:is([data-bzrv], [data-bzrv] *) { padding: 8px 0 12px; }
+  .bzrv-sheet-act:is([data-bzrv], [data-bzrv] *) { min-height: 48px; padding: 12px 8px; }
+  .bzrv-sheet-act-ic:is([data-bzrv], [data-bzrv] *) { width: 24px; }
+  .bzrv-sheet-act-ic .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 18px; height: 18px; }
+
+  .bzrv-stat:is([data-bzrv], [data-bzrv] *) { padding: 12px var(--bzrv-card-pad-x); gap: 4px; }
+  .bzrv-stat-label:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); gap: 6px; }
+  .bzrv-stat-label .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; }
+  .bzrv-stat-num:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); margin-top: 2px; }
+  .bzrv-stat-hint:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); white-space: normal; }
+
+  .bzrv-empty:is([data-bzrv], [data-bzrv] *) { padding: 40px 20px; gap: 10px; }
+  .bzrv-empty-ic:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; }
+  .bzrv-empty-note:is([data-bzrv], [data-bzrv] *) { max-width: 320px; font-size: var(--bzrv-font-meta); line-height: 1.7; }
+
+  .bzrv-rail-item:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 9px 10px; }
+  .bzrv-rail-label:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); margin-top: 14px; }
+  .bzrv-mobstrip:is([data-bzrv], [data-bzrv] *) { gap: 8px; padding: 8px 12px; }
+  .bzrv-mobstrip-chip:is([data-bzrv], [data-bzrv] *) { height: 34px; padding: 0 13px; }
+  .bzrv-mobstrip-chip .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 15px; height: 15px; }
+
+  .bzrv-search .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 15px; height: 15px; left: 12px; }
+  .bzrv-search .bzrv-input:is([data-bzrv], [data-bzrv] *) { padding-left: 34px; }
+  .bzrv-search .bzrv-search-clear:is([data-bzrv], [data-bzrv] *) { right: 8px; padding: 6px; }
+
+  .bzrv-alert:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px; gap: 10px; }
+  .bzrv-alert .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; }
+
+  .bzrv-tut-cover:is([data-bzrv], [data-bzrv] *) { padding: 14px; gap: 12px; }
+  .bzrv-tut-kicker:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-tut-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-tut-play:is([data-bzrv], [data-bzrv] *) { width: 44px; height: 44px; }
+
+  /* 底部浮层让位：由 core/ui/bottom-gap 实测写 --bzrv-bottom-gap。
+     面板壳只让这一次；底栏/评级条不再各自叠 56/92 的写死值。 */
+  .bzrv-panel-frame:is([data-bzrv], [data-bzrv] *) {
+    padding-bottom: var(--bzrv-bottom-gap, 0px);
+  }
+}
 /* ==================== 复习域样式（src/review/styles.css） ====================
  * 2026-09-04 拍板形态：三区队列面板 + 整窗做题冲刺（非弹窗）。
  * 面板容器 / 难度弹窗 / watch·exclude 设置行 / 统计·历史弹窗为既有保留块；
@@ -5853,9 +6005,9 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
   margin-bottom: -1px; padding-bottom: 0;
 }
 @media (max-width: 768px) {
-  .bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { gap: 14px; margin-bottom: -1px; padding-bottom: 0; }
-  .bzrv-head-tabs .bzrv-stutab:is([data-bzrv], [data-bzrv] *) { height: auto; padding: 6px 2px 8px; font-size: 13px; }
-  .bzrv-head-tabs .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; }
+  .bzrv-head-tabs:is([data-bzrv], [data-bzrv] *) { gap: 18px; margin-bottom: -1px; padding-bottom: 0; }
+  .bzrv-head-tabs .bzrv-stutab:is([data-bzrv], [data-bzrv] *) { height: auto; padding: 7px 2px 9px; font-size: var(--bzrv-font-label); }
+  .bzrv-head-tabs .bzrv-stutab-ic:is([data-bzrv], [data-bzrv] *) { width: 17px; height: 17px; }
 }
 /* 头行四颗图标里的「创建」：品牌色常亮，表示它是这一排里的主操作 */
 #bzrv-popup .bzrv-panel-head-btns > .bzrv-icon-btn[data-act="create"] { color: var(--bzrv-accent); }
@@ -6141,18 +6293,18 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
    区列头吸顶（下一区列头滚上来顶走，不透明底防卡片透出）；归档「已完成」单列同规则。
    注意 .bzrv-q-col.done 基线 flex:1.4 特异性更高，放开内滚须与其同提。 */
 @media (max-width: 768px) {
-  .bzrv-q-cols:is([data-bzrv], [data-bzrv] *) { flex-direction: column; gap: 10px; overflow-y: auto; }
+  .bzrv-q-cols:is([data-bzrv], [data-bzrv] *) { flex-direction: column; gap: 12px; overflow-y: auto; }
   .bzrv-q-col:is([data-bzrv], [data-bzrv] *), .bzrv-q-col.done:is([data-bzrv], [data-bzrv] *) { flex: none; overflow-y: visible; min-height: 0; }
   .bzrv-q-col-head:is([data-bzrv], [data-bzrv] *) { position: sticky; top: 0; z-index: 1; background: var(--bzrv-surface-1); }
-  .bzrv-q-strip:is([data-bzrv], [data-bzrv] *) { padding: 6px 14px 10px; }
-  .bzrv-q-cols:is([data-bzrv], [data-bzrv] *) { padding: 0 14px var(--bzrv-space-md); }
-  /* 底栏让位给 Obsidian 移动端那条浮在内容上的导航栏（约 56px，且不计入 safe-area）。
-     不留这段，底栏就整条压在导航底下——「已完成 / 累计天数」两个入口点不到。 */
-  .bzrv-q-footer:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-sm) 14px calc(var(--bzrv-space-md) + 56px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
-  .bzrv-sprint-head:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-md) 14px 6px; }
-  .bzrv-sprint-body:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-xs) 14px var(--bzrv-space-md); flex-direction: column; }
+  .bzrv-q-strip:is([data-bzrv], [data-bzrv] *) { padding: 8px var(--bzrv-page-x) 10px; }
+  .bzrv-q-cols:is([data-bzrv], [data-bzrv] *) { padding: 0 var(--bzrv-page-x) var(--bzrv-space-md); }
+  /* 底栏不再自己让 56px：面板壳已按实测的 --bzrv-bottom-gap 让过一次，
+     这里只留 8px 呼吸，否则「累计/连续」会被顶到导航栏上方一大截。 */
+  .bzrv-q-footer:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-sm) var(--bzrv-page-x) var(--bzrv-space-sm); }
+  .bzrv-sprint-head:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-md) var(--bzrv-page-x) 8px; }
+  .bzrv-sprint-body:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-xs) var(--bzrv-page-x) var(--bzrv-space-md); flex-direction: column; }
   .bzrv-sprint-queue:is([data-bzrv], [data-bzrv] *) { width: auto; max-height: 140px; }
-  .bzrv-sprint-qcard:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-md) 14px; }
+  .bzrv-sprint-qcard:is([data-bzrv], [data-bzrv] *) { padding: var(--bzrv-space-md) var(--bzrv-page-x); }
 }
 
 /* ==================== 普通复习悬浮迷你评级条（item 4，屏幕底部） ==================== */
@@ -6462,112 +6614,115 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   /* ---- L1 面板题 ---- */
   /* 头行几何不再在这里定：≤820px 已由 tokens 收成 Reader 的窄屏档
      （顶 12 / 左右 16 / 按钮 34×32 / 距底 0）。这里只定字。 */
-  #bzrv-popup .bzrv-panel-title { font-size: 16px; white-space: nowrap; flex-shrink: 0; }
+  #bzrv-popup .bzrv-panel-title { font-size: var(--bzrv-font-emphasis); white-space: nowrap; flex-shrink: 0; }
   /* 窄屏头行：日期整条收起——品牌 24 + 标题 + 四颗图标，390 宽里没地方给它，
      卡片上本来就带着日期。 */
   #bzrv-popup .bzrv-panel-head-sub,
   #bzrv-popup .bzrv-panel-head-pipe { display: none; }
-  .bzrv-sprint-title:is([data-bzrv], [data-bzrv] *) { font-size: 20px; }
-  .bzrv-sprint-sub:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
-  .bzrv-summary-title:is([data-bzrv], [data-bzrv] *) { font-size: 22px; }
+  .bzrv-sprint-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzrv-sprint-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-summary-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
 
   /* ---- L5 控件：面板内主钮抬到触控档；头行那四颗是例外 ----
      Reader 动作栏里就是 34×32，Review 的窄屏档跟着它——两边切页时图标不跳。 */
-  #bzrv-popup .bzrv-btn { height: 40px; padding: 0 18px; font-size: 15px; }
-  #bzrv-popup .bzrv-icon-btn { width: 40px; height: 44px; }
+  #bzrv-popup .bzrv-btn { height: var(--bzrv-control-h); padding: 0 18px; font-size: var(--bzrv-font-label); }
+  #bzrv-popup .bzrv-icon-btn { width: var(--bzrv-icon-btn-w); height: var(--bzrv-icon-btn-h); }
   #bzrv-popup .bzrv-icon-btn .bzrv-ic { width: 18px; height: 18px; }
   #bzrv-popup .bzrv-panel-head .bzrv-icon-btn { width: var(--bzrv-head-act-w); height: var(--bzrv-head-act-h); }
   #bzrv-popup .bzrv-panel-head .bzrv-icon-btn .bzrv-ic { width: var(--bzrv-head-act-ic); height: var(--bzrv-head-act-ic); }
 
   /* ---- 开始本轮条：字号抬档后一行放不下 → 信息一行、主钮独占一行（满宽 40px 靶） ---- */
   .bzrv-q-strip:is([data-bzrv], [data-bzrv] *) { flex-wrap: wrap; }
-  .bzrv-q-strip strong:is([data-bzrv], [data-bzrv] *) { font-size: 16px; }
-  .bzrv-q-strip-txt:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
+  .bzrv-q-strip strong:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-q-strip-txt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
   .bzrv-q-strip .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: 1 0 100%; }
 
   /* ---- L2/L3/L6 三区队列 ---- */
-  .bzrv-q-col:is([data-bzrv], [data-bzrv] *) { padding: 10px; }
-  .bzrv-q-col-head .cnt:is([data-bzrv], [data-bzrv] *) { font-size: 19px; }
-  .bzrv-q-col-head .name:is([data-bzrv], [data-bzrv] *) { font-size: 15px; }
-  .bzrv-q-card:is([data-bzrv], [data-bzrv] *) { padding: 10px 12px; }
-  .bzrv-q-card-title:is([data-bzrv], [data-bzrv] *) { font-size: 16px; }
-  .bzrv-q-card-stage:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
-  .bzrv-q-tag:is([data-bzrv], [data-bzrv] *) { font-size: 13px; padding: 3px 9px; }
-  .bzrv-q-hint:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
+  .bzrv-q-col:is([data-bzrv], [data-bzrv] *) { padding: 12px; }
+  .bzrv-q-col-head .cnt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzrv-q-col-head .name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-q-card:is([data-bzrv], [data-bzrv] *) { padding: 12px var(--bzrv-card-pad-x); }
+  .bzrv-q-card-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .bzrv-q-card-stage:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-q-tag:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 3px 9px; }
+  .bzrv-q-hint:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
 
   /* ---- L4 底部信息行 ---- */
-  .bzrv-q-fitem:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
+  .bzrv-q-fitem:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
   .bzrv-q-fitem .bzrv-q-ic:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; }
 
   /* ---- 空态（core .bzrv-empty 在面板内的实例，尺寸随层级抬档） ---- */
-  #bzrv-popup .bzrv-empty-ic { width: 40px; height: 40px; }
-  #bzrv-popup .bzrv-empty-title { font-size: 17px; }
-  #bzrv-popup .bzrv-empty-desc { font-size: 13px; max-width: 100%; }
+  #bzrv-popup .bzrv-empty-ic { width: 44px; height: 44px; }
+  #bzrv-popup .bzrv-empty-title { font-size: var(--bzrv-font-emphasis); }
+  #bzrv-popup .bzrv-empty-desc { font-size: var(--bzrv-font-meta); max-width: 100%; }
 
   /* ---- 整窗冲刺 ---- */
-  .bzrv-sprint-loading:is([data-bzrv], [data-bzrv] *) { font-size: 15px; }
-  .bzrv-sprint-progress:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
-  .bzrv-sprint-qtype:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
-  .bzrv-sprint-qtext:is([data-bzrv], [data-bzrv] *) { font-size: 17.5px; line-height: 1.65; }
-  .bzrv-sprint-opt:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px; gap: 10px; }
-  .bzrv-sprint-opt .k:is([data-bzrv], [data-bzrv] *) { font-size: 14px; width: 20px; }
-  .bzrv-sprint-opt .t:is([data-bzrv], [data-bzrv] *) { font-size: 16px; }
-  .bzrv-sprint-explain:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
+  .bzrv-sprint-loading:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-sprint-progress:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-sprint-qtype:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-sprint-qtext:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); line-height: 1.65; }
+  .bzrv-sprint-opt:is([data-bzrv], [data-bzrv] *) { padding: 13px 14px; gap: 10px; }
+  .bzrv-sprint-opt .k:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); width: 22px; }
+  .bzrv-sprint-opt .t:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .bzrv-sprint-explain:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
   .bzrv-sprint-queue:is([data-bzrv], [data-bzrv] *) { max-height: 170px; }
-  .bzrv-sq-head b:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
-  .bzrv-sq-item:is([data-bzrv], [data-bzrv] *) { padding: 8px 10px; }
-  .bzrv-sq-item .nm:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
+  .bzrv-sq-head b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-sq-item:is([data-bzrv], [data-bzrv] *) { padding: 9px 10px; }
+  .bzrv-sq-item .nm:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
 
   /* ---- 结果卡 / 结算屏 ---- */
-  .bzrv-result:is([data-bzrv], [data-bzrv] *) { padding: 24px 12px; }
-  .bzrv-result-name:is([data-bzrv], [data-bzrv] *) { font-size: 18px; }
-  .bzrv-result-score:is([data-bzrv], [data-bzrv] *) { font-size: 38px; }
-  .bzrv-result-score .sl:is([data-bzrv], [data-bzrv] *) { font-size: 20px; }
-  .bzrv-result-rating:is([data-bzrv], [data-bzrv] *) { font-size: 14px; }
-  .bzrv-mark-state.ok.lg:is([data-bzrv], [data-bzrv] *), .bzrv-mark-state.bad.lg:is([data-bzrv], [data-bzrv] *) { font-size: 38px; }
-  .bzrv-summary:is([data-bzrv], [data-bzrv] *) { padding: 30px 12px; }
+  .bzrv-result:is([data-bzrv], [data-bzrv] *) { padding: 24px 14px; }
+  .bzrv-result-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-result-score:is([data-bzrv], [data-bzrv] *) { font-size: 40px; }
+  .bzrv-result-score .sl:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzrv-result-rating:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mark-state.ok.lg:is([data-bzrv], [data-bzrv] *), .bzrv-mark-state.bad.lg:is([data-bzrv], [data-bzrv] *) { font-size: 40px; }
+  .bzrv-summary:is([data-bzrv], [data-bzrv] *) { padding: 30px 14px; }
   .bzrv-summary-stats .st:is([data-bzrv], [data-bzrv] *) { padding: 14px 8px; max-width: 120px; }
-  .bzrv-summary-stats .st b:is([data-bzrv], [data-bzrv] *) { font-size: 26px; }
-  .bzrv-summary-stats .st span:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
-  .bzrv-summary-streak:is([data-bzrv], [data-bzrv] *) { font-size: 14.5px; }
+  .bzrv-summary-stats .st b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-display); }
+  .bzrv-summary-stats .st span:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-summary-streak:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
 
   /* ---- 悬浮迷你评级条（手机主交互）：篇名/进度一行 + 评级钮一行，钮 ≥44px 热区 ----
      宽度须给**定值**：条是 fixed + 内容收缩宽，子项 flex-basis:100% 无定值可解会塌成窄条
      （实测按钮被压到 42px 宽、两字竖排）；定宽后两行各占满，钮按内容宽排布。 */
-  /* 让开 Obsidian 移动端那条浮在内容上的导航栏（约 56px，不计入 safe-area）：
-     不留这段，评级条整条压在导航底下——「忘了/困难/一般」点不动（真机实测）。 */
-  .bzrv-review-bar:is([data-bzrv], [data-bzrv] *) { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(56px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); }
-  .bzrv-review-bar-info:is([data-bzrv], [data-bzrv] *) { font-size: 14px; max-width: 100%; flex: 1 0 100%; text-align: center; }
+  /* 让开 Obsidian 移动端那条浮在内容上的导航栏：
+     由 core/ui/bottom-gap 实测面板底边与导航顶边的重叠写进 --bzrv-bottom-gap，
+     这里只加 8px 呼吸；不再写死 56px（Android 没有安全区时会多留一截）。 */
+  .bzrv-review-bar:is([data-bzrv], [data-bzrv] *) { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(var(--bzrv-bottom-gap, 0px) + 8px); }
+  .bzrv-review-bar-info:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); max-width: 100%; flex: 1 0 100%; text-align: center; }
   .bzrv-review-bar-act:is([data-bzrv], [data-bzrv] *) { flex: 1 1 100%; justify-content: center; gap: 8px; flex-wrap: wrap; }
-  .bzrv-review-bar-btn:is([data-bzrv], [data-bzrv] *) { font-size: 14.5px; padding: 10px 12px; min-height: 44px; }
+  .bzrv-review-bar-btn:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); padding: 10px 12px; min-height: var(--bzrv-touch-min); }
 
-  /* 所有内嵌页统一让出底部浮动导航（52px + 8px 呼吸）+ 安全区：垫在面板壳上，
-     队列 / 统计 / 设置 / 历史都吃同一份，不再逐页各加。 */
-  .bzrv-panel-frame:is([data-bzrv], [data-bzrv] *) { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
-  .bzrv-page-body:is([data-bzrv], [data-bzrv] *) { padding-bottom: 8px; }
+  /* 所有内嵌页的底部让位统一由面板壳消费 --bzrv-bottom-gap（实测一次），
+     页体只留 8px 呼吸；不在每页各写 56/92 的写死值。 */
+  .bzrv-panel-frame:is([data-bzrv], [data-bzrv] *) { padding-bottom: var(--bzrv-bottom-gap, 0px); }
+  .bzrv-page-body:is([data-bzrv], [data-bzrv] *) { padding-bottom: var(--bzrv-space-sm); }
   .bzrv-page-body > .bzrv-settings-content.bzs-set-page:is([data-bzrv], [data-bzrv] *) { padding-bottom: 0; }
 
   /* ---- 数据内置页 / 复习历史弹窗（底行两条入口的落点，rem 小字同档抬升） ---- */
-  .bzrv-stats-body .stat-cards:is([data-bzrv], [data-bzrv] *) { grid-template-columns: repeat(2, 1fr); }
-  .bzrv-stats-body .stat-card .v:is([data-bzrv], [data-bzrv] *) { font-size: 22px; }
-  .bzrv-stats-body .stat-card .k:is([data-bzrv], [data-bzrv] *) { font-size: .8rem; }
-  .bzrv-stats-body .sec-title:is([data-bzrv], [data-bzrv] *) { font-size: 1.05rem; }
-  .bzrv-stats-body .bzrv-stats-empty:is([data-bzrv], [data-bzrv] *) { font-size: .9rem; }
-  .bzrv-stats-body .bar-label:is([data-bzrv], [data-bzrv] *) { width: 64px; font-size: .85rem; }
+  .bzrv-stats-body .stat-cards:is([data-bzrv], [data-bzrv] *) { grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 12px var(--bzrv-page-x) 0; }
+  .bzrv-stats-body .stat-card:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px; }
+  .bzrv-stats-body .stat-card .v:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzrv-stats-body .stat-card .k:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .sec:is([data-bzrv], [data-bzrv] *) { padding: 14px 16px; margin: 12px var(--bzrv-page-x); }
+  .bzrv-stats-body .sec-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); margin-bottom: 12px; }
+  .bzrv-stats-body .bzrv-stats-empty:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-stats-body .bar-label:is([data-bzrv], [data-bzrv] *) { width: 72px; font-size: var(--bzrv-font-caption); }
   .bzrv-stats-body .bar-track:is([data-bzrv], [data-bzrv] *) { height: 12px; }
-  .bzrv-stats-body .bar-num:is([data-bzrv], [data-bzrv] *) { width: 34px; font-size: .85rem; }
-  .bzrv-stats-body .kv-inline:is([data-bzrv], [data-bzrv] *) { font-size: .85rem; }
-  .bzrv-stats-body .top-row:is([data-bzrv], [data-bzrv] *) { font-size: 15px; }
-  .bzrv-stats-body .top-name:is([data-bzrv], [data-bzrv] *) { font-size: .95rem; }
+  .bzrv-stats-body .bar-num:is([data-bzrv], [data-bzrv] *) { width: 36px; font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .kv-inline:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-stats-body .top-row:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); padding: 9px 4px; }
+  .bzrv-stats-body .top-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
   .bzrv-stats-body .top-sub:is([data-bzrv], [data-bzrv] *),
-  .bzrv-stats-body .top-val:is([data-bzrv], [data-bzrv] *) { font-size: .8rem; }
-  .bzrv-stats-body .bzrv-stats-hint:is([data-bzrv], [data-bzrv] *) { font-size: .78rem; }
-  #bzrv-history-popup .bzrv-review-history-name { font-size: 18px; }
-  #bzrv-history-popup .bzrv-review-history-sub { font-size: 13.5px; }
-  #bzrv-history-popup .bzrv-review-history-empty { font-size: 14.5px; }
-  #bzrv-history-popup .bzrv-review-history-row { font-size: 14.5px; }
-  #bzrv-history-popup .bzrv-review-history-time { font-size: 13.5px; min-width: 96px; }
-  #bzrv-history-popup .bzrv-review-history-stage { font-size: 13.5px; }
+  .bzrv-stats-body .top-val:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .bzrv-stats-hint:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  #bzrv-history-popup .bzrv-review-history-name { font-size: var(--bzrv-font-emphasis); }
+  #bzrv-history-popup .bzrv-review-history-sub { font-size: var(--bzrv-font-meta); }
+  #bzrv-history-popup .bzrv-review-history-empty { font-size: var(--bzrv-font-label); }
+  #bzrv-history-popup .bzrv-review-history-row { font-size: var(--bzrv-font-label); }
+  #bzrv-history-popup .bzrv-review-history-time { font-size: var(--bzrv-font-meta); min-width: 96px; }
+  #bzrv-history-popup .bzrv-review-history-stage { font-size: var(--bzrv-font-meta); }
 }
 
 /* ==================== 做题练习独立面板（issue 362） ====================
@@ -9361,6 +9516,223 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 
 
+
+/* ==================== 手机端统一设计（≤768px，2026-12-02） ====================
+   七档字号在 core/ui/tokens.css；本段把各页的几何、间距、触控档一次收口。
+   数字只走 token 或 4px 栅格；桌面不生效，域内不再逐页写死小字。 */
+@media (max-width: 768px) {
+  /* ---- 管理页 ---- */
+  .bzrv-mgr-view:is([data-bzrv], [data-bzrv] *) { padding: 12px var(--bzrv-page-x) 24px; gap: 12px; }
+  .bzrv-mgr-title-row:is([data-bzrv], [data-bzrv] *) { flex-wrap: wrap; row-gap: 4px; }
+  .bzrv-mgr-title-row h3:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzrv-mgr-total:is([data-bzrv], [data-bzrv] *), .bzrv-mgr-sort-note:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-sp:is([data-bzrv], [data-bzrv] *) { display: none; }
+  .bzrv-mgr-sort-note:is([data-bzrv], [data-bzrv] *) { margin-left: auto; }
+  .bzrv-mgr-stats:is([data-bzrv], [data-bzrv] *) { gap: 8px; margin: 4px 0; }
+  .bzrv-mgr-stat:is([data-bzrv], [data-bzrv] *) { flex: 0 0 calc(33.333% - 6px); min-width: 0; padding: 10px 12px; border-radius: 10px; }
+  .bzrv-mgr-stat b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzrv-mgr-stat span:is([data-bzrv], [data-bzrv] *), .bzrv-mgr-stat i:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-toolbar:is([data-bzrv], [data-bzrv] *) { gap: 8px; }
+  .bzrv-mgr-search:is([data-bzrv], [data-bzrv] *) { min-width: 100%; height: 44px; padding: 0 12px; gap: 8px; }
+  .bzrv-mgr-search .bzrv-input:is([data-bzrv], [data-bzrv] *) { height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-search .bzrv-mgr-ic:is([data-bzrv], [data-bzrv] *) { width: 18px; height: 18px; }
+  .bzrv-mgr-search-x:is([data-bzrv], [data-bzrv] *) { font-size: 18px; padding: 6px; }
+  .bzrv-mgr-tool:is([data-bzrv], [data-bzrv] *) { height: 44px; padding: 0 12px; gap: 6px; font-size: var(--bzrv-font-label); border-radius: 8px; }
+  .bzrv-mgr-tool .bzrv-mgr-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; }
+  .bzrv-mgr-tool-cnt:is([data-bzrv], [data-bzrv] *) { min-width: 20px; height: 20px; font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-pop:is([data-bzrv], [data-bzrv] *) { top: 48px; width: calc(100vw - 32px); padding: 14px; border-radius: 12px; }
+  .bzrv-mgr-pop-row:is([data-bzrv], [data-bzrv] *) { grid-template-columns: 54px 1fr; gap: 10px; margin-bottom: 10px; }
+  .bzrv-mgr-pop-row label:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-pop-row .bzrv-input:is([data-bzrv], [data-bzrv] *) { height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-pop-foot .bzrv-btn:is([data-bzrv], [data-bzrv] *) { height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-chiprow:is([data-bzrv], [data-bzrv] *) { gap: 6px; margin-top: 10px; min-height: 30px; }
+  .bzrv-mgr-chip:is([data-bzrv], [data-bzrv] *) { height: 30px; padding: 0 4px 0 10px; font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-chip span:is([data-bzrv], [data-bzrv] *) { font-size: 15px; padding: 4px; }
+  .bzrv-mgr-fclear:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 6px 4px; }
+  .bzrv-mgr-result:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-grp:is([data-bzrv], [data-bzrv] *) { margin-top: 12px; }
+  .bzrv-mgr-grp-head:is([data-bzrv], [data-bzrv] *) { justify-content: flex-start; min-height: 44px; padding: 8px 6px; gap: 8px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-grp-head b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .bzrv-mgr-grp-act:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 6px; }
+  .bzrv-mgr-row:is([data-bzrv], [data-bzrv] *) { grid-template-columns: 22px minmax(0, 1fr) auto 44px; min-height: 56px; padding: 10px 8px; gap: 8px; border-radius: 10px; }
+  .bzrv-mgr-name:is([data-bzrv], [data-bzrv] *) {
+    display: -webkit-box;
+    width: 100%;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    font-size: var(--bzrv-font-body);
+    line-height: 1.35;
+  }
+  .bzrv-mgr-rsub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); line-height: 1.5; }
+  .bzrv-mgr-bdg:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 1px 7px; }
+  .bzrv-mgr-rdue b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-rdue span:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-rr em:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-ck:is([data-bzrv], [data-bzrv] *) { width: 22px; height: 22px; }
+  .bzrv-mgr-ck .bzrv-mgr-ic:is([data-bzrv], [data-bzrv] *) { width: 14px; height: 14px; }
+  .bzrv-mgr-rops .bzrv-mgr-mini:is([data-bzrv], [data-bzrv] *) { width: 44px; height: 44px; }
+  .bzrv-mgr-mini.is-more:is([data-bzrv], [data-bzrv] *) { font-size: 20px; }
+  .bzrv-mgr-row .bzrv-mgr-ic:is([data-bzrv], [data-bzrv] *) { width: 16px; height: 16px; }
+  .bzrv-mgr-foot:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-bulkbar:is([data-bzrv], [data-bzrv] *) { left: 12px; right: 12px; width: auto; bottom: 8px; padding: 10px 12px; }
+  .bzrv-mgr-bulkbar b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-bbtn:is([data-bzrv], [data-bzrv] *) { height: 40px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-empty:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); padding: 32px 12px; }
+
+  /* ---- 行详情抽屉 ---- */
+  /* 抽屉在桌面是贴着面板右边的侧栏；手机上列表本身是滚动容器，
+     绝对定位的侧栏会跟着内容滚出屏幕（2026-12-02 真机：标题被顶到 y=-46）。
+     改成视口内的底部抽屉，底边正好落在导航栏上沿。 */
+  .bzrv-mgr-drawer:is([data-bzrv], [data-bzrv] *) {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-bottom-gap, 0px);
+    left: 0;
+    z-index: 1001;
+    width: 100%;
+    height: auto;
+    max-height: calc(100dvh - var(--bzrv-bottom-gap, 0px) - 64px);
+    border-left: 0;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+  }
+  .bzrv-mgr-drawer-body:is([data-bzrv], [data-bzrv] *) { min-height: 0; }
+  .bzrv-mgr-drawer-head:is([data-bzrv], [data-bzrv] *) { padding: 16px; }
+  .bzrv-mgr-drawer-kick:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); line-height: 1.3; }
+  .bzrv-mgr-drawer-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-drawer-x:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; font-size: 22px; }
+  .bzrv-mgr-drawer-body:is([data-bzrv], [data-bzrv] *) { padding: 0 16px; }
+  .bzrv-mgr-drawer-tabs:is([data-bzrv], [data-bzrv] *) { gap: 4px; margin: 12px 0; }
+  .bzrv-mgr-drawer-tabs button:is([data-bzrv], [data-bzrv] *) { min-height: 40px; padding: 0 14px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-drawer-quote:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); line-height: 1.65; }
+  .bzrv-mgr-drawer-quote.is-small:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-drawer-answer:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-drawer-meta:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-sec:is([data-bzrv], [data-bzrv] *) { margin-top: 18px; }
+  .bzrv-mgr-drawer-sec h4:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-drawer-stat b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-mgr-drawer-stat span:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-hrow:is([data-bzrv], [data-bzrv] *) { min-height: 40px; font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-drawer-rate:is([data-bzrv], [data-bzrv] *) { width: 44px; height: 24px; font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-hrow em:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgr-drawer-tag:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 2px 7px; }
+  .bzrv-mgr-drawer-source:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); line-height: 1.55; }
+  .bzrv-mgr-drawer-acts:is([data-bzrv], [data-bzrv] *) { padding: 12px 16px 16px; gap: 8px; }
+  .bzrv-mgr-drawer-danger:is([data-bzrv], [data-bzrv] *) { min-height: 44px; font-size: var(--bzrv-font-meta); }
+  .bzrv-mgr-menu:is([data-bzrv], [data-bzrv] *) { width: 240px; padding: 6px; }
+  .bzrv-mgr-menu-item:is([data-bzrv], [data-bzrv] *) { height: 44px; padding: 0 10px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgr-menu-ic:is([data-bzrv], [data-bzrv] *), .bzrv-mgr-menu-ic .bzrv-mgr-ic:is([data-bzrv], [data-bzrv] *), .bzrv-mgr-menu-ic svg:is([data-bzrv], [data-bzrv] *) { width: 17px; height: 17px; }
+
+  /* ---- 头行「更多」菜单 ---- */
+  .bzrv-more-menu:is([data-bzrv], [data-bzrv] *) { width: 240px; padding: 6px; }
+  .bzrv-more-group:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 10px 10px 4px; }
+  .bzrv-more-item:is([data-bzrv], [data-bzrv] *) { height: 44px; padding: 0 10px; gap: 10px; }
+  .bzrv-more-item-ic:is([data-bzrv], [data-bzrv] *), .bzrv-more-item-ic svg:is([data-bzrv], [data-bzrv] *) { width: 18px; height: 18px; }
+  .bzrv-more-sep:is([data-bzrv], [data-bzrv] *) { margin: 6px; }
+
+  /* ---- 管理增强弹窗（底部抽屉） ---- */
+  .bzrv-mgd-dlg:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); max-height: 90vh; }
+  .bzrv-mgd-head:is([data-bzrv], [data-bzrv] *) { padding: 16px 16px 0; }
+  .bzrv-mgd-kick:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-title:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); padding-right: 48px; }
+  .bzrv-mgd-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); line-height: 1.55; }
+  .bzrv-mgd-x:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; font-size: 22px; top: 8px; right: 8px; }
+  .bzrv-mgd-body:is([data-bzrv], [data-bzrv] *) { padding: 14px 16px 4px; }
+  .bzrv-mgd-foot:is([data-bzrv], [data-bzrv] *) { padding: 12px 16px calc(14px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); gap: 8px; }
+  .bzrv-mgd-hint:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-hintline:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-cnt:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-kicker:is([data-bzrv], [data-bzrv] *),
+  .bzrv-mgd-meta:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-sg:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-rowline:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-btn:is([data-bzrv], [data-bzrv] *) { height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); border-radius: 8px; }
+  .bzrv-mgd-step:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-field > label:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-input:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-area:is([data-bzrv], [data-bzrv] *) { min-height: 44px; font-size: var(--bzrv-font-label); padding: 10px 12px; }
+  .bzrv-mgd-h3:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-mgd-callout:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); padding: 12px 14px; line-height: 1.55; }
+  .bzrv-mgd-opt:is([data-bzrv], [data-bzrv] *) { padding: 12px; gap: 10px; min-height: 56px; }
+  .bzrv-mgd-opt-t:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-opt-d:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); line-height: 1.5; }
+  .bzrv-mgd-tagnow:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-numseg button:is([data-bzrv], [data-bzrv] *) { height: 40px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-quote:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); line-height: 1.65; }
+  .bzrv-mgd-quote.is-small:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-answer:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-cand-h:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-cand-h b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-cand p:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-fcard h5:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-fcard h5 span:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-fcardp .bzrv-mgd-lab:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-frow:is([data-bzrv], [data-bzrv] *) { min-height: 40px; font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-why:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-tab:is([data-bzrv], [data-bzrv] *) { min-height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-tx:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .bzrv-mgd-fcardp .bzrv-mgd-q:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .bzrv-mgd-fcardp .bzrv-mgd-a:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-deckopt:is([data-bzrv], [data-bzrv] *) { min-height: 48px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-deckopt .bzrv-mgd-cnt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-dp-h:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-dp-line:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-dp-row:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-dp-note:is([data-bzrv], [data-bzrv] *),
+  .bzrv-mgd-dp-deck:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-dp-tags span:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-callegend:is([data-bzrv], [data-bzrv] *),
+  .bzrv-mgd-scharrow span:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-tagchip:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 3px 8px; }
+  .bzrv-mgd-calhead b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-cday:is([data-bzrv], [data-bzrv] *) { min-height: 44px; font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-st b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-st span:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-dn:is([data-bzrv], [data-bzrv] *), .bzrv-mgd-badge:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-rpline:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-mgd-schcur:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-mgd-schnew:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+
+  /* ---- 已移出 / 空状态提示 ---- */
+  .bzrv-trash-note:is([data-bzrv], [data-bzrv] *) { align-items: flex-start; padding: 14px var(--bzrv-page-x) 10px; font-size: var(--bzrv-font-meta); }
+  .bzrv-trash-note-txt:is([data-bzrv], [data-bzrv] *) { white-space: normal; overflow: visible; }
+  .bzrv-trash-note .bzrv-btn:is([data-bzrv], [data-bzrv] *) { height: 36px; min-height: 36px; }
+
+  /* ---- 复习历史 ---- */
+  .bzrv-review-history-status:is([data-bzrv], [data-bzrv] *) { padding: 16px var(--bzrv-page-x) 10px; }
+  .bzrv-review-history-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzrv-review-history-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-review-history-empty:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-review-history-tl:is([data-bzrv], [data-bzrv] *) { padding: 4px var(--bzrv-page-x) 20px; }
+  .bzrv-review-history-item:is([data-bzrv], [data-bzrv] *) { padding-left: 22px; padding-bottom: 16px; }
+  .bzrv-review-history-row:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-review-history-time:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); min-width: 96px; }
+  .bzrv-review-history-stage:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+
+  /* ---- 统计页页签与图表小字 ---- */
+  .bzrv-stats-tab:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 12px 4px; font-size: var(--bzrv-font-label); }
+  .bzrv-stats-pane:is([data-bzrv], [data-bzrv] *) { padding-bottom: 16px; }
+  .bzrv-stats-body .sub-h:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); margin: 14px 0 8px; }
+  /* 分区标题只靠字号分层，不拉横线（用户 2026-12-02 的界面偏好） */
+  .bzrv-stats-body .sec-title:is([data-bzrv], [data-bzrv] *)::after { display: none; }
+  .bzrv-stats-body .strip-xs:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
+  .bzrv-stats-body .strip-cols:is([data-bzrv], [data-bzrv] *) { height: 64px; }
+  .bzrv-stats-body .badge:is([data-bzrv], [data-bzrv] *) { padding: 10px; gap: 5px; }
+  .bzrv-stats-body .badge .bn:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); line-height: 1.35; }
+  .bzrv-stats-body .badge .bv:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
+  .bzrv-stats-body .rank-row:is([data-bzrv], [data-bzrv] *) { min-height: 40px; font-size: var(--bzrv-font-meta); }
+  .bzrv-stats-body .rank-row .rs:is([data-bzrv], [data-bzrv] *), .bzrv-stats-body .rank-row .rv:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-stats-body .achv-head:is([data-bzrv], [data-bzrv] *) { padding: 16px var(--bzrv-page-x) 4px; font-size: var(--bzrv-font-caption); }
+
+  /* ---- 创建卡 / 向导里仍是写死小字的角标 ---- */
+  .bzrv-cs-mode-ic:is([data-bzrv], [data-bzrv] *), .bzrv-cs-qic:is([data-bzrv], [data-bzrv] *), .bzrv-cs-occl-no:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-create-region:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-create-region-no:is([data-bzrv], [data-bzrv] *), .bzrv-create-regno:is([data-bzrv], [data-bzrv] *), .bzrv-create-region-x:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-apkg-opt-mark:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-wiz-blank-no:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzrv-wiz-q-del:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzrv-mgd-x:is([data-bzrv], [data-bzrv] *) { min-width: 40px; min-height: 40px; }
+
+  /* ---- 划线卡选项 / 练习弹窗 ---- */
+  .bzrv-cs-slot:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .quiz-option-btn:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px; font-size: var(--bzrv-font-body); min-height: 48px; }
+  .quiz-submit-btn:is([data-bzrv], [data-bzrv] *), .quiz-next-btn:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 10px 22px; font-size: var(--bzrv-font-label); }
+
+  /* ---- 底部信息行里的入口保持 44 热区 ---- */
+  .bzrv-q-fitem:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 0 2px; }
+  .bzrv-q-footer .sep:is([data-bzrv], [data-bzrv] *) { height: 16px; }
+}
 /* ==================== 记忆分析特刊（analysis/ 全屏逐幕层） ====================
    视觉语言：夜账守火——深青底、细线、磷光青强调；数字 tabular-nums，无衬线。
    颜色只走 --ra-* 变量层（明暗两套），幕内不写死颜色；滚动条不自造（ADR-0122，
@@ -10671,6 +11043,118 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
 @media (prefers-reduced-motion: reduce) {
   .bzrv-settings-content.bzs-set-page *:is([data-bzrv], [data-bzrv] *) { transition: none; }
 }
+
+/* ==================== 手机端设置页档（≤768px，2026-12-02） ====================
+   只改手机：字号跟 core 七档，行高/控件抬到 44 触控档，底部不再预埋 140px
+   （面板壳已按 --bzrv-bottom-gap 实测让位，设置页只留 24px 呼吸）。 */
+@media (max-width: 768px) {
+  .bzrv-settings-content.bzs-set-page:is([data-bzrv], [data-bzrv] *) {
+    --bzsp-fs-caption: 13px;
+    --bzsp-fs-mini: 14px;
+    --bzsp-fs-strong: 18px;
+    gap: 16px;
+    padding: 18px var(--bzrv-page-x) 24px;
+  }
+
+  .bzrv-settings-content .bzs-set-folds:is([data-bzrv], [data-bzrv] *) { gap: 10px; }
+
+  .bzrv-settings-content .bzs-foldhead:is([data-bzrv], [data-bzrv] *) {
+    gap: 12px;
+    padding: 14px 16px;
+    min-height: 56px;
+  }
+  .bzrv-settings-content .bzs-foldico:is([data-bzrv], [data-bzrv] *) {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+  .bzrv-settings-content .bzs-foldico svg:is([data-bzrv], [data-bzrv] *) { width: 18px; height: 18px; }
+  .bzrv-settings-content .bzs-foldtx:is([data-bzrv], [data-bzrv] *) { gap: 8px; }
+  .bzrv-settings-content .bzs-foldtx h3:is([data-bzrv], [data-bzrv] *) { font-size: 17px; }
+  .bzrv-settings-content .bzs-foldsum:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzsp-fs-caption); }
+  .bzrv-settings-content .bzs-foldnum:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzsp-fs-caption); }
+  .bzrv-settings-content .bzs-foldchev svg:is([data-bzrv], [data-bzrv] *) { width: 17px; height: 17px; }
+  .bzrv-settings-content .bzs-foldpad:is([data-bzrv], [data-bzrv] *) { padding: 0 16px 16px; }
+
+  .bzrv-settings-content .bzs-setgrp .setting-item:is([data-bzrv], [data-bzrv] *) {
+    gap: 14px;
+    padding: 10px 0;
+    min-height: 52px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-info:is([data-bzrv], [data-bzrv] *) {
+    min-width: 0;
+    max-width: 52%;
+    gap: 4px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-name:is([data-bzrv], [data-bzrv] *) {
+    font-size: var(--bzrv-font-label);
+    line-height: 1.4;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-description:is([data-bzrv], [data-bzrv] *) {
+    font-size: var(--bzsp-fs-caption);
+    line-height: 1.55;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control:is([data-bzrv], [data-bzrv] *) {
+    gap: 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control input:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-setgrp .setting-item-control select:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-setgrp .setting-item-control textarea:is([data-bzrv], [data-bzrv] *) {
+    min-height: 40px;
+    padding: 9px 12px;
+    font: var(--bzrv-font-label) var(--bzsp-ui);
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control button:is([data-bzrv], [data-bzrv] *) {
+    min-height: 36px;
+    padding: 8px 14px;
+    font-size: var(--bzrv-font-meta);
+  }
+
+  .bzrv-settings-content .bzrv-pickdir-row .bzs-pickdir:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzrv-path-picker-setting-row .bzrv-path-pick:is([data-bzrv], [data-bzrv] *) {
+    min-height: 40px;
+    padding: 9px 12px;
+    font-size: var(--bzrv-font-meta);
+  }
+
+  .bzrv-settings-content .bzs-keys:is([data-bzrv], [data-bzrv] *) { gap: 4px; }
+  .bzrv-settings-content .bzs-keyrow:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 10px 0; font-size: var(--bzrv-font-meta); }
+  .bzrv-settings-content .bzs-keyrow kbd:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 4px 9px; }
+
+  .bzrv-settings-content .bzsp-about:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-about:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-settings-content .bzs-setgrp[data-group="插件"] .bzs-capchip:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-setgrp[data-group="插件"] .bzs-tag:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+
+  .bzrv-settings-content .bzrv-license-code .bzrv-license-input:is([data-bzrv], [data-bzrv] *) { min-height: 44px; }
+
+  /* 授权行在手机上改成上下两段：状态/说明独占一行，按钮与输入框铺满下一行。
+     原来 max-width:52% 的信息列与 300px 输入框在 390px 屏上互相挤，码被裁掉。 */
+  .bzrv-page-body > .bzrv-settings-content.bzs-set-page:is([data-bzrv], [data-bzrv] *) { padding-bottom: 24px; }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack:is([data-bzrv], [data-bzrv] *) {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack .setting-item-info:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack .setting-item-control:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 100%;
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .bzrv-settings-content .setting-item.bzrv-setting-stack .bzrv-license-state:is([data-bzrv], [data-bzrv] *) {
+    margin-left: 0;
+    text-align: left;
+  }
+  .bzrv-settings-content .bzrv-license-code:is([data-bzrv], [data-bzrv] *) { width: 100%; min-width: 0; }
+  .bzrv-settings-content .bzrv-license-input:is([data-bzrv], [data-bzrv] *) { width: 100%; min-width: 0; }
+}
 /* ==========================================================
    更新日志弹窗（shell/changelog-note.ts）
 
@@ -11523,6 +12007,17 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     min-width: 16px;
     height: 16px;
   }
+
+  /* 手机档字号：标题 16 / 版本 21 / 正文 15 / 元信息 12–13 */
+  .bzs-chgn-mtitle:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-body); }
+  .bzs-chgn-mver:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-title); }
+  .bzs-chgn-mcur:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-mcnt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-mdate:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-mdom:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-mblk-t:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzs-chgn-mtxt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzs-chgn-mtools .bzs-chgn-support:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
 }
 
 @keyframes bzs-chgn-sheet {
@@ -11777,6 +12272,37 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   color:var(--cc-ink-2);cursor:pointer;text-align:center;
 }
 .bzs-chgn-confirm-acts button.primary:is([data-bzrv], [data-bzrv] *){color:var(--bzrv-on-accent);background:var(--cc-accent);border-color:var(--cc-accent)}
+
+/* ── 手机档字号与底距（≤768px，2026-12-02 统一设计） ──
+   路线图/反馈卡原来的 9–12.5px 在手机上不可读，统一抬到 12–15；
+   列表底部让位改读 --bzrv-bottom-gap，浮条与原生导航栏不叠。 */
+@media (max-width: 768px) {
+  .bzs-chgn-m .bzs-chgn-mini-stat:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-m .bzs-chgn-toolbtn:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-m .bzs-chgn-toolbtn:is([data-bzrv], [data-bzrv] *) { height: 36px; }
+  .bzs-chgn-m .bzs-chgn-tooln:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
+  .bzs-chgn-fbtitle:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-rmtitle:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-rmthemehd b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzs-chgn-fbdesc:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-fbreply:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); line-height: 1.6; }
+  .bzs-chgn-fbmeta:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-rmmeta:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-fb:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-fbplugin:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-fbsrc:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-fbstate:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-prog small:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-chgn-fbempty:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-rmempty:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-chgn-m .bzs-chgn-rmlist:is([data-bzrv], [data-bzrv] *),
+  .bzs-chgn-m .bzs-chgn-fblist:is([data-bzrv], [data-bzrv] *) {
+    padding-bottom: 140px;
+  }
+  .bzs-chgn-confirm-box h3:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); }
+  .bzs-chgn-confirm-box p:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-chgn-confirm-acts button:is([data-bzrv], [data-bzrv] *) { height: 44px; line-height: 42px; font-size: var(--bzrv-font-label); }
+}
 /* ==========================================================
    支持作者弹窗（shell/support-dialog.ts）
 
@@ -12306,6 +12832,48 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     padding: 0 18px;
   }
 }
+
+/* ── 手机字号与底距（≤768px，2026-12-02 统一设计） ──
+   弹窗挂 body，底部让位读 body 级的 --bzrv-bottom-gap（bottom-gap.ts 实测），
+   不再用 88%/安全区猜导航栏高度。 */
+@media (max-width: 768px) {
+  /* 壳层桌面版是 fixed + translate 居中，手机要真正贴底；
+     底边让给原生导航栏，footer 再按实测 gap 抬高内容，避免正文悬在半空。 */
+  .bzs-sup-dialog:is([data-bzrv], [data-bzrv] *) {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 40px);
+    border-radius: 14px 14px 0 0;
+    border-bottom: 0;
+  }
+  .bzs-sup-kicker:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-sup-lead:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); line-height: 1.8; }
+  .bzs-sup-ways:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-sup .bzs-sup-sponsor:is([data-bzrv], [data-bzrv] *),
+  .bzs-sup .bzs-sup-star:is([data-bzrv], [data-bzrv] *),
+  .bzs-sup .bzs-sup-exit-sep:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-list-hd b:is([data-bzrv], [data-bzrv] *),
+  .bzs-sup-list-hd span:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-sup-who:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
+  .bzs-sup-no:is([data-bzrv], [data-bzrv] *),
+  .bzs-sup-when:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-sup-amt:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-msg:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-empty:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-sup-retry:is([data-bzrv], [data-bzrv] *) { height: 36px; font-size: var(--bzrv-font-meta); }
+  .bzs-sup-ft:is([data-bzrv], [data-bzrv] *) {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 22px;
+  }
+  .bzs-sup-note:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-sup .bzs-sup-done:is([data-bzrv], [data-bzrv] *) { height: 40px; font-size: var(--bzrv-font-label); }
+}
 /* ==========================================================
    公告弹窗（review/ui/announcement-dialog.ts）
 
@@ -12550,6 +13118,12 @@ body.is-mobile .bzrv-ann-mask:is([data-bzrv], [data-bzrv] *) {
 }
 
 body.is-mobile .bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *) {
+  position: fixed;
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
   width: 100%;
   max-width: none;
   max-height: 92vh;
@@ -12576,12 +13150,19 @@ body.is-mobile .bzrv-ann-title:is([data-bzrv], [data-bzrv] *) {
   font-size: 28px;
 }
 
+body.is-mobile .bzrv-ann-kicker:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+body.is-mobile .bzrv-ann-seal:is([data-bzrv], [data-bzrv] *) { font-size: 11px; }
+body.is-mobile .bzrv-ann-summary:is([data-bzrv], [data-bzrv] *),
+body.is-mobile .bzrv-ann-p:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); line-height: 1.75; }
+body.is-mobile .bzrv-ann-link-text:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+body.is-mobile .bzrv-ann-foot .bzrv-btn:is([data-bzrv], [data-bzrv] *) { min-height: 44px; font-size: var(--bzrv-font-label); }
+
 body.is-mobile .bzrv-ann-body:is([data-bzrv], [data-bzrv] *) {
   gap: 12px;
 }
 
 body.is-mobile .bzrv-ann-foot:is([data-bzrv], [data-bzrv] *) {
-  padding: 10px 20px calc(92px + env(safe-area-inset-bottom, 0px));
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
 }
 /* 高级功能对照弹窗：照 bz-reader 解锁层口径，两列勾位 + 高级版淡底 */
 .bzs-unlock:is([data-bzrv], [data-bzrv] *) {
@@ -12690,4 +13271,25 @@ body.is-mobile .bzrv-ann-foot:is([data-bzrv], [data-bzrv] *) {
   background: var(--bzrv-surface-3);
   padding: 12px 20px;
   justify-content: flex-end;
+}
+
+/* 手机档：对照表字号抬到可读，底栏按钮 44 高；弹窗贴底并让开原生导航栏 */
+@media (max-width: 768px) {
+  .bzrv-overlay-popup.bzs-unlock-modal:is([data-bzrv], [data-bzrv] *) {
+    position: fixed;
+    top: auto;
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: 50%;
+    transform: translateX(-50%);
+    margin: 0;
+    max-height: calc(100dvh - 24px);
+  }
+  .bzs-unlock:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzs-unlock-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-plan-head small:is([data-bzrv], [data-bzrv] *),
+  .bzs-plan-row > span em:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
+  .bzs-btn:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); }
+  .bzrv-overlay-popup.bzs-unlock-modal .bzs-unlock-foot:is([data-bzrv], [data-bzrv] *) {
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
 }
