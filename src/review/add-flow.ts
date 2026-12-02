@@ -270,12 +270,6 @@ async function focusAfterAdd(key: string): Promise<void> {
 }
 
 /**
- * 「创建卡牌」输入面板：写一段文字 → 选方式 / 出题面 / 确认入库（统一流程，无旁路）。
- *
- * 面板上给字数提示、空白禁提交（归一逻辑在 manual-card.ts，这里只管交互）；
- * 提交前先按稳定钥匙查重，已在水里的同一段文字不重复加入。
- */
-/**
  * 「创建」面板（文字 / 媒体 / 图片遮挡三种卡型）。
  *
  * 面板本身住在 create-card-ui（评审原型 prototypes/create-card.html 的实现）；
@@ -291,6 +285,7 @@ export async function openCreateCardFlow(app: App): Promise<void> {
     focusAfterAdd: (key) => focusAfterAdd(key),
   });
 }
+
 /** 入库后的统一收尾：面板列表 + 文件树染色（两处都失败也不影响卡已经进了计划） */
 async function afterAdd(app: App): Promise<void> {
   try {

@@ -1598,6 +1598,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-create-actions { flex-direction: column; }
   .bzrv-create-actions .bzrv-btn { width: 100%; min-height: 44px; }
   .bzrv-create-note { flex: none; width: 100%; }
+}
 
 /* 库内文件选择器（创建媒体 / 遮挡用）：搜索 + 列表 */
 .bzrv-create-pick { display: flex; flex-direction: column; gap: 8px; }

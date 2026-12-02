@@ -148,8 +148,11 @@ export type MoreMenuAct = (typeof MORE_MENU_ACTS)[number];
 export const EMBED_MENU_PAGES = ['manager', 'arch', 'stats'] as const;
 export type EmbedMenuPage = (typeof EMBED_MENU_PAGES)[number];
 
+/** 菜单里能出现的全部动作：常驻项 + 嵌入态补的三项 */
+export type MenuAct = MoreMenuAct | EmbedMenuPage;
+
 /** data-act → 对应内置页；filter/more/create/close 是就地动作，没有「当前页」概念 */
-const ACT_PAGE: Readonly<Partial<Record<string, string>>> = {
+const ACT_PAGE: Readonly<Partial<Record<PanelHeadAct | MenuAct, string>>> = {
   trash: 'trash',
   books: 'books',
   settings: 'settings',
@@ -159,13 +162,13 @@ const ACT_PAGE: Readonly<Partial<Record<string, string>>> = {
 };
 
 /** 某颗图标此刻是否高亮。纯函数：外置动作栏与菜单项的高亮同步复用同一口径，不另写一套 if。 */
-export function panelActIsOn(act: string, activePage?: string | null): boolean {
+export function panelActIsOn(act: PanelHeadAct | MenuAct, activePage?: string | null): boolean {
   const page = ACT_PAGE[act];
   return !!page && page === activePage;
 }
 
 /** 下拉菜单里的一项：图标 + 标题 + 一句话说明，全部可读信息走真实文本节点 */
-function moreMenuItem(act: string, title: string, sub: string, icon: string, activePage?: string | null): string {
+function moreMenuItem(act: MenuAct, title: string, sub: string, icon: string, activePage?: string | null): string {
   const danger = act === 'close' ? ' is-danger' : '';
   return `<button type="button" class="bzrv-more-item${danger}${panelActIsOn(act, activePage) ? ' is-on' : ''}" data-act="${act}">${iconSpan(icon, 'bzrv-more-item-ic')}<span class="bzrv-more-item-txt"><span class="bzrv-more-item-title">${title}</span><span class="bzrv-more-item-sub">${sub}</span></span></button>`;
 }
@@ -207,7 +210,7 @@ export function panelMoreMenuHtml(activePage?: string | null, opts?: { embed?: b
 /**
  * 只生成头行图标按钮（不含 .bzrv-panel-head-btns 外壳），给面板头与嵌入门面复用。
  * 可读名只用 sr-only，绝不写 aria-label / title——Obsidian 会把它们变成悬停气泡。
- * 头行 3 颗工具 + more 按钮 + 默认隐藏的下拉菜单。
+ * 头行三颗（筛选 / 更多 / 设置）+ 默认隐藏的下拉菜单。
  */
 export function panelHeadBtnsHtml(activePage?: string | null, opts?: { embed?: boolean }): string {
   const on = (act: PanelHeadAct): string => (panelActIsOn(act, activePage) ? ' is-on' : '');
@@ -247,7 +250,7 @@ function headTabsHtml(activePage?: string | null): string {
  * 制卡面板，统计升成页签、数据入口撤掉；右侧只留筛选 / 更多 / 设置三颗。
  * 嵌入 bz-reader 时整条页签由宿主画，这里按 .bzrv-head-tabs 整体收起。
  */
-export function panelHeadHtml(opts: { activePage?: string; title?: string; sub?: string } = {}): string {
+export function panelHeadHtml(opts: { activePage?: string; sub?: string } = {}): string {
   return `
       <div class="bzrv-panel-head">
         ${headTabsHtml(opts.activePage)}
@@ -275,7 +278,7 @@ export interface QueueViewCtx {
   selectMode?: boolean;
   /** 已选条目（filePath 集合） */
   selected?: ReadonlySet<string>;
-  /** 当前内置页：对应图标高亮，再点一次回主列表 */
+  /** 当前内置页：页签与菜单项高亮（点页签 / 图标直接切页，不再 toggle 回主列表） */
   activePage?: string;
   /** 筛选区展开（批 8：不再弹窗，就地展开在头行下面） */
   filterOpen?: boolean;

@@ -10,9 +10,8 @@ import type { ReviewCard } from './data';
 import { openFlowDialog } from '../core/flow-dialog';
 import { notice } from '../core/notice';
 import { t } from '../i18n';
+import { AUDIO_EXT, IMAGE_EXT } from './media-ext';
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
-const AUDIO_EXT = /\.(mp3|wav|ogg|m4a|aac|flac|webm)$/i;
 
 export interface MediaConfig {
   mode: 'media' | 'occlusion';

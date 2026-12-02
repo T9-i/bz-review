@@ -15,6 +15,7 @@ import { notice, notifyActionError } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
 import { t } from '../i18n';
 import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from './reader-api';
+import { AUDIO_EXT, IMAGE_EXT } from './media-ext';
 import { addHappened, addSummaryText } from './add-flow-model';
 import type { CardWizardSource } from './card-wizard';
 import {
@@ -33,8 +34,6 @@ import {
 /** 静态样式字面量提成常量，避开 no-static-styles-assignment（值不变） */
 const CSS_ZERO = '0%';
 
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
-const AUDIO_EXT = /\.(mp3|wav|ogg|m4a|aac|flac|webm)$/i;
 
 /** 创建面板与统一制卡流程的接线（避免 add-flow ↔ create-card-ui 循环依赖） */
 export interface CreatePanelHost {
@@ -242,7 +241,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
       thumb.appendChild(img);
       const rm = createEl('button', { cls: 'bzrv-create-thumb-x', text: '×' });
       rm.type = 'button';
-      rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.media.images') });
+      rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.media.removeImage') });
       rm.addEventListener('click', () => {
         state.images.splice(i, 1);
         paintImages();
@@ -261,7 +260,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
     row.createSpan({ cls: 'bzrv-create-audioname', text: state.audio.split('/').pop() || state.audio });
     const rm = createEl('button', { cls: 'bzrv-create-regx', text: '✕' });
     rm.type = 'button';
-    rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.media.audio') });
+    rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.media.removeAudio') });
     rm.addEventListener('click', () => {
       state.audio = '';
       paintAudio();
@@ -381,8 +380,8 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
     const direct = state.kind !== 'text';
     noteEl.textContent = direct ? t('create.direct') : '';
     ok.textContent = direct ? t('add.add') : t('wiz.next');
-    modal.popup.toggleClass('bzrv-create--media', state.kind === 'media');
-    modal.popup.toggleClass('bzrv-create--occl', state.kind === 'occl');
+
+
     if (state.kind === 'occl' && !state.image) paintImage();
     if (state.kind === 'text') {
       paintTextCount();
@@ -458,7 +457,8 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
       text: back,
       mode: 'media',
       media,
-      displayTitle: state.front.trim() || undefined,
+      displayTitle: state.front.trim() || fileNameOf(media.images?.[0] ?? '') || undefined,
+      frontHint: state.front.trim() || undefined,
     };
     void commit(input, key);
   }
@@ -484,6 +484,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
       text: '',
       mode: 'occlusion',
       occlusion,
+      displayTitle: fileNameOf(state.image),
     };
     void commit(input, key);
   }
@@ -535,6 +536,13 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost): void {
 
 function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
+}
+
+/** 库内路径 → 不带扩展名的文件名（媒体 / 遮挡卡的列表标题用它，别都叫「手动创建」） */
+function fileNameOf(path: string): string {
+  const raw = String(path ?? '').trim();
+  if (!raw) return '';
+  return (raw.split('/').pop() || raw).replace(/\.[^.]+$/, '');
 }
 
 function round(n: number): number {

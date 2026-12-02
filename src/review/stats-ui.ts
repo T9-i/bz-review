@@ -183,7 +183,7 @@ function deltaText(cur: number, prev: number, unit = '周'): string {
  *
  * 2026-11-15 用户拍板：**统计不再做成弹窗**，统一进复习面板的「数据」内置页。
  * 这里保留旧签名（命令、降级路径、测试都按它调用），实现改成「打开面板并切到数据页」；
- * 弹窗壳（`#bzrv-stats-mask` / `#bzrv-stats-popup`）随之退役，`paintStatsInto`
+ * 弹窗壳（`#bzrv-stats-mask` / `#bzrv-stats-popup`）随之退役，`paintStatsPage`
  * 仍是唯一的内容渲染入口——内置页与任何将来的容器继续共用它。
  */
 export async function showStatsModal(app: App, dm: ReviewDataManager): Promise<void> {
@@ -234,7 +234,7 @@ export function paintStatsPage(
   opts: StatsPageOpts,
 ): void {
   const stats = computeStats(items, { w: opts.w });
-  const sections = buildStatsHTML(app, dm, items, stats, opts.fit, opts.w);
+  const sections = buildStatsHTML(app, items, stats, opts.fit, opts.w);
   const achv = buildAchievementsHTML(items, opts.w);
   const tab = statsTabOf(opts.tab);
   const tabs = STATS_TABS.map((key) =>
@@ -298,7 +298,7 @@ export function paintStatsPage(
 }
 
 /** 统计四页的 HTML（概览 / 时间 / 记忆 / 内容）；成就页由 buildAchievementsHTML 单独出 */
-function buildStatsHTML(app: App, dm: ReviewDataManager, items: ReviewItem[], stats: ReturnType<typeof computeStats>, fit?: FittedParams | null, w?: number[]): Record<Exclude<StatsTab, 'achv'>, string> {
+function buildStatsHTML(app: App, items: ReviewItem[], stats: ReturnType<typeof computeStats>, fit?: FittedParams | null, w?: number[]): Record<Exclude<StatsTab, 'achv'>, string> {
   const rich = computeRichStats(items, { w });
 
   // 统计卡（cinema stat-cards 形制；6 卡）——「总复习」以前数的是天数，这里改成条次，

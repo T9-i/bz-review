@@ -50,6 +50,15 @@ export function normalizeQuestions(
  * 图片遮挡的脏值防线：图片路径必须非空，每块区域要有数字坐标和正宽高。
  * 坐标是百分比（0-100），越界的不收——复习时会盖到图外面去。
  */
+/** 这条输入有没有「可用的遮挡内容」：有图 + 至少一块区域。落库层与归一层共用 */
+export function hasOcclusionContent(raw: unknown): boolean {
+  const o = raw as { image?: unknown; regions?: unknown } | null | undefined;
+  return !!o
+    && typeof o.image === 'string'
+    && o.image.trim() !== ''
+    && Array.isArray(o.regions)
+    && o.regions.length > 0;
+}
 function cleanOcclusion(
   raw: ReviewCardInput['occlusion'],
 ): ReviewCard['occlusion'] | null {
@@ -65,6 +74,8 @@ function cleanOcclusion(
     if (![x, y, w, h].every(Number.isFinite)) continue;
     if (w <= 0 || h <= 0) continue;
     if (x < 0 || y < 0 || x > 100 || y > 100) continue;
+    /* 只查左上角不够：宽高把框顶出图片同样会盖到外面，留 0.01 容差吸收浮点 */
+    if (x + w > 100.01 || y + h > 100.01) continue;
     list.push({ x, y, w, h, label: String(r?.label ?? '').trim() });
   }
   if (!list.length) return null;
@@ -123,6 +134,9 @@ export function normalizeCardInput(input: ReviewCardInput, now: number = Date.no
   /* 阅读器交来已出好的做题卡：题目落进独立题库，卡上回填标题供复习列表显示。
      2026-11-20 起 Reader 会随卡交来自家 AI 生成、用户改过的标题，那个才是准的；
      老版本 Reader 没这个字段时才回退到第一题题干，避免把改过的标题冲掉。 */
+  /* 媒体卡正面提示：纯展示字段，原样收下（没填就是空） */
+  const frontHint = String(input.frontHint ?? '').trim();
+  if (frontHint) card.frontHint = frontHint;
   const explicitTitle = String(input.displayTitle ?? '').trim();
   if (explicitTitle) {
     card.displayTitle = explicitTitle;

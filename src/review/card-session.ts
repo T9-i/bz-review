@@ -859,7 +859,10 @@ export class CardSession {
     if (!mediaHtml) {
       return `<p class="bzrv-cs-prompt">${t('cs.noMedia')}</p>${this.answerHtml(card)}`;
     }
-    return `<div class="bzrv-cs-media">${mediaHtml}${this.revealed ? this.answerHtml(card) : ''}</div>`;
+    /* 正面提示（可选）：揭示前显示在媒体上方 */
+    const hint = String(card.frontHint ?? '').trim();
+    const prompt = !this.revealed && hint ? `<p class="bzrv-cs-prompt">${esc(hint)}</p>` : '';
+    return `<div class="bzrv-cs-media">${prompt}${mediaHtml}${this.revealed ? this.answerHtml(card) : ''}</div>`;
   }
 
   /** 图片遮挡：图上盖住几块，点一下揭示那块的内容；不依赖拖拽画框，手机也能点 */

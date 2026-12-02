@@ -7362,6 +7362,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-create-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: column; }
   .bzrv-create-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { width: 100%; min-height: 44px; }
   .bzrv-create-note:is([data-bzrv], [data-bzrv] *) { flex: none; width: 100%; }
+}
 
 /* 库内文件选择器（创建媒体 / 遮挡用）：搜索 + 列表 */
 .bzrv-create-pick:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 8px; }
@@ -10854,5 +10855,4 @@ body.theme-dark .bzrv-settings-content .bzs-brand:is([data-bzrv], [data-bzrv] *)
   background: var(--bzrv-surface-3);
   padding: 12px 20px;
   justify-content: flex-end;
-}
 }

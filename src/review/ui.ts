@@ -207,7 +207,7 @@ export class UIManager {
   private hostEl: HTMLElement | null = null;
   /** 原生页模式下「关闭」的出口（关掉所在标签页）；浮层模式为 null */
   onRequestClose: (() => void) | null = null;
-  /** bz-reader 嵌入态的外置动作栏宿主：非 null 表示头栏四颗图标住在宿主头栏里，
+  /** bz-reader 嵌入态的外置动作栏宿主：非 null 表示头栏图标住在宿主头栏里，
    *  面板内那套由 .bzrv-embed 的 CSS 藏掉。cleanup 必须清空，否则单例会留残留引用。 */
   embedActionsHost: HTMLElement | null = null;
   /** bz-reader 书架「复习」页签的收场函数；命令要开独立页时先调它，避免共用同一份面板 DOM */
@@ -298,12 +298,12 @@ export class UIManager {
   }
 
   /**
-   * bz-reader 嵌入门面：把头栏四颗图标渲染进宿主动作栏（面板内那套由 CSS 藏掉）。
+   * bz-reader 嵌入门面：把头栏图标渲染进宿主动作栏（面板内那套由 CSS 藏掉）。
    * 只在这里创建一次节点：之后重绘只走 syncEmbedActions 改高亮——重建节点会丢掉
    * bindPanelHead 挂的 click 监听，图标也会退回 <i data-lucide> 空壳。
    *
    * 外层另挂 bzrv-embed-acts：这组按钮此刻住在宿主的动作栏里，尺寸与间距要跟
-   * Reader 自己那四颗同档（34×32 / 图标 18 / 间距 4），贴边与距底则交给宿主，
+   * Reader 自己那几颗同档（34×32 / 图标 18 / 间距 4），贴边与距底则交给宿主，
    * 别在它的留白上再垫一层（见 core components.css 的头行段）。
    */
   mountEmbedActions(actionsHost: HTMLElement): void {
@@ -316,7 +316,7 @@ export class UIManager {
     this.syncEmbedActions();
   }
 
-  /** 嵌入态下按当前页把 is-on 同步到外置四颗按钮（filter 不参与）。面板每次重绘都走这里：
+  /** 嵌入态下按当前页把 is-on 同步到外置图标（filter 不参与）。面板每次重绘都走这里：
    *  actionsHost 在内容区之外，不会被 setMarkup 重建，监听器与高亮两不误。 */
   syncEmbedActions(): void {
     const host = this.embedActionsHost;
@@ -638,19 +638,8 @@ export class UIManager {
   }
   /** 内置页（批 8）：统计 / 设置 / 已完成 / 已移出——同一个内容区，头行是顶部页签 */
   private renderPage(container: HTMLElement, items: ReviewItem[]): void {
-    const title = this.page === 'stats'
-      ? t('nav.stats')
-      : this.page === 'arch'
-        ? t('more.arch')
-        : this.page === 'trash'
-          ? t('more.trash')
-          : this.page === 'books'
-            ? t('more.books')
-            : this.page === 'manager'
-              ? t('more.manager')
-              : t('more.settings');
     setMarkup(container, `<div class="bzrv-q-view bzrv-page">
-      ${panelHeadHtml({ activePage: this.page ?? undefined, title })}
+      ${panelHeadHtml({ activePage: this.page ?? undefined })}
       <div class="bzrv-page-body" data-page-body></div>
     </div>`);
     /* 头行图标是 <i data-lucide> 占位：不 mount 就是空壳，真机上只剩高亮那枚

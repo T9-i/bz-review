@@ -151,6 +151,8 @@ export interface ReviewCardInput {
    * 优先收它，没给才回退到第一题题干。抽认卡的标题仍取问句，不用这个字段。
    */
   displayTitle?: string;
+  /** 媒体卡的正面提示（可选）：揭示前显示在图片/音频上方的一句话 */
+  frontHint?: string;
 }
 
 /** 卡片类额度（阅读器批量列表据此提前标「超出基础版上限」） */
