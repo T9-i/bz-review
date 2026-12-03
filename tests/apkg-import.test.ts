@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readSqliteTable, parseColumns } from '../src/review/apkg-sqlite';
-import { readApkgPackage } from '../src/review/apkg-package';
+import { readApkgPackage, readApkgMedia } from '../src/review/apkg-package';
 import {
   buildApkgCards,
   loadApkgMasks,
@@ -126,8 +126,18 @@ describe('apkg 整包 → bz 卡片', () => {
     expect(col.notes).toHaveLength(4);
   });
 
-  it('现代包明确报 modern，不静默读 decoy', async () => {
-    await expect(readApkgPackage(fixture('modern.apkg'))).rejects.toMatchObject({ code: 'modern' });
+  it('v3 包（collection.anki21b）直接读，zstd 解出 SQLite 与媒体', async () => {
+    const pkg = await readApkgPackage(fixture('modern.apkg'));
+    expect(pkg.format).toBe('v3');
+    expect(pkg.mediaNames).toEqual(['pic.jpg']);
+
+    const col = readApkgCollection(pkg.collection);
+    expect(col.notes).toHaveLength(4);
+    expect(col.decks[0].name).toBe('测试牌组::子牌组');
+
+    const media = await readApkgMedia(pkg, 'pic.jpg');
+    expect(media).not.toBeNull();
+    expect(Array.from(media!.subarray(0, 8))).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   });
 
   it('不是 zip 的文件报 badZip，给用户看人话', async () => {

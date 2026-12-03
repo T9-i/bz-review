@@ -39,7 +39,7 @@ const GROUP_TITLE_KEYS: Record<string, MsgKey> = {
   记忆算法: 'group.algo',
   自动化: 'group.auto',
   AI: 'group.ai',
-  探索: 'group.explore',
+  导入: 'group.import',
 };
 
 function groupTitleOf(name: string): string {

@@ -18,11 +18,11 @@ import { t } from '../../i18n/strings';
  *
  * 授权 → 数据 → 自动化 → 检查提醒 → 界面（先账号、数据、自动收编与提醒，再外观）
  * → 划线卡 → 挖空卡 → 做题家（怎么把内容做成卡、挖空怎么考）
- * → 复习节奏 → 记忆算法 → AI → 探索（怎么复习、算间隔，最后是进阶与实验）。
+ * → 复习节奏 → 记忆算法 → AI → 导入（怎么复习、算间隔，最后是导入与进阶）。
  */
 export const GROUP_ORDER: readonly string[] = [
   '授权', '数据', '自动化', '检查提醒', '界面',
-  '划线卡', '挖空卡', '做题家', '复习节奏', '记忆算法', 'AI', '探索',
+  '划线卡', '挖空卡', '做题家', '复习节奏', '记忆算法', 'AI', '导入',
 ] as const;
 
 /** 按 GROUP_ORDER 重排（未知组保持相对顺序追加在末尾），返回新数组，不改入参。 */
@@ -55,7 +55,7 @@ export const GROUP_IDS: Record<string, string> = {
   记忆算法: 'algo',
   自动化: 'auto',
   AI: 'ai',
-  探索: 'explore',
+  导入: 'import',
   插件: 'plugins',
   快捷键: 'keys',
 };
@@ -108,7 +108,7 @@ function openModeSummary(v: string | undefined): string {
 /**
  * 组头摘要：收起时也交代这一组的现状（「铜金 · 面板」）。
  *
- * 只放「一眼能读懂的当前值」，不放解释；没有合适短句的组（探索）返回空串，
+ * 只放「一眼能读懂的当前值」，不放解释；没有合适短句的组（导入）返回空串，
  * 组头就只显示组名——硬凑一句反而多一行噪音。
  */
 export function groupSummary(name: string, s: SummarySource): string {

@@ -64,17 +64,17 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(groupSummary('AI', {})).toBe('未配置');
   });
 
-  it('阅读顺序：自动收编紧跟数据，实验功能沉到最后', () => {
+  it('阅读顺序：自动收编紧跟数据，导入沉到最后', () => {
     expect(GROUP_ORDER.indexOf('自动化')).toBeLessThan(GROUP_ORDER.indexOf('检查提醒'));
     expect(GROUP_ORDER.indexOf('检查提醒')).toBeLessThan(GROUP_ORDER.indexOf('划线卡'));
-    expect(GROUP_ORDER[GROUP_ORDER.length - 1]).toBe('探索');
+    expect(GROUP_ORDER[GROUP_ORDER.length - 1]).toBe('导入');
   });
 
   it('orderGroups 按阅读顺序排，未知组追加末尾且不改入参', () => {
-    const input = [{ name: '探索' }, { name: '新组' }, { name: '数据' }];
+    const input = [{ name: '导入' }, { name: '新组' }, { name: '数据' }];
     const out = orderGroups(input);
-    expect(out.map((g) => g.name)).toEqual(['数据', '探索', '新组']);
-    expect(input.map((g) => g.name)).toEqual(['探索', '新组', '数据']);
+    expect(out.map((g) => g.name)).toEqual(['数据', '导入', '新组']);
+    expect(input.map((g) => g.name)).toEqual(['导入', '新组', '数据']);
   });
 
   it('折叠状态记在模块级，重绘不丢（用户采纳的增强）', () => {
