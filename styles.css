@@ -6900,7 +6900,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-slot.is-ok:is([data-bzrv], [data-bzrv] *), .bzrv-cs-slot.is-ok:is([data-bzrv], [data-bzrv] *):focus { border-bottom-color: var(--bzrv-success); color: var(--bzrv-success); }
 .bzrv-cs-slot.is-bad:is([data-bzrv], [data-bzrv] *), .bzrv-cs-slot.is-bad:is([data-bzrv], [data-bzrv] *):focus { border-bottom-color: var(--bzrv-danger); color: var(--bzrv-danger); }
 .bzrv-cs-slot-n:is([data-bzrv], [data-bzrv] *) { display: inline-block; margin: 0 1px 0 3px; font-size: var(--bzrv-font-caption); line-height: 1; color: var(--bzrv-text-3); vertical-align: super; }
-.bzrv-cs-slot-ans:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-caption); line-height: 1.55; color: var(--bzrv-danger); }
+.bzrv-cs-slot-ans:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: baseline; gap: 5px; margin: 0; font-size: var(--bzrv-font-caption); line-height: 1.55; color: var(--bzrv-danger); }
+.bzrv-cs-slot-ans.is-ok:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-success); }
+.bzrv-cs-slot-ans-mark:is([data-bzrv], [data-bzrv] *) { flex: 0 0 auto; font-weight: 700; }
+.bzrv-cs-slot-answers:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; }
 .bzrv-cs-cloze-result:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-label); font-weight: 600; color: var(--bzrv-text-1); }
 .bzrv-cs-cloze-result.is-ok:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-success); }
 /* 遮掩形态（2026-12-01）：整句照常显示，空位盖成灰块，点一下揭开。
@@ -7802,13 +7805,37 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 /* ==================== Anki 整包导入（.apkg / .colpkg，2026-12-02） ====================
    两屏共用一套纵向节奏：文件头 → 数字块 → 分区（牌组 / 遮罩 / 进度 / 归属）→ 底部动作。
    分区之间靠留白与浅底分开，不用横线；选项用两张并排卡，选中态只染强调色。 */
-.bzrv-apkg-modal .bzrv-dialog-body:is([data-bzrv], [data-bzrv] *) { padding: 0; }
+.bzrv-overlay-popup.bzrv-apkg-modal:is([data-bzrv], [data-bzrv] *) { max-height: min(86vh, 760px); overflow: hidden; }
+.bzrv-apkg-modal .bzrv-dialog-body:is([data-bzrv], [data-bzrv] *) { flex: 1 1 auto; min-height: 0; padding: 0; overflow: hidden; }
+/* 设置屏定高：牌组列表吃掉剩余高度，设置卡和底栏始终在视野里。 */
+.bzrv-overlay-popup.bzrv-apkg-modal--setup:is([data-bzrv], [data-bzrv] *) {
+  height: min(90vh, 780px);
+  padding: 16px 20px 0;
+}
+.bzrv-apkg-modal--setup .bzrv-dialog-head:is([data-bzrv], [data-bzrv] *) { margin-bottom: 8px; padding: 0 2px; }
 .bzrv-apkg:is([data-bzrv], [data-bzrv] *) {
-  display: flex; flex-direction: column; gap: 18px;
-  max-height: min(72vh, 660px); overflow-y: auto;
-  padding: 18px 20px 16px;
+  display: flex; flex-direction: column; gap: 0;
+  max-height: min(72vh, 660px); overflow: hidden;
   font-size: var(--bzrv-font-label); color: var(--bzrv-text-1);
 }
+.bzrv-apkg--setup:is([data-bzrv], [data-bzrv] *) { flex: 1 1 auto; min-height: 0; max-height: none; }
+/* 只有内容区滚；底栏是独立 flex 项，永远贴在弹窗下沿，不用滚到底才看见。 */
+.bzrv-apkg-body:is([data-bzrv], [data-bzrv] *) {
+  display: flex; flex-direction: column; gap: 18px;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px 20px 16px;
+}
+/* 设置屏不再整页滚：文件头和设置卡固定，只有牌组列表内部滚动。 */
+.bzrv-apkg--setup .bzrv-apkg-body:is([data-bzrv], [data-bzrv] *) {
+  gap: 10px; padding: 0 0 8px; overflow: hidden;
+}
+.bzrv-apkg-deck-scroll:is([data-bzrv], [data-bzrv] *) {
+  max-height: 228px; overflow-y: auto; overscroll-behavior: contain;
+  padding-right: 2px;
+}
+.bzrv-apkg--setup .bzrv-apkg-deck-section:is([data-bzrv], [data-bzrv] *) { flex: 1 1 auto; min-height: 0; gap: 6px; }
+.bzrv-apkg--setup .bzrv-apkg-deck-section .bzrv-apkg-sec-head:is([data-bzrv], [data-bzrv] *) { flex: none; padding: 1px 0; }
+.bzrv-apkg--setup .bzrv-apkg-deck-scroll:is([data-bzrv], [data-bzrv] *) { flex: 1 1 auto; min-height: 0; max-height: none; }
 .bzrv-apkg-head:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .bzrv-apkg-tag:is([data-bzrv], [data-bzrv] *) {
   flex: none; margin-top: 1px; padding: 3px 7px;
@@ -7822,19 +7849,28 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-apkg-name:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: var(--bzrv-font-emphasis); font-weight: var(--bzrv-weight-semibold); overflow-wrap: anywhere; }
 .bzrv-apkg-meta:is([data-bzrv], [data-bzrv] *) { margin: 3px 0 0; color: var(--bzrv-text-2); font-size: var(--bzrv-font-meta); }
 
-.bzrv-apkg-nums:is([data-bzrv], [data-bzrv] *) {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
-  padding: 12px; border-radius: var(--bzrv-radius-md);
-  background: var(--bzrv-surface-2); border: 1px solid var(--bzrv-border);
+.bzrv-apkg-quick:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: baseline; gap: 12px; flex: none; margin-left: auto; padding-left: 10px; }
+.bzrv-apkg-stat:is([data-bzrv], [data-bzrv] *) {
+  display: flex; align-items: baseline; gap: 3px;
+  color: var(--bzrv-text-3); font-size: var(--bzrv-font-caption); white-space: nowrap;
 }
-.bzrv-apkg-num:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.bzrv-apkg-num b:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-display); line-height: 1; color: var(--bzrv-accent); font-variant-numeric: tabular-nums; }
-.bzrv-apkg-num em:is([data-bzrv], [data-bzrv] *) { font-style: normal; color: var(--bzrv-text-3); font-size: var(--bzrv-font-caption); }
+.bzrv-apkg-stat b:is([data-bzrv], [data-bzrv] *) {
+  color: var(--bzrv-text-2); font-size: var(--bzrv-font-label); font-weight: var(--bzrv-weight-medium);
+  font-variant-numeric: tabular-nums;
+}
+
+.bzrv-apkg-deck-title:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.bzrv-apkg-selected:is([data-bzrv], [data-bzrv] *) {
+  color: var(--bzrv-text-3); font-size: var(--bzrv-font-caption);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.bzrv-apkg--setup .bzrv-apkg-deck-section .bzrv-apkg-sec-title:is([data-bzrv], [data-bzrv] *) {
+  color: var(--bzrv-text-2); font-size: var(--bzrv-font-caption); letter-spacing: .05em;
+}
 
 .bzrv-apkg-sec:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .bzrv-apkg-sec-head:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .bzrv-apkg-sec-title:is([data-bzrv], [data-bzrv] *) { font-weight: var(--bzrv-weight-semibold); }
-.bzrv-apkg-sec-hint:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-3); font-size: var(--bzrv-font-meta); text-align: right; line-height: 1.5; }
 .bzrv-apkg-link:is([data-bzrv], [data-bzrv] *) {
   padding: 2px 0; border: 0; background: none; cursor: pointer;
   color: var(--bzrv-accent); font: inherit; font-size: var(--bzrv-font-meta);
@@ -7856,54 +7892,68 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-apkg-deck-name:is([data-bzrv], [data-bzrv] *) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bzrv-apkg-deck-count:is([data-bzrv], [data-bzrv] *) { flex: none; color: var(--bzrv-text-3); font-size: var(--bzrv-font-meta); font-variant-numeric: tabular-nums; }
 
-.bzrv-apkg-options:is([data-bzrv], [data-bzrv] *) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.bzrv-apkg-opt:is([data-bzrv], [data-bzrv] *) {
-  position: relative; display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
-  min-width: 0; padding: 11px 30px 11px 12px;
-  border: 1px solid var(--bzrv-border); border-radius: var(--bzrv-radius-sm);
-  background: var(--bzrv-surface-1); color: var(--bzrv-text-1);
-  font: inherit; text-align: left; cursor: pointer;
+/* 三张紧凑控制卡：图标 + 标签 + 值/胶囊；强调色只落在选中态。 */
+.bzrv-apkg-settings:is([data-bzrv], [data-bzrv] *) {
+  flex: none; display: grid;
+  grid-template-columns: minmax(0, .86fr) minmax(0, 1.24fr) minmax(0, 1fr);
+  gap: 8px;
 }
-.bzrv-apkg-opt:is([data-bzrv], [data-bzrv] *):hover { border-color: var(--bzrv-border-hover); background: var(--bzrv-surface-2); }
-.bzrv-apkg-opt.is-on:is([data-bzrv], [data-bzrv] *) { border-color: var(--bzrv-accent-line); background: var(--bzrv-accent-soft); }
-.bzrv-apkg-opt-title:is([data-bzrv], [data-bzrv] *) { font-weight: var(--bzrv-weight-semibold); }
-.bzrv-apkg-opt-desc:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-2); font-size: var(--bzrv-font-meta); line-height: 1.5; }
-.bzrv-apkg-opt-mark:is([data-bzrv], [data-bzrv] *) {
-  position: absolute; top: 9px; right: 9px;
-  display: flex; align-items: center; justify-content: center;
-  width: 16px; height: 16px; border-radius: 50%;
-  border: 1px solid var(--bzrv-border-strong); color: transparent;
-  font-size: 10px; line-height: 1;
+.bzrv-apkg-setting:is([data-bzrv], [data-bzrv] *) {
+  min-width: 0; display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 10px 9px;
+  border: 1px solid var(--bzrv-border-strong); border-radius: var(--bzrv-radius-sm);
+  background: var(--bzrv-surface-3); box-shadow: var(--bzrv-shadow-sm);
 }
-.bzrv-apkg-opt.is-on .bzrv-apkg-opt-mark:is([data-bzrv], [data-bzrv] *) { border-color: transparent; background: var(--bzrv-accent); color: var(--bzrv-on-accent); }
+.bzrv-apkg-setting-icon:is([data-bzrv], [data-bzrv] *) {
+  flex: none; display: grid; place-items: center;
+  width: 22px; height: 22px; border-radius: 6px;
+  background: var(--bzrv-accent-soft); color: var(--bzrv-accent);
+  border: 1px solid var(--bzrv-accent-line);
+}
+.bzrv-apkg-setting-icon svg:is([data-bzrv], [data-bzrv] *) { display: block; width: 12.5px; height: 12.5px; }
+.bzrv-apkg-setting-body:is([data-bzrv], [data-bzrv] *) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.bzrv-apkg-setting-top:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.bzrv-apkg-setting-label:is([data-bzrv], [data-bzrv] *) {
+  flex: none; color: var(--bzrv-text-2); font-size: var(--bzrv-font-caption);
+  font-weight: var(--bzrv-weight-semibold); line-height: 1.2; letter-spacing: .04em;
+}
+.bzrv-apkg-setting-value:is([data-bzrv], [data-bzrv] *) {
+  min-width: 0; color: var(--bzrv-text-1); font-size: var(--bzrv-font-meta); font-weight: var(--bzrv-weight-medium);
+  line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bzrv-apkg-setting-value.is-muted:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-1); }
+.bzrv-apkg-setseg:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.bzrv-apkg-setseg button:is([data-bzrv], [data-bzrv] *) {
+  padding: 2px 7px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--bzrv-text-2);
+  font: inherit; font-size: var(--bzrv-font-caption); line-height: 1.2;
+  white-space: nowrap; cursor: pointer;
+  transition: background .14s, color .14s, box-shadow .14s;
+}
+.bzrv-apkg-setseg button:is([data-bzrv], [data-bzrv] *):hover { background: var(--bzrv-surface-hover); color: var(--bzrv-text-1); }
+.bzrv-apkg-setseg button.is-on:is([data-bzrv], [data-bzrv] *) {
+  background: var(--bzrv-accent); color: var(--bzrv-on-accent);
+  font-weight: var(--bzrv-weight-medium); box-shadow: var(--bzrv-shadow-sm);
+}
+.bzrv-apkg-setting-hint:is([data-bzrv], [data-bzrv] *) {
+  min-height: 12px; color: var(--bzrv-text-2); opacity: .78;
+  font-size: calc(var(--bzrv-font-caption) - 1px); line-height: 1.35;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.bzrv-apkg-mergefield:is([data-bzrv], [data-bzrv] *) { display: block; min-width: 0; }
+.bzrv-apkg-mergeinput:is([data-bzrv], [data-bzrv] *) {
+  display: block; width: 100%; height: 17px; padding: 0 0 1px;
+  border: 0; border-bottom: 1px solid var(--bzrv-accent-line); border-radius: 0;
+  background: transparent; outline: 0; box-shadow: none; appearance: none;
+  color: var(--bzrv-text-1); font: inherit; font-size: var(--bzrv-font-caption);
+}
+.bzrv-apkg-mergeinput:is([data-bzrv], [data-bzrv] *)::placeholder { color: var(--bzrv-text-3); }
+.bzrv-apkg-mergeinput:is([data-bzrv], [data-bzrv] *):focus {
+  border-bottom-color: var(--bzrv-accent); border-radius: 0; box-shadow: none;
+}
 
-.bzrv-apkg-reason:is([data-bzrv], [data-bzrv] *) {
-  margin: 0; padding: 9px 11px;
-  border-radius: var(--bzrv-radius-sm); background: var(--bzrv-surface-2);
-  color: var(--bzrv-text-2); line-height: 1.6;
-}
 .bzrv-apkg-note:is([data-bzrv], [data-bzrv] *) { margin: 0; color: var(--bzrv-text-3); line-height: 1.6; }
 .bzrv-apkg-warn:is([data-bzrv], [data-bzrv] *) { margin: 0; color: var(--bzrv-warning); line-height: 1.6; }
-
-.bzrv-apkg-seg:is([data-bzrv], [data-bzrv] *) {
-  display: inline-flex; align-self: flex-start; gap: 2px; padding: 3px;
-  border-radius: var(--bzrv-radius-sm); background: var(--bzrv-surface-2); border: 1px solid var(--bzrv-border);
-}
-.bzrv-apkg-seg button:is([data-bzrv], [data-bzrv] *) {
-  padding: 6px 12px; border: 0; border-radius: var(--bzrv-radius-xs);
-  background: transparent; color: var(--bzrv-text-2); font: inherit; cursor: pointer;
-}
-.bzrv-apkg-seg button.is-on:is([data-bzrv], [data-bzrv] *) {
-  background: var(--bzrv-accent-soft); color: var(--bzrv-accent);
-  box-shadow: inset 0 0 0 1px var(--bzrv-accent-line);
-}
-.bzrv-apkg-field:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; gap: 8px; color: var(--bzrv-text-2); font-size: var(--bzrv-font-meta); }
-.bzrv-apkg-input:is([data-bzrv], [data-bzrv] *) {
-  width: 100%; box-sizing: border-box; padding: 8px 10px;
-  border: 1px solid var(--bzrv-border-strong); border-radius: var(--bzrv-radius-sm);
-  background: var(--bzrv-surface-1); color: var(--bzrv-text-1); font: inherit;
-}
-.bzrv-apkg-input:is([data-bzrv], [data-bzrv] *):focus { outline: 2px solid var(--bzrv-accent-line); outline-offset: 1px; border-color: var(--bzrv-accent); }
 
 .bzrv-apkg-chips:is([data-bzrv], [data-bzrv] *) { display: flex; flex-wrap: wrap; gap: 6px; }
 .bzrv-apkg-chip:is([data-bzrv], [data-bzrv] *) {
@@ -7923,11 +7973,12 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-apkg-row b:is([data-bzrv], [data-bzrv] *) { min-width: 0; font-weight: var(--bzrv-weight-regular, 400); color: var(--bzrv-text-1); text-align: right; overflow-wrap: anywhere; }
 
 .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) {
-  position: sticky; bottom: -16px; z-index: 1;
+  position: relative; flex: none; z-index: 1;
   display: flex; justify-content: flex-end; gap: 8px;
-  margin: 0 -20px -16px; padding: 12px 20px 16px;
+  margin: 0; padding: 12px 20px 16px;
   background: var(--bzrv-surface-3);
 }
+.bzrv-apkg--setup .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 10px 2px 16px; }
 .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *)::before {
   content: ''; position: absolute; left: 0; right: 0; top: -14px;
   height: 14px; pointer-events: none;
@@ -7943,17 +7994,56 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-apkg-done-body:is([data-bzrv], [data-bzrv] *) { margin: 0; color: var(--bzrv-text-2); line-height: 1.7; }
 
 @media (max-width: 560px) {
-  .bzrv-apkg:is([data-bzrv], [data-bzrv] *) { padding: 14px 14px 12px; gap: 15px; }
-  .bzrv-apkg-nums:is([data-bzrv], [data-bzrv] *) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bzrv-apkg-options:is([data-bzrv], [data-bzrv] *) { grid-template-columns: 1fr; }
+  .bzrv-overlay-popup.bzrv-apkg-modal--setup:is([data-bzrv], [data-bzrv] *) { padding: 12px 12px 0; }
+  .bzrv-apkg-body:is([data-bzrv], [data-bzrv] *) { padding: 14px 14px 12px; gap: 15px; }
+  .bzrv-apkg--setup .bzrv-apkg-body:is([data-bzrv], [data-bzrv] *) { gap: 10px; padding: 0 0 8px; }
+  .bzrv-apkg-deck-scroll:is([data-bzrv], [data-bzrv] *) { max-height: 210px; }
+  .bzrv-apkg--setup .bzrv-apkg-deck-scroll:is([data-bzrv], [data-bzrv] *) { max-height: none; }
+  .bzrv-apkg--setup .bzrv-apkg-head:is([data-bzrv], [data-bzrv] *) { flex-wrap: wrap; gap: 5px 9px; }
+  .bzrv-apkg--setup .bzrv-apkg-quick:is([data-bzrv], [data-bzrv] *) {
+    width: 100%; margin-left: 0; padding-left: 0; gap: 10px;
+  }
+  .bzrv-apkg--setup .bzrv-apkg-deck:is([data-bzrv], [data-bzrv] *) { padding: 6px; gap: 8px; }
+  .bzrv-apkg--setup .bzrv-apkg-deck-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
+  .bzrv-apkg-settings:is([data-bzrv], [data-bzrv] *) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    gap: 7px;
+  }
+  .bzrv-apkg-setting:is([data-bzrv], [data-bzrv] *) { padding: 6px 7px 7px; gap: 6px; }
+  .bzrv-apkg-setting-icon:is([data-bzrv], [data-bzrv] *) { width: 19px; height: 19px; }
+  .bzrv-apkg-setting-icon svg:is([data-bzrv], [data-bzrv] *) { width: 11px; height: 11px; }
+  .bzrv-apkg-setting-label:is([data-bzrv], [data-bzrv] *) { font-size: 11px; }
+  .bzrv-apkg-setting-value:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
+  .bzrv-apkg-setseg button:is([data-bzrv], [data-bzrv] *) { padding: 2px 5px; font-size: 11px; }
+  .bzrv-apkg-setting-hint:is([data-bzrv], [data-bzrv] *) { font-size: 10px; display: none; }
+  .bzrv-apkg-setting:is([data-bzrv], [data-bzrv] *):last-child { grid-column: 1 / -1; }
+  .bzrv-apkg-setting:last-child .bzrv-apkg-setting-hint:is([data-bzrv], [data-bzrv] *) { display: block; }
+  .bzrv-apkg-modal--setup .bzrv-dialog-title:is([data-bzrv], [data-bzrv] *) { font-size: 17px; }
+  .bzrv-apkg--setup .bzrv-apkg-name:is([data-bzrv], [data-bzrv] *) { font-size: 17px; }
+  .bzrv-apkg--setup .bzrv-apkg-meta:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
+  .bzrv-apkg-stat:is([data-bzrv], [data-bzrv] *) { font-size: 11px; }
+  .bzrv-apkg-stat b:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
+  .bzrv-apkg--setup .bzrv-apkg-deck-name:is([data-bzrv], [data-bzrv] *) { font-size: 13px; }
+  .bzrv-apkg-deck-count:is([data-bzrv], [data-bzrv] *) { font-size: 12px; }
   .bzrv-apkg-sec-head:is([data-bzrv], [data-bzrv] *) { flex-direction: column; gap: 3px; }
   .bzrv-apkg-sec-head--row:is([data-bzrv], [data-bzrv] *) { flex-direction: row; align-items: baseline; gap: 12px; }
-  .bzrv-apkg-sec-hint:is([data-bzrv], [data-bzrv] *) { text-align: left; }
   .bzrv-apkg-row:is([data-bzrv], [data-bzrv] *) { flex-direction: row; align-items: flex-start; gap: 10px; padding: 7px 10px; }
   .bzrv-apkg-row span:is([data-bzrv], [data-bzrv] *) { flex: 0 0 3em; }
   .bzrv-apkg-row b:is([data-bzrv], [data-bzrv] *) { flex: 1; text-align: left; }
   .bzrv-apkg-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: 1; }
-  .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { margin: 0 -14px -12px; padding: 12px 14px 12px; }
+  .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px 12px; }
+  .bzrv-apkg--setup .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 10px 2px 12px; }
+}
+
+/* 360px 窄屏：把宽度让给进度卡，保证右端「全部新卡」留出卡片内边距。 */
+@media (max-width: 380px) {
+  .bzrv-apkg-settings:is([data-bzrv], [data-bzrv] *) {
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.3fr);
+    gap: 6px;
+  }
+  .bzrv-apkg-setting:is([data-bzrv], [data-bzrv] *) { padding: 6px 6px 7px; gap: 5px; }
+  .bzrv-apkg-setting-top:is([data-bzrv], [data-bzrv] *) { gap: 5px; }
+  .bzrv-apkg-setseg:is([data-bzrv], [data-bzrv] *) { gap: 1px; }
 }
 
 /* ==================== 空态「看视频教程」按钮强调色（2026-11-20） ====================
@@ -9736,7 +9826,6 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-cs-mode-ic:is([data-bzrv], [data-bzrv] *), .bzrv-cs-qic:is([data-bzrv], [data-bzrv] *), .bzrv-cs-occl-no:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
   .bzrv-create-region:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
   .bzrv-create-region-no:is([data-bzrv], [data-bzrv] *), .bzrv-create-regno:is([data-bzrv], [data-bzrv] *), .bzrv-create-region-x:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
-  .bzrv-apkg-opt-mark:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
   .bzrv-wiz-blank-no:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }
   .bzrv-wiz-q-del:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); }
   .bzrv-mgd-x:is([data-bzrv], [data-bzrv] *) { min-width: 40px; min-height: 40px; }

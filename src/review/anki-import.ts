@@ -25,7 +25,7 @@ import { esc } from './ui/html-bridge';
 import { parseAnkiFile, type AnkiParseStats, type ParsedAnkiCard } from './anki-cards';
 import { ankiMediaDir, isAudioName, isImageName, mediaBaseName, planAnkiMedia } from './anki-media';
 import { startApkgImport } from './apkg-import-ui';
-import { ANKI_ACCEPT, ankiPickKind } from './anki-file';
+import { ANKI_ACCEPT, sniffAnkiPick } from './anki-file';
 import type { ReviewDataManager } from './data';
 import { t } from '../i18n/strings';
 
@@ -40,6 +40,9 @@ type PickedAnkiFile =
   | { kind: 'text'; name: string; raw: string }
   | { kind: 'package'; name: string; bytes: Uint8Array };
 
+/** 文件框关闭后等 change 的宽限：macOS 上 focus 会先到，change 偶尔慢半拍。 */
+const PICK_CANCEL_GRACE_MS = 2000;
+
 /** 选一份 Anki 导出（文本或整包）：系统对话框；取消 / 读不到 → null */
 function pickAnkiFile(): Promise<PickedAnkiFile | null> {
   return new Promise((resolve) => {
@@ -51,44 +54,68 @@ function pickAnkiFile(): Promise<PickedAnkiFile | null> {
     document.body.appendChild(input);
 
     let settled = false;
+    let reading = false;
+    let cancelTimer: number | null = null;
+    const clearCancel = (): void => {
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer);
+        cancelTimer = null;
+      }
+    };
     const finish = (value: PickedAnkiFile | null): void => {
       if (settled) return;
       settled = true;
+      clearCancel();
       window.removeEventListener('focus', onFocus);
       input.remove();
       resolve(value);
     };
-    /* 取消检测：对话框关闭后窗口回焦、而 change 未派发 → 迟一拍认定取消 */
-    const onFocus = (): void => {
-      window.setTimeout(() => {
-        if (!input.files?.length) finish(null);
-      }, 250);
+
+    const readFile = (file: File): void => {
+      if (settled || reading) return;
+      reading = true;
+      const name = file.name || t('anki.exportTitle');
+      void file
+        .arrayBuffer()
+        .then((buf) => {
+          const bytes = new Uint8Array(buf);
+          const kind = sniffAnkiPick(name, bytes);
+          if (kind === 'unsupported') {
+            notice(t('anki.err.typeNamed', { name }), 'warning');
+            finish(null);
+            return;
+          }
+          if (kind === 'package') {
+            finish({ kind: 'package', name, bytes });
+            return;
+          }
+          finish({ kind: 'text', name, raw: new TextDecoder().decode(bytes) });
+        })
+        .catch(() => {
+          notice(t('anki.readFailed'), 'warning');
+          finish(null);
+        });
     };
 
-    input.addEventListener('change', () => {
+    const takePicked = (): void => {
       const file = input.files?.[0];
-      if (!file) {
-        finish(null);
-        return;
-      }
-      const pickKind = ankiPickKind(file.name);
-      if (pickKind === 'unsupported') {
-        notice(t('anki.err.type'), 'warning');
-        finish(null);
-        return;
-      }
-      const isPackage = pickKind === 'package';
-      const read: Promise<PickedAnkiFile> = isPackage
-        ? file.arrayBuffer().then((buf) => ({ kind: 'package' as const, name: file.name, bytes: new Uint8Array(buf) }))
-        : file.text().then((raw) => ({ kind: 'text' as const, name: file.name || t('anki.exportTitle'), raw }));
-      void read.then(
-        (value) => finish(value),
-        () => {
-          notice(t(isPackage ? 'apkg.readFailed' : 'anki.readFailed'), 'warning');
-          finish(null);
-        },
-      );
-    });
+      if (file) readFile(file);
+      else finish(null);
+    };
+
+    /* 取消检测：对话框关闭后窗口回焦。macOS 的 change 可能晚于 focus，
+       所以宽限内先看 files；真有文件就直接读，不把「慢半拍」误判成取消。 */
+    const onFocus = (): void => {
+      clearCancel();
+      cancelTimer = window.setTimeout(() => {
+        cancelTimer = null;
+        if (!settled) takePicked();
+      }, PICK_CANCEL_GRACE_MS);
+    };
+
+    input.addEventListener('change', takePicked);
+    /* 新 Chromium 的显式取消事件：用户点「取消」时不用等宽限。 */
+    input.addEventListener('cancel', () => finish(null));
     window.addEventListener('focus', onFocus);
     /* 必须在点击的同步栈里触发，异步弹会被浏览器拦成「非用户手势」 */
     input.click();
@@ -107,22 +134,35 @@ function pickAnkiMediaFiles(): Promise<File[]> {
     document.body.appendChild(input);
 
     let settled = false;
+    let cancelTimer: number | null = null;
+    const clearCancel = (): void => {
+      if (cancelTimer !== null) {
+        window.clearTimeout(cancelTimer);
+        cancelTimer = null;
+      }
+    };
     const finish = (files: File[]): void => {
       if (settled) return;
       settled = true;
+      clearCancel();
       window.removeEventListener('focus', onFocus);
       input.remove();
       resolve(files);
     };
+    const takePicked = (): void => {
+      const files = Array.from(input.files ?? []);
+      finish(files);
+    };
     const onFocus = (): void => {
-      window.setTimeout(() => {
-        if (!input.files?.length) finish([]);
-      }, 250);
+      clearCancel();
+      cancelTimer = window.setTimeout(() => {
+        cancelTimer = null;
+        if (!settled) takePicked();
+      }, PICK_CANCEL_GRACE_MS);
     };
 
-    input.addEventListener('change', () => {
-      finish(Array.from(input.files ?? []));
-    });
+    input.addEventListener('change', takePicked);
+    input.addEventListener('cancel', () => finish([]));
     window.addEventListener('focus', onFocus);
     input.click();
   });

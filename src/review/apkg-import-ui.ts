@@ -35,9 +35,9 @@ function appendMarkup(el: HTMLElement, html: string): void {
   el.append(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
 }
 
-function replaceMarkup(el: HTMLElement, html: string): void {
+function setInnerMarkup(el: HTMLElement, html: string): void {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  el.replaceWith(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
+  el.replaceChildren(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
 }
 
 export interface PickedApkg {
@@ -87,19 +87,58 @@ function cardsFor(state: SetupState, col: ApkgCollection, stats: ApkgStats): Par
   return buildApkgCards(col, { keepMasks: flags.masks, keepProgress: flags.progress });
 }
 
-function optionButton(
-  act: string,
-  value: string,
-  on: boolean,
-  title: string,
-  desc: string,
-): string {
+const APKG_ICON = {
+  mask: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"><rect x="2.1" y="3.1" width="8.3" height="8.3" rx="1.6"/><rect x="5.6" y="5.8" width="8.3" height="8.3" rx="1.6"/></svg>`,
+  progress: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 6.2A5.6 5.6 0 1 0 13 10"/><path d="M13.2 2.9v3.4h-3.4"/><path d="M8 5.3v3.1l2.1 1.2"/></svg>`,
+  place: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M2.3 4.1h4l1.2 1.4h6.2v6.3H2.3z"/><path d="M2.3 7.1h11.4"/></svg>`,
+};
+
+interface SegItem {
+  value: string;
+  label: string;
+  on: boolean;
+}
+
+function settingSeg(act: string, aria: string, items: SegItem[]): string {
+  return `<div class="bzrv-apkg-setseg" role="group"><span class="bzrv-sr-only">${esc(aria)}</span>${items
+    .map(
+      (item) =>
+        `<button type="button" class="${item.on ? 'is-on' : ''}" data-act="${act}" data-value="${item.value}" aria-pressed="${item.on}">${esc(item.label)}</button>`,
+    )
+    .join('')}</div>`;
+}
+
+function settingCard(opts: {
+  key: 'mask' | 'progress' | 'place';
+  icon: string;
+  label: string;
+  body: string;
+  hint: string;
+  hintAttr?: string;
+}): string {
   return `
-    <button type="button" class="bzrv-apkg-opt${on ? ' is-on' : ''}" data-act="${act}" data-value="${value}" aria-pressed="${on}">
-      <span class="bzrv-apkg-opt-title">${esc(title)}</span>
-      <span class="bzrv-apkg-opt-desc">${esc(desc)}</span>
-      <span class="bzrv-apkg-opt-mark" aria-hidden="true">${on ? '✓' : ''}</span>
-    </button>`;
+    <div class="bzrv-apkg-setting" data-setting="${opts.key}">
+      <span class="bzrv-apkg-setting-icon" aria-hidden="true">${opts.icon}</span>
+      <div class="bzrv-apkg-setting-body">
+        <div class="bzrv-apkg-setting-top">
+          <span class="bzrv-apkg-setting-label">${esc(opts.label)}</span>
+          ${opts.body}
+        </div>
+        <div class="bzrv-apkg-setting-hint"${opts.hintAttr ?? ''}>${opts.hint}</div>
+      </div>
+    </div>`;
+}
+
+function progressHint(stats: ApkgStats, keep: boolean): string {
+  if (!keep) return t('apkg.progressDropHint');
+  const parts: string[] = [];
+  if (stats.scheduledCards) parts.push(t('apkg.progressHintScheduled', { n: stats.scheduledCards }));
+  if (stats.overdue) parts.push(t('apkg.progressHintOverdue', { n: stats.overdue }));
+  return parts.length ? parts.join(' · ') : t('apkg.progressHistoryHint', { n: stats.history });
+}
+
+function maskHint(stats: ApkgStats, keep: boolean): string {
+  return keep ? t('apkg.maskHint', { n: stats.maskRegions }) : t('apkg.maskDropHint');
 }
 
 type ApkgDeck = ApkgCollection['decks'][number];
@@ -119,6 +158,12 @@ export function deckRowsHtml(decks: readonly ApkgDeck[], selected: ReadonlySet<n
     .join('');
 }
 
+function placementExtraHtml(state: SetupState): string {
+  return state.placement === 'merge'
+    ? `<label class="bzrv-apkg-mergefield"><span class="bzrv-sr-only">${esc(t('apkg.mergeName'))}</span><input type="text" class="bzrv-apkg-mergeinput" data-act="apkg-merge" value="${esc(state.mergeName)}" placeholder="${esc(t('apkg.mergePlaceholderShort'))}"></label>`
+    : `<span>${esc(t('apkg.placeHint'))}</span>`;
+}
+
 function setupHtml(state: SetupState): string {
   const col = selectedCollection(state);
   const stats = col.stats;
@@ -133,50 +178,49 @@ function setupHtml(state: SetupState): string {
   const deckMore =
     state.col.decks.length > firstDecks.length ? `<div class="bzrv-auto-sentinel" data-deck-sentinel></div>` : '';
 
-  const maskSection = maskReady
-    ? `
-      <section class="bzrv-apkg-sec">
-        <div class="bzrv-apkg-sec-head">
-          <span class="bzrv-apkg-sec-title">${t('apkg.maskTitle')}</span>
-          <span class="bzrv-apkg-sec-hint">${t('apkg.maskIntro', { images: stats.maskImages, regions: stats.maskRegions })}</span>
-        </div>
-        <div class="bzrv-apkg-options">
-          ${optionButton('apkg-mask', 'keep', flags.masks, t('apkg.maskKeep'), t('apkg.maskKeepDesc'))}
-          ${optionButton('apkg-mask', 'drop', !flags.masks, t('apkg.maskDrop'), t('apkg.maskDropDesc'))}
-        </div>
-        ${stats.approxRegions ? `<p class="bzrv-apkg-note">${t('apkg.maskApprox', { n: stats.approxRegions })}</p>` : ''}
-      </section>`
-    : `
-      <section class="bzrv-apkg-sec">
-        <div class="bzrv-apkg-sec-head"><span class="bzrv-apkg-sec-title">${t('apkg.noMaskTitle')}</span></div>
-        <p class="bzrv-apkg-reason">${
-          stats.emptySvg > 0
-            ? t('apkg.noMaskEmpty', { n: stats.emptySvg })
-            : t('apkg.noMaskNone')
-        }</p>
-      </section>`;
+  const maskCard = settingCard({
+    key: 'mask',
+    icon: APKG_ICON.mask,
+    label: t('apkg.labelMask'),
+    body: maskReady
+      ? settingSeg('apkg-mask', t('apkg.maskTitle'), [
+          { value: 'keep', label: t('apkg.maskKeepShort'), on: flags.masks },
+          { value: 'drop', label: t('apkg.maskDropShort'), on: !flags.masks },
+        ])
+      : `<span class="bzrv-apkg-setting-value is-muted">${esc(t('apkg.maskNone'))}</span>`,
+    hint: esc(maskHint(stats, flags.masks)),
+    hintAttr: ' data-apkg-mask-hint',
+  });
 
-  const progressSection = progressReady
-    ? `
-      <section class="bzrv-apkg-sec">
-        <div class="bzrv-apkg-sec-head">
-          <span class="bzrv-apkg-sec-title">${t('apkg.progressTitle')}</span>
-          <span class="bzrv-apkg-sec-hint">${t('apkg.progressIntro', { scheduled: stats.scheduledCards, history: stats.history })}</span>
-        </div>
-        <div class="bzrv-apkg-options">
-          ${optionButton('apkg-progress', 'keep', flags.progress, t('apkg.progressKeep'), t('apkg.progressKeepDesc'))}
-          ${optionButton('apkg-progress', 'drop', !flags.progress, t('apkg.progressDrop'), t('apkg.progressDropDesc'))}
-        </div>
-        ${stats.overdue ? `<p class="bzrv-apkg-warn">${t('apkg.progressOverdue', { n: stats.overdue })}</p>` : ''}
-      </section>`
-    : `
-      <section class="bzrv-apkg-sec">
-        <div class="bzrv-apkg-sec-head"><span class="bzrv-apkg-sec-title">${t('apkg.noProgressTitle')}</span></div>
-        <p class="bzrv-apkg-reason">${t('apkg.noProgress', { n: stats.cards })}</p>
-      </section>`;
+  const progressCard = settingCard({
+    key: 'progress',
+    icon: APKG_ICON.progress,
+    label: t('apkg.labelProgress'),
+    body: progressReady
+      ? settingSeg('apkg-progress', t('apkg.progressTitle'), [
+          { value: 'keep', label: t('apkg.progressKeep'), on: flags.progress },
+          { value: 'drop', label: t('apkg.progressDropShort'), on: !flags.progress },
+        ])
+      : `<span class="bzrv-apkg-setting-value is-muted">${esc(t('apkg.progressNone'))}</span>`,
+    hint: esc(progressReady ? progressHint(stats, flags.progress) : t('apkg.progressNoneHint')),
+    hintAttr: ' data-apkg-progress-hint',
+  });
+
+  const placeCard = settingCard({
+    key: 'place',
+    icon: APKG_ICON.place,
+    label: t('apkg.labelPlace'),
+    body: settingSeg('apkg-place', t('apkg.placement'), [
+      { value: 'original', label: t('apkg.placeOriginalShort'), on: state.placement === 'original' },
+      { value: 'merge', label: t('apkg.placeMergeShort'), on: state.placement === 'merge' },
+    ]),
+    hint: placementExtraHtml(state),
+    hintAttr: ' data-place-extra',
+  });
 
   return `
-    <div class="bzrv-apkg">
+    <div class="bzrv-apkg bzrv-apkg--setup">
+      <div class="bzrv-apkg-body">
       <div class="bzrv-apkg-head">
         <span class="bzrv-apkg-tag">APKG</span>
         <div class="bzrv-apkg-head-text">
@@ -187,40 +231,36 @@ function setupHtml(state: SetupState): string {
             cards: state.col.stats.cards,
           })}</p>
         </div>
+        <div class="bzrv-apkg-quick">
+          <span class="bzrv-apkg-stat"><b>${state.pkg.media.size}</b>${t('apkg.statMedia')}</span>
+          <span class="bzrv-apkg-stat"><b>${stats.history}</b>${t('apkg.statHistory')}</span>
+        </div>
       </div>
 
-      <div class="bzrv-apkg-nums">
-        <span class="bzrv-apkg-num"><b>${stats.notes}</b><em>${t('apkg.statNotes')}</em></span>
-        <span class="bzrv-apkg-num"><b data-apkg-cards>${cards.length}</b><em>${t('apkg.statCards')}</em></span>
-        <span class="bzrv-apkg-num"><b>${state.pkg.media.size}</b><em>${t('apkg.statMedia')}</em></span>
-        <span class="bzrv-apkg-num"><b>${stats.history}</b><em>${t('apkg.statHistory')}</em></span>
-      </div>
-
-      <section class="bzrv-apkg-sec">
+      <section class="bzrv-apkg-sec bzrv-apkg-deck-section">
         <div class="bzrv-apkg-sec-head bzrv-apkg-sec-head--row">
-          <span class="bzrv-apkg-sec-title">${t('apkg.pickDecks')}</span>
+          <div class="bzrv-apkg-deck-title">
+            <span class="bzrv-apkg-sec-title">${t('apkg.pickDecks')}</span>
+            <span class="bzrv-apkg-selected" data-apkg-selected>${t('apkg.selectedCount', {
+              n: state.selected.size,
+              total: state.col.decks.length,
+            })}</span>
+          </div>
           <button type="button" class="bzrv-apkg-link" data-act="apkg-all" data-apkg-all>${allOn ? t('apkg.noneDecks') : t('apkg.allDecks')}</button>
         </div>
-        <div class="bzrv-apkg-decks" data-deck-host>${deckRows}</div>${deckMore}
-      </section>
-
-      ${maskSection}
-      ${progressSection}
-
-      <section class="bzrv-apkg-sec">
-        <div class="bzrv-apkg-sec-head"><span class="bzrv-apkg-sec-title">${t('apkg.placement')}</span></div>
-        <div class="bzrv-apkg-seg" role="group">
-          <button type="button" class="${state.placement === 'original' ? 'is-on' : ''}" data-act="apkg-place" data-value="original">${t('apkg.placeOriginal')}</button>
-          <button type="button" class="${state.placement === 'merge' ? 'is-on' : ''}" data-act="apkg-place" data-value="merge">${t('apkg.placeMerge')}</button>
+        <div class="bzrv-apkg-deck-scroll">
+          <div class="bzrv-apkg-decks" data-deck-host>${deckRows}</div>
+          ${deckMore}
         </div>
-        ${
-          state.placement === 'merge'
-            ? `<label class="bzrv-apkg-field"><span>${t('apkg.mergeName')}</span>
-                 <input type="text" class="bzrv-apkg-input" data-act="apkg-merge" value="${esc(state.mergeName)}" placeholder="${esc(t('apkg.mergePlaceholder'))}">
-               </label>`
-            : `<p class="bzrv-apkg-note">${esc(t('apkg.placeOriginalDesc'))}</p>`
-        }
       </section>
+
+      <section class="bzrv-apkg-settings">
+        <span class="bzrv-sr-only">${esc(t('apkg.settings'))}</span>
+        ${maskCard}
+        ${progressCard}
+        ${placeCard}
+      </section>
+      </div>
 
       <div class="bzrv-apkg-actions">
         <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="apkg-cancel">${t('apkg.cancel')}</button>
@@ -289,6 +329,7 @@ function previewHtml(state: SetupState, col: ApkgCollection, cards: ParsedApkgCa
 
   return `
     <div class="bzrv-apkg bzrv-apkg--preview">
+      <div class="bzrv-apkg-body">
       <div class="bzrv-apkg-head">
         <span class="bzrv-apkg-tag">APKG</span>
         <div class="bzrv-apkg-head-text">
@@ -320,6 +361,7 @@ function previewHtml(state: SetupState, col: ApkgCollection, cards: ParsedApkgCa
           ? `<p class="bzrv-apkg-note">${esc(t('apkg.maskApprox', { n: stats.approxRegions }))}</p>`
           : ''
       }
+      </div>
 
       <div class="bzrv-apkg-actions">
         <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="apkg-back">${t('apkg.previewAgain')}</button>
@@ -467,7 +509,7 @@ function openPreview(state: SetupState): void {
     title: t('apkg.previewTitle'),
     head: true,
     size: 'lg',
-    className: 'bzrv-apkg-modal',
+    className: 'bzrv-apkg-modal bzrv-apkg-modal--preview',
   });
   let busy = false;
   modal.popup.addEventListener('click', (e) => {
@@ -499,7 +541,7 @@ function openPreview(state: SetupState): void {
   });
 }
 
-/** 设置屏：改选项时整块重绘；牌组勾选、遮罩/进度、归属都在这里收。 */
+/** 设置屏：固定底栏与设置卡，只让牌组列表滚动；改选项不重建牌组节点。 */
 export function openSetup(state: SetupState): void {
   let auto: { destroy: () => void } | null = null;
   const modal = uiModal({
@@ -507,15 +549,18 @@ export function openSetup(state: SetupState): void {
     title: t('apkg.title'),
     head: true,
     size: 'lg',
-    className: 'bzrv-apkg-modal',
+    className: 'bzrv-apkg-modal bzrv-apkg-modal--setup',
     onClose: () => {
       auto?.destroy();
       auto = null;
     },
   });
+  const root = modal.popup.querySelector<HTMLElement>('.bzrv-apkg');
+  if (!root) return;
+
   const attachAuto = (): void => {
-    const host = modal.popup.querySelector<HTMLElement>('[data-deck-host]');
-    const sentinel = modal.popup.querySelector<HTMLElement>('[data-deck-sentinel]');
+    const host = root.querySelector<HTMLElement>('[data-deck-host]');
+    const sentinel = root.querySelector<HTMLElement>('[data-deck-sentinel]');
     if (!host || !sentinel) return;
     auto = new AutoList({
       host,
@@ -528,18 +573,65 @@ export function openSetup(state: SetupState): void {
       },
     });
   };
-  const rerender = (): void => {
-    auto?.destroy();
-    auto = null;
-    const root = modal.popup.querySelector<HTMLElement>('.bzrv-apkg');
-    if (root) replaceMarkup(root, setupHtml(state));
-    bind();
-    attachAuto();
+
+  const setSeg = (act: 'apkg-mask' | 'apkg-progress' | 'apkg-place', value: string): void => {
+    root.querySelectorAll<HTMLElement>(`[data-act="${act}"]`).forEach((btn) => {
+      const on = btn.dataset.value === value;
+      btn.classList.toggle('is-on', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  };
+
+  /** 只改选择结果和数字，不重建牌组列表：滚动位置、已加载批次都留在原地。 */
+  const refreshSelection = (): void => {
+    const col = selectedCollection(state);
+    const cards = cardsFor(state, col, col.stats);
+    root.querySelectorAll<HTMLInputElement>('input[data-act="apkg-deck"]').forEach((input) => {
+      input.checked = state.selected.has(Number(input.dataset.id));
+    });
+    const nextBtn = root.querySelector<HTMLButtonElement>('[data-apkg-next]');
+    if (nextBtn) {
+      nextBtn.disabled = cards.length === 0;
+      nextBtn.textContent = t('apkg.next', { n: cards.length });
+    }
+    const allBtn = root.querySelector<HTMLElement>('[data-apkg-all]');
+    if (allBtn) {
+      allBtn.textContent =
+        state.selected.size === state.col.decks.length ? t('apkg.noneDecks') : t('apkg.allDecks');
+    }
+    const selectedEl = root.querySelector<HTMLElement>('[data-apkg-selected]');
+    if (selectedEl) {
+      selectedEl.textContent = t('apkg.selectedCount', {
+        n: state.selected.size,
+        total: state.col.decks.length,
+      });
+    }
+  };
+
+  const refreshOptions = (): void => {
+    const col = selectedCollection(state);
+    const stats = col.stats;
+    const flags = effective(state, stats);
+    setSeg('apkg-mask', flags.masks ? 'keep' : 'drop');
+    setSeg('apkg-progress', flags.progress ? 'keep' : 'drop');
+    const maskEl = root.querySelector<HTMLElement>('[data-apkg-mask-hint]');
+    if (maskEl) maskEl.textContent = maskHint(stats, flags.masks);
+    const progressEl = root.querySelector<HTMLElement>('[data-apkg-progress-hint]');
+    if (progressEl) progressEl.textContent = progressHint(stats, flags.progress);
+  };
+
+  const refreshPlacement = (): void => {
+    setSeg('apkg-place', state.placement);
+    const extra = root.querySelector<HTMLElement>('[data-place-extra]');
+    if (extra) {
+      setInnerMarkup(extra, placementExtraHtml(state));
+      if (state.placement === 'merge') {
+        extra.querySelector<HTMLInputElement>('[data-act="apkg-merge"]')?.focus();
+      }
+    }
   };
 
   const bind = (): void => {
-    const root = modal.popup.querySelector<HTMLElement>('.bzrv-apkg');
-    if (!root) return;
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChange);
     root.addEventListener('input', onInput);
@@ -554,16 +646,16 @@ export function openSetup(state: SetupState): void {
     } else if (act === 'apkg-all') {
       if (state.selected.size === state.col.decks.length) state.selected.clear();
       else state.selected = new Set(state.col.decks.map((d) => d.id));
-      rerender();
+      refreshSelection();
     } else if (act === 'apkg-mask') {
       state.keepMasks = el.dataset.value === 'keep';
-      rerender();
+      refreshOptions();
     } else if (act === 'apkg-progress') {
       state.keepProgress = el.dataset.value === 'keep';
-      rerender();
+      refreshOptions();
     } else if (act === 'apkg-place') {
       state.placement = el.dataset.value === 'merge' ? 'merge' : 'original';
-      rerender();
+      refreshPlacement();
     } else if (act === 'apkg-next') {
       next();
     }
@@ -576,19 +668,7 @@ export function openSetup(state: SetupState): void {
     if (!Number.isFinite(id)) return;
     if ((el as HTMLInputElement).checked) state.selected.add(id);
     else state.selected.delete(id);
-    /* 只更新选择结果，不整块重绘：重绘会把已经滚出来的牌组批次又收回第一批 */
-    const cards = cardsFor(state, selectedCollection(state), state.col.stats);
-    const nextBtn = modal.popup.querySelector<HTMLButtonElement>('[data-apkg-next]');
-    if (nextBtn) {
-      nextBtn.disabled = cards.length === 0;
-      nextBtn.textContent = t('apkg.next', { n: cards.length });
-    }
-    const allBtn = modal.popup.querySelector<HTMLElement>('[data-apkg-all]');
-    if (allBtn) {
-      allBtn.textContent = state.selected.size === state.col.decks.length ? t('apkg.noneDecks') : t('apkg.allDecks');
-    }
-    const countEl = modal.popup.querySelector<HTMLElement>('[data-apkg-cards]');
-    if (countEl) countEl.textContent = String(cards.length);
+    refreshSelection();
   };
 
   const onInput = (e: Event): void => {
