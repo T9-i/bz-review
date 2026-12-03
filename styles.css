@@ -10658,7 +10658,6 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   height: 1px;
   overflow: hidden;
   margin: 0;
-  clip-path: inset(50%);
   white-space: nowrap;
 }
 
