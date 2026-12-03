@@ -790,9 +790,9 @@ export class CardSession {
             <div class="bzrv-cs-sec-t">${t('cs.roundQueue')}</div>
             <div class="bzrv-cs-qlist" data-cs-qhost>${queueRows}</div>${queueMore}
             <div class="bzrv-cs-meta">
-              <div><span>当前方式</span><b>${esc(meta.label)}</b></div>
-              <div><span>阶段</span><b>${esc(stageNum(item))}</b></div>
-              <div><span>出处</span><b>${esc(sourceOf(item))}</b></div>
+              <div><span>${t('cs.metaMode')}</span><b>${esc(meta.label)}</b></div>
+              <div><span>${t('cs.metaStage')}</span><b>${esc(stageNum(item))}</b></div>
+              <div><span>${t('cs.metaSource')}</span><b>${esc(sourceOf(item))}</b></div>
             </div>
           </aside>
         </div>
@@ -966,7 +966,7 @@ export class CardSession {
       const explain =
         picked !== null && q.explain ? `<p class="bzrv-cs-explain">${esc(q.explain)}</p>` : '';
       return `
-        <div class="bzrv-cs-quiz-head">第 ${round.idx + 1} / ${round.list.length} 题</div>
+        <div class="bzrv-cs-quiz-head">${t('cs.quizHead', { i: round.idx + 1, n: round.list.length })}</div>
         <p class="bzrv-cs-question">${esc(q.question)}</p>
         <div class="bzrv-cs-options">${options}</div>
         ${explain}`;
@@ -1020,7 +1020,7 @@ export class CardSession {
       })
       .join('');
     if (!state) {
-      return `<p class="bzrv-cs-cloze-hint">凭上下文补全这几处</p>
+      return `<p class="bzrv-cs-cloze-hint">${t('cs.clozeHint')}</p>
         <p class="bzrv-cs-cloze">${pieces}</p>`;
     }
     const wrong = blanks
@@ -1030,7 +1030,7 @@ export class CardSession {
       .join('');
     const right = results.filter(Boolean).length;
     const allOk = right === blanks.length;
-    return `<p class="bzrv-cs-cloze-hint">凭上下文补全这几处</p>
+    return `<p class="bzrv-cs-cloze-hint">${t('cs.clozeHint')}</p>
       <p class="bzrv-cs-cloze">${pieces}</p>
       ${wrong}
       <p class="bzrv-cs-cloze-result${allOk ? ' is-ok' : ''}">${
@@ -1076,14 +1076,14 @@ export class CardSession {
     let core: string;
     if (prompt.real) {
       core = `${prompt.before ? `<p class="bzrv-cs-ctx-side is-before">${esc(prompt.before)}</p>` : ''}
-        <div class="bzrv-cs-ctx-hole">（你划的是这句？）</div>
+        <div class="bzrv-cs-ctx-hole">${t('cs.ctxHole')}</div>
         ${prompt.after ? `<p class="bzrv-cs-ctx-side is-after">${esc(prompt.after)}</p>` : ''}`;
     } else if (prompt.hint) {
-      core = `<p class="bzrv-cs-hint">你当时的想法</p>
+      core = `<p class="bzrv-cs-hint">${t('cs.ctxIdea')}</p>
         <blockquote class="bzrv-cs-ctx-hint">${esc(prompt.hint)}</blockquote>`;
     } else {
       core = `${prompt.where ? `<p class="bzrv-cs-prompt">${esc(prompt.where)}</p>` : ''}
-        <p class="bzrv-cs-hint">凭出处回忆，想不起来就翻回去</p>`;
+        <p class="bzrv-cs-hint">${t('cs.ctxRecall')}</p>`;
     }
     return `<div class="bzrv-cs-ctx">
         <p class="bzrv-cs-prompt">${esc(prompt.lead)}</p>

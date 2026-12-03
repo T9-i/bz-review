@@ -10,6 +10,7 @@
  * 章节，让你回忆这一章里划过什么。退化版不假装是完整功能，界面会说明。
  * ============================================================ */
 import type { ReviewCard } from './data';
+import { t } from '../i18n/strings';
 
 /** 上下文最多取多少字：太长就变成重读整段，没有回忆压力 */
 const MAX_SIDE = 160;
@@ -90,7 +91,7 @@ export function contextPromptOf(card: ReviewCard | null | undefined): ContextPro
   if (sides) {
     return {
       real: true,
-      lead: '这句话夹在下面两段之间——你还记得它说了什么吗？',
+      lead: t('ctx.leadSides'),
       before: sides.before,
       after: sides.after,
       where,
@@ -101,7 +102,7 @@ export function contextPromptOf(card: ReviewCard | null | undefined): ContextPro
   if (comment) {
     return {
       real: false,
-      lead: '这是你当时在这句话旁边写的想法——它还让你想起原句吗？',
+      lead: t('ctx.leadComment'),
       before: '',
       after: '',
       where,
@@ -111,7 +112,7 @@ export function contextPromptOf(card: ReviewCard | null | undefined): ContextPro
 
   return {
     real: false,
-    lead: '凭出处回忆：这一章里，你划过的是哪句话？',
+    lead: t('ctx.leadSource'),
     before: '',
     after: '',
     where,
