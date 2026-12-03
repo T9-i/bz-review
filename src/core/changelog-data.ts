@@ -56,6 +56,17 @@ export function releaseEntryCount(release: ChangelogRelease): number {
  */
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '1.1.1',
+    date: '2026-12-03',
+    added: [
+      { domain: '新版 Anki', text: '支持新版 Anki 导出的 .apkg / .colpkg，牌组、媒体、遮罩和复习进度都能带进来。' },
+    ],
+    improved: [
+      { domain: '导入入口', text: '设置页把 Anki 整包导入收进独立分组，导入说明和状态集中在一处。' },
+      { domain: '手机队列', text: '去掉队列底部的累计/连续统计，滚动区自己留出安全距离，最后一张卡不再被导航栏挡住。' },
+    ],
+  },
+  {
     version: '1.1.0',
     date: '2026-12-03',
     added: [
