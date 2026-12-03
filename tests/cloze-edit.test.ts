@@ -88,12 +88,20 @@ describe('addSpan：拖选加空 / 选中已有空位＝还原', () => {
     expect(res.reason).toBe('empty');
   });
 
-  it('与已有空位相交 → 按还原处理，不再新建', () => {
+  it('选区整段落在已有空位里 → 按还原处理', () => {
     const first = addSpan(plain, [], 4, 8);
-    const second = addSpan(plain, first.spans, 6, 10);
+    const second = addSpan(plain, first.spans, 4, 8);
     expect(second.action).toBe('removed');
     expect(second.count).toBe(1);
     expect(second.spans).toEqual([]);
+  });
+
+  it('混合选区 → 保留已有空位，只补没挖过的文字', () => {
+    /* 2026-12-03：整行拖选时，行内已有空位不能被当成「还原」抹掉 */
+    const first = addSpan(plain, [], 4, 8);
+    const second = addSpan(plain, first.spans, 6, 10);
+    expect(second.action).toBe('added');
+    expect(second.spans).toEqual([{ start: 4, end: 10 }]);
   });
 
   it('跨段拖选 → 按段切成多个空位', () => {

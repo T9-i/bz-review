@@ -25,7 +25,7 @@ import type { QuizQuestion } from './quiz-core/manager';
 import { checkBlanks, renderClozeHtmlParts } from './cloze';
 import { normalizeTemplate, fieldValue } from './card-template';
 import { contextPromptOf } from './context';
-import { clozeContentUsable, clozeSlotWidth, clozeStyleOf, clozeViewOf, promptViewFor, quizViewOf, type ClozeStyle } from './card-prompt';
+import { clozeSlotWidth, clozeSlotWidthOf, clozeStyleOf, clozeViewOf, promptViewFor, quizViewOf, type ClozeStyle } from './card-prompt';
 import { stageNum } from './render';
 import { accuracyToRating } from './sprint';
 import { ratingForKey, ratingKeys } from './keys';
@@ -492,7 +492,9 @@ export class CardSession {
   private ensureClozeContent(item: ReviewItem): void {
     if (!this.isClozeMode()) return;
     const card = item.card;
-    if (!card || this.clozeReady(card)) return;
+    /* 只有「结构上根本没有挖空内容」才补。已有内容一个字都不动——用户手挖的
+       空、AI 出的题面都算数，绝不能因为「看着短」就重新生成把它覆盖掉。 */
+    if (!card || this.clozeHasContent(card)) return;
     const key = item.filePath;
     if (!this.canEnsure(key)) return;
     void this.ensureContentOnce(item).finally(() => {
@@ -625,14 +627,26 @@ export class CardSession {
       const n = Number(el.dataset.slot);
       if (Number.isFinite(n) && n >= 1) answers[n - 1] = el.value;
     });
-    const { results } = checkBlanks(card.cloze, answers);
+    const { results } = checkBlanks(card.cloze, answers, {
+      ignorePunctuation: getSettings().reviewClozePunctFilter === true,
+    });
     this.clozeState = { answers, results };
     this.render();
   }
 
-  /** 这张卡有没有可用的填空内容（含 AI 只回半句的兜底） */
+  /** 结构上有没有挖空内容（文字 + 连续编号 + 答案数对得上） */
+  private clozeHasContent(card: ReviewCard): boolean {
+    const text = String(card?.cloze?.text ?? '');
+    const blanks = card?.cloze?.blanks;
+    if (!text.trim() || !Array.isArray(blanks) || !blanks.length) return false;
+    if (blanks.some((b) => !String(b ?? '').trim())) return false;
+    const nums = [...text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1]));
+    return nums.length === blanks.length && nums.every((n, i) => n === i + 1);
+  }
+
+  /** 这张卡有没有可用的填空内容（结构完整就考，不再拿「像不像残句」判死） */
   private clozeReady(card: ReviewCard): boolean {
-    return clozeContentUsable(card);
+    return this.clozeHasContent(card);
   }
 
   /**
@@ -1006,9 +1020,12 @@ export class CardSession {
     const state = this.clozeState;
     const answers = state?.answers ?? [];
     const results = state?.results ?? [];
-    /* 整张卡统一宽度，不按每个空自己的答案长度给——那等于把「这个空几个字」
-       印在题面上（真机实测：11ch 与 15ch 两个框，正好对应两个答案的汉字数）。 */
-    const width = clozeSlotWidth(blanks);
+    /* 默认整张卡统一宽度，不按每个空自己的答案长度给——那等于把「这个空几个字」
+       印在题面上（真机实测：11ch 与 15ch 两个框，正好对应两个答案的汉字数）。
+       用户打开「空位按答案长度伸缩」后，每个空改按自己的答案长度算，排版更自然，
+       但会暴露字数；两种形态（填空 / 遮掩）共用这个开关。 */
+    const uniformWidth = clozeSlotWidth(blanks);
+    const autoWidth = getSettings().reviewClozeAutoWidth === true;
     const pieces = renderClozeHtmlParts(text)
       .map((part) => {
         if (part.kind === 'text') return esc(part.value);
@@ -1016,6 +1033,7 @@ export class CardSession {
         const cls = state ? (results[i] ? ' is-ok' : ' is-bad') : '';
         const value = state ? esc(answers[i] ?? '') : '';
         const locked = state ? ' readonly' : '';
+        const width = autoWidth ? clozeSlotWidthOf(blanks[i] ?? '') : uniformWidth;
         return `<span class="bzrv-cs-slot-n">${part.index}</span><input type="text" class="bzrv-cs-slot${cls}" data-slot="${part.index}" inputmode="text" autocomplete="off" style="width: ${width}ch" value="${value}"${locked}>`;
       })
       .join('');
@@ -1023,16 +1041,19 @@ export class CardSession {
       return `<p class="bzrv-cs-cloze-hint">${t('cs.clozeHint')}</p>
         <p class="bzrv-cs-cloze">${pieces}</p>`;
     }
-    const wrong = blanks
-      .map((want, i) =>
-        results[i] ? '' : `<p class="bzrv-cs-slot-ans">${t('cs.blankAnswer', { n: i + 1, answer: esc(want) })}</p>`,
-      )
+    /* 2026-12-03：对答案要显示全部空位，不再只列答错的——用户按它复习时，
+       答对的空也要能核对答案；绿色 ✓ / 红色 ✗ 区分结果。 */
+    const answerRows = blanks
+      .map((want, i) => {
+        const ok = results[i] === true;
+        return `<p class="bzrv-cs-slot-ans ${ok ? 'is-ok' : 'is-bad'}"><span class="bzrv-cs-slot-ans-mark" aria-hidden="true">${ok ? '✓' : '✗'}</span>${t('cs.blankAnswer', { n: i + 1, answer: esc(want) })}</p>`;
+      })
       .join('');
     const right = results.filter(Boolean).length;
     const allOk = right === blanks.length;
     return `<p class="bzrv-cs-cloze-hint">${t('cs.clozeHint')}</p>
       <p class="bzrv-cs-cloze">${pieces}</p>
-      ${wrong}
+      <div class="bzrv-cs-slot-answers">${answerRows}</div>
       <p class="bzrv-cs-cloze-result${allOk ? ' is-ok' : ''}">${
         allOk ? t('cs.allRight') : `${t('cs.partRight', { right, total: blanks.length })}`
       }</p>
@@ -1042,23 +1063,28 @@ export class CardSession {
   /**
    * 遮掩形态（2026-12-01）：整句照常显示，空位盖成灰块，点一下揭开。
    *
-   * 遮块揭开前不放答案，宽度统一取最长那个空的宽度（clozeSlotWidth）——不给
-   * 输入框，也不提前把「这个空几个字」印在题面上。全部揭开后把原文一并摆出来，
-   * 与填空交卷后的收尾一致。评级的门槛是「至少揭开一个」，由 showRating 把关。
+   * 遮块揭开前不放答案；默认宽度统一取最长那个空的宽度（clozeSlotWidth），
+   * 不给输入框，也不提前把「这个空几个字」印在题面上。用户打开「空位按答案
+   * 长度伸缩」后，遮块也按各自答案长度给最小宽度，代价同样是暴露字数。
+   * 全部揭开后把原文一并摆出来，与填空交卷后的收尾一致。评级的门槛是
+   * 「至少揭开一个」，由 showRating 把关。
    */
   private clozeVeilHtml(card: ReviewCard): string {
     const text = String(card.cloze!.text);
     const blanks = card.cloze!.blanks;
     const allShown = this.veilAllShown(card);
-    /* 遮块统一取最长那个的宽度：揭开前 DOM 里不放答案，宽度也就不能按每个
-       答案自己算，否则等于把「这个空几个字」印在题面上（与填空 slot 同理）。 */
-    const width = clozeSlotWidth(blanks);
+    /* 默认遮块统一取最长那个的宽度：揭开前 DOM 里不放答案，宽度也就不能按每个
+       答案自己算，否则等于把「这个空几个字」印在题面上（与填空 slot 同理）。
+       打开「空位按答案长度伸缩」后按各自答案算，与填空形态共用同一个开关。 */
+    const uniformWidth = clozeSlotWidth(blanks);
+    const autoWidth = getSettings().reviewClozeAutoWidth === true;
     const pieces = renderClozeHtmlParts(text)
       .map((part) => {
         if (part.kind === 'text') return esc(part.value);
         const i = part.index - 1;
         const shown = this.veilRevealed.has(i);
         const answer = shown ? `<span class="bzrv-cs-veil-t">${esc(blanks[i] ?? '')}</span>` : '';
+        const width = autoWidth ? clozeSlotWidthOf(blanks[i] ?? '') : uniformWidth;
         return `<button type="button" class="bzrv-cs-veil${shown ? ' is-open' : ''}" data-veil="${i}" style="--bzrv-veil-w: ${width}ch"><span class="bzrv-sr-only">${t('cs.veilBlankSr', { n: part.index })}</span>${answer}</button>`;
       })
       .join('');

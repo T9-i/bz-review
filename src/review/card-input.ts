@@ -131,7 +131,16 @@ export function normalizeCardInput(input: ReviewCardInput, now: number = Date.no
   if (input.cloze) {
     const valid = validateCloze(input.cloze, text);
     /* 时间戳统一走调用方给的 now（与 qa 同口径，测试可注入） */
-    if (valid) card.cloze = { text: valid.text, blanks: valid.blanks, at: now };
+    if (valid) {
+      /* 随卡交来的挖空一律视为用户内容：阅读器/制卡面板里确认过的题面，
+         后台补内容不得覆盖（显式「重新生成」仍可换掉）。 */
+      card.cloze = {
+        text: valid.text,
+        blanks: valid.blanks,
+        at: now,
+        manual: true,
+      };
+    }
   }
 
   const q = String(input?.qa?.q ?? '').trim();

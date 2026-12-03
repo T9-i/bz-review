@@ -2356,8 +2356,9 @@ export class UIManager {
         /* 手改过的卡不自动补：用户刚写的内容不该被后台生成顶掉（批 2）。
            内容是齐的，直接说「有了」，会话照常往下走。 */
         if (item.card?.manual) return true;
-        const { regenerateCardContent } = await import('./index');
-        const ok = await regenerateCardContent(item.filePath);
+        /* 只补缺、不重生成：已有内容（尤其是用户手挖的空位）必须原样保留 */
+        const { fillCardContent } = await import('./index');
+        const ok = await fillCardContent(item.filePath);
         if (ok) await refreshCard(item);
         return ok;
       },

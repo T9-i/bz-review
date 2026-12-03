@@ -14,7 +14,7 @@
  * 准备中）；补过还没有 → 才降级。和抽认卡的提示面同一个口径。
  */
 import { describe, expect, it } from 'vitest';
-import { clozeSlotWidth, clozeViewOf, quizViewOf } from '../src/review/card-prompt';
+import { clozeSlotWidth, clozeSlotWidthOf, clozeViewOf, quizViewOf } from '../src/review/card-prompt';
 import { resolveProviderId } from '../src/core/ai-provider-id';
 
 describe('服务商开关', () => {
@@ -68,14 +68,22 @@ describe('填空空格宽度', () => {
   it('所有空统一按最长的那个算——逐个按答案长度给宽等于把答案字数印在题面上', () => {
     const w = clozeSlotWidth(['过去的经历', '赋予经历的意义']);
     expect(w).toBe(clozeSlotWidth(['赋予经历的意义', '过去的经历']));
+    expect(w).toBe(clozeSlotWidthOf('赋予经历的意义'));
+  });
+
+  it('打开按答案长度伸缩后，每个空按自己的答案算宽度', () => {
+    expect(clozeSlotWidthOf('过去的经历')).toBe(11);
+    expect(clozeSlotWidthOf('赋予经历的意义')).toBe(15);
   });
 
   it('短答案也留出可输入的余量', () => {
     expect(clozeSlotWidth(['好'])).toBeGreaterThanOrEqual(6);
+    expect(clozeSlotWidthOf('好')).toBeGreaterThanOrEqual(6);
   });
 
   it('长答案封顶，不把一行撑爆', () => {
     expect(clozeSlotWidth(['一二三四五六七八九十一二三四五六七八九十'])).toBeLessThanOrEqual(20);
+    expect(clozeSlotWidthOf('一二三四五六七八九十一二三四五六七八九十')).toBeLessThanOrEqual(20);
   });
 
   it('没有空时给一个可用的默认宽度', () => {

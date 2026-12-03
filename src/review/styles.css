@@ -962,7 +962,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-slot.is-ok, .bzrv-cs-slot.is-ok:focus { border-bottom-color: var(--bzrv-success); color: var(--bzrv-success); }
 .bzrv-cs-slot.is-bad, .bzrv-cs-slot.is-bad:focus { border-bottom-color: var(--bzrv-danger); color: var(--bzrv-danger); }
 .bzrv-cs-slot-n { display: inline-block; margin: 0 1px 0 3px; font-size: var(--bzrv-font-caption); line-height: 1; color: var(--bzrv-text-3); vertical-align: super; }
-.bzrv-cs-slot-ans { margin: 0; font-size: var(--bzrv-font-caption); line-height: 1.55; color: var(--bzrv-danger); }
+.bzrv-cs-slot-ans { display: flex; align-items: baseline; gap: 5px; margin: 0; font-size: var(--bzrv-font-caption); line-height: 1.55; color: var(--bzrv-danger); }
+.bzrv-cs-slot-ans.is-ok { color: var(--bzrv-success); }
+.bzrv-cs-slot-ans-mark { flex: 0 0 auto; font-weight: 700; }
+.bzrv-cs-slot-answers { display: flex; flex-direction: column; gap: 2px; }
 .bzrv-cs-cloze-result { margin: 0; font-size: var(--bzrv-font-label); font-weight: 600; color: var(--bzrv-text-1); }
 .bzrv-cs-cloze-result.is-ok { color: var(--bzrv-success); }
 /* 遮掩形态（2026-12-01）：整句照常显示，空位盖成灰块，点一下揭开。

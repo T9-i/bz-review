@@ -97,7 +97,7 @@ export interface ReviewCard {
   /** AI 生成的抽认卡问答（可选；没有就用内置的「提示→揭示」） */
   qa?: { q: string; a: string; at: number };
   /** 填空卡：挖空后的句子 + 各空位答案 */
-  cloze?: { text: string; blanks: string[]; at: number };
+  cloze?: { text: string; blanks: string[]; at: number; manual?: boolean };
   /**
    * 这张卡自己的制卡 / 复习方式（2026-11-15）。
    *

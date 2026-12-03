@@ -213,6 +213,12 @@ export const ZH = {
   'settings.cloze.styleHelp': '「填空」：空位是一排输入框，填完点「对答案」，逐空判对错。\n「遮掩」：整句照常显示，空位用灰块盖住，点一下揭开；不想打字时用这一种。\n两种形式用的是同一份挖空内容，随时切换，不影响已经排好的复习计划。',
   'settings.cloze.input': '填空（输入作答）',
   'settings.cloze.veil': '遮掩（点开核对）',
+  'settings.cloze.autoWidth': '空位按答案长度伸缩',
+  'settings.cloze.autoWidthDesc': '每个空位按自己的答案字数给宽度，不再整张卡统一',
+  'settings.cloze.autoWidthHelp': '默认关闭：整张卡统一取最长答案的宽度，不暴露每个空有几个字。\n打开后每个空按自己的答案长度给宽度，长答案不再把整行一起撑宽，排版更自然；但宽度会提示答案字数。\n「填空」和「遮掩」两种形式同时生效。',
+  'settings.cloze.punctFilter': '标点符号过滤',
+  'settings.cloze.punctFilterDesc': '判分时忽略标点符号，漏打句号/逗号不再算错',
+  'settings.cloze.punctFilterHelp': '默认关闭：标点算答案的一部分，只挖「；」这类标点也能正常考。\n打开后「应收账款」和「应收账款。」都算对；但正确答案本身只有标点时，仍会按标点精确判，不会变成随便填都过。',
 
   /* ── 设置页：做题家 ──────────────────────────────────────── */
   'settings.quiz.force': '用做题测难度',
@@ -482,7 +488,7 @@ export const ZH = {
   'wiz.backToEdit': '回到编辑',
   'wiz.preview': '看复习时的样子',
   'wiz.previewHint': '复习时长这样：空位藏起来，只留下划线让你回忆。',
-  'wiz.clozeHint': '用鼠标拖选要挖掉的文字；拖选（或点一下）紫色空位就能还原。',
+  'wiz.clozeHint': '用鼠标拖选要挖掉的文字；点一下紫色空位就能还原（整行拖选不会碰掉已有的空）。',
   'wiz.restored': '已还原',
   'wiz.tapWord': '点词挖空（再点一次取消）',
   'wiz.byWord': '按词切',

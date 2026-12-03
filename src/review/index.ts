@@ -111,6 +111,26 @@ export async function regenerateCardContent(key: string): Promise<boolean> {
   }
 }
 
+/**
+ * 只补缺：卡上已有当前方式的内容就一个字节都不动。
+ *
+ * 复习会话的「缺内容兜底」走这条，不能走 `regenerateCardContent`——那个是
+ * force，会把用户手挖的空、手改的题面整段覆盖掉。2026-12-03 用户反馈
+ * 「队列里点开卡片，之前手动挖的空丢了」就是兜底误用了强制重生成。
+ */
+export async function fillCardContent(key: string): Promise<boolean> {
+  if (!dataManager) return false;
+  const items = await dataManager.loadItems();
+  const card = items.find((i) => i.filePath === key && isCardItem(i))?.card;
+  if (!card) return false;
+  const mode = modeOfCard(card);
+  try {
+    return await ensureCardContent(card, cardPrepareCtx(mode === 'plain' ? 'flashcard' : mode), false);
+  } catch {
+    return false;
+  }
+}
+
 /** 重新生成的第一步产物：草稿 + 这张卡按哪种方式生成 */
 export interface CardRegenerateDraft {
   card: ReviewCard;

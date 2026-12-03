@@ -1008,6 +1008,23 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
               { value: 'veil', label: t('settings.cloze.veil') },
             ],
           },
+          {
+            /* 2026-12-03 用户反馈：原先整张卡统一取最长答案的宽度，长空会把
+               所有空一起撑宽；打开后每个空按自己的答案长度伸缩。默认关，
+               因为宽度会暴露「这个空几个字」，与填空的回忆难度直接冲突。 */
+            type: 'toggle',
+            name: t('settings.cloze.autoWidth'),
+            desc: t('settings.cloze.autoWidthDesc'),
+            help: t('settings.cloze.autoWidthHelp'),
+            binding: { key: 'reviewClozeAutoWidth' },
+          },
+          {
+            type: 'toggle',
+            name: t('settings.cloze.punctFilter'),
+            desc: t('settings.cloze.punctFilterDesc'),
+            help: t('settings.cloze.punctFilterHelp'),
+            binding: { key: 'reviewClozePunctFilter' },
+          },
         ],
       },
       {

@@ -12,7 +12,8 @@
  * 口径（与原型一致）：
  *   · 拖选含空白只裁首尾，中间的空格保留；
  *   · 跨段（换行）拖选自动按段切成多个空位；
- *   · 选中范围只要碰到已有空位，就当成「还原」，不再新建；
+ *   · 选区整段都落在已有空位里 → 当成「还原」；跨着空位和未挖文字 → 保留
+ *     原空位，只把没挖过的部分补成新空位（整行拖选不会再把中间的空抹掉）；
  *   · 一个空位最多 30 字，挖完剩下的可见文字至少 4 字（否则就成猜谜）。
  * ============================================================ */
 
@@ -174,9 +175,12 @@ function splitByLine(plain: string, s: number, e: number): ClozeSpan[] {
 }
 
 /**
- * 拖选一段 → 加空位；碰到已有空位 → 还原。
+ * 拖选一段 → 加空位；整段落在已有空位里 → 还原。
  *
  * 这是编辑器的核心动作，界面层只负责把 DOM 选区换算成两个下标。
+ * 混合选区（既有空位又有未挖文字）保留原空位，只补未挖的部分——否则用户
+ * 拖一整行时，中间已经挖好的空会被当成「还原」抹掉，正是 2026-12-03 反馈的
+ * 「已经手动选择好的挖空，点一下就重新生成丢了」。
  */
 export function addSpan(
   plain: string,
@@ -196,14 +200,21 @@ export function addSpan(
   s = trimmed.start;
   e = trimmed.end;
 
-  /* 与已有空位相交：用户想的是「把这块去掉」——按还原处理 */
-  const hits = list.filter((b) => b.start < e && b.end > s);
-  if (hits.length) {
-    return { action: 'removed', spans: list.filter((b) => !hits.includes(b)), count: hits.length };
+  /* 把选区按已有空位切开，只对「没挖过的文字」下手；整段都在空位里才还原 */
+  const hits = list.filter((b) => b.start < e && b.end > s).sort((a, b) => a.start - b.start);
+  const rawPieces: ClozeSpan[] = [];
+  let cursor = s;
+  for (const b of hits) {
+    if (b.start > cursor) rawPieces.push({ start: cursor, end: Math.min(b.start, e) });
+    cursor = Math.max(cursor, b.end);
+    if (cursor >= e) break;
   }
+  if (cursor < e) rawPieces.push({ start: cursor, end: e });
 
-  const pieces = splitByLine(p, s, e);
-  if (!pieces.length) return { action: 'rejected', spans: list, reason: 'empty' };
+  const pieces = rawPieces.flatMap((piece) => splitByLine(p, piece.start, piece.end));
+  if (!pieces.length) {
+    return { action: 'removed', spans: removeRangeFromSpans(list, s, e), count: hits.length || 1 };
+  }
   if (pieces.some((piece) => piece.end - piece.start > MAX_SPAN)) {
     return { action: 'rejected', spans: list, reason: 'tooLong' };
   }

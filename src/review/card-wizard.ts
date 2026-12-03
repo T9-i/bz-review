@@ -34,6 +34,7 @@ import {
 import { defaultCardMethod } from './card-mode';
 import { generateOneQuizQuestion } from './card-quiz';
 import { ruleCloze } from './cloze';
+import { paraTextLength, textOffsetIn } from './cloze-dom';
 import type { ReviewCard } from './data';
 import type { ReviewAddSummary, ReviewCardInput } from './reader-api';
 import type { QuizQuestion } from './quiz-core/manager';
@@ -912,7 +913,7 @@ class CardWizard {
     this.render();
   }
 
-  /** DOM 选区 → 纯文本下标（段落起点由段落文本长度累加） */
+  /** DOM 选区 → 纯文本下标（段落起点由段落文本长度累加，空位编号不计） */
   private clozeOffset(src: HTMLElement, node: Node, offset: number): number | null {
     const box = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
     const p = box?.closest?.('.bzrv-wiz-para') as HTMLElement | null;
@@ -921,15 +922,10 @@ class CardWizard {
     const idx = paras.indexOf(p);
     if (idx < 0) return null;
     let start = 0;
-    for (let i = 0; i < idx; i += 1) start += (paras[i].textContent ?? '').length + 1;
-    const r = document.createRange();
-    r.selectNodeContents(p);
-    try {
-      r.setEnd(node, offset);
-    } catch {
-      return null;
-    }
-    return start + r.toString().length;
+    for (let i = 0; i < idx; i += 1) start += paraTextLength(paras[i]) + 1;
+    const prefix = textOffsetIn(p, node, offset);
+    if (prefix == null) return null;
+    return start + prefix;
   }
 
   private clozeUndo(d: WizardDraft): void {

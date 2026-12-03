@@ -75,7 +75,8 @@ describe('draftToInput：确认后的草稿 → Review 入库载荷', () => {
     const p = draftToInput(base('cloze', {
       cloze: { text: '婚姻像{{1}}城。', blanks: ['一座'] },
     }));
-    expect(p.cloze).toEqual({ text: '婚姻像{{1}}城。', blanks: ['一座'] });
+    /* manual=true：这是用户确认过的题面，后台补内容不许覆盖（2026-12-03） */
+    expect(p.cloze).toEqual({ text: '婚姻像{{1}}城。', blanks: ['一座'], manual: true });
     expect(p.displayTitle).toBe('婚姻像城。');
   });
 

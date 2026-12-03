@@ -144,7 +144,8 @@ export function wizardDraftToContent(d: WizardDraft): CardContentDraft {
   if (d.mode === 'cloze') {
     return {
       mode: 'cloze',
-      cloze: d.cloze ? { text: d.cloze.text, blanks: [...d.cloze.blanks], at } : undefined,
+      /* 人工确认过题面（可能亲手挖过 / 改过）：打上 manual，后台补内容不许覆盖 */
+      cloze: d.cloze ? { text: d.cloze.text, blanks: [...d.cloze.blanks], at, manual: true } : undefined,
     };
   }
   return { mode: 'plain' };
@@ -238,7 +239,8 @@ export function draftToInput(d: WizardDraft): ReviewCardInput {
     if (title) p.displayTitle = title;
   }
   if (d.mode === 'cloze' && d.cloze) {
-    p.cloze = { text: d.cloze.text, blanks: [...d.cloze.blanks] };
+    /* 这张卡是人确认过的：手动挖的空、原文的分行都必须原样珍视，后台不许覆盖 */
+    p.cloze = { text: d.cloze.text, blanks: [...d.cloze.blanks], manual: true };
     /* 列表靠这个短标题认出是谁；空位在复习时才揭开，标题用去掉空位的文字 */
     const title = clipTitle(d.cloze.text.replace(/\{\{\d+\}\}/g, ''));
     if (title) p.displayTitle = title;

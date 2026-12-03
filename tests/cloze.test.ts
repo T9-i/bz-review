@@ -5,6 +5,7 @@ import {
   checkBlanks,
   normalizeAnswer,
   renderClozeHtmlParts,
+  clozeOnSource,
   CLOZE_SLOT_RE,
 } from '../src/review/cloze';
 
@@ -104,6 +105,22 @@ describe('填空卡：判分', () => {
     expect(r.results).toEqual([true, false]);
   });
 
+  it('默认标点参与判分：漏打句号算错', () => {
+    const r = checkBlanks({ blanks: ['应收账款。'] }, ['应收账款']);
+    expect(r.results).toEqual([false]);
+  });
+
+  it('打开标点过滤后：漏打句号算对', () => {
+    const r = checkBlanks({ blanks: ['应收账款。'] }, ['应收账款'], { ignorePunctuation: true });
+    expect(r.results).toEqual([true]);
+  });
+
+  it('标点过滤不会让纯标点空随便过', () => {
+    const card = { blanks: ['；'] };
+    expect(checkBlanks(card, ['。'], { ignorePunctuation: true }).results).toEqual([false]);
+    expect(checkBlanks(card, ['；'], { ignorePunctuation: true }).results).toEqual([true]);
+  });
+
   it('没填全不算对', () => {
     const r = checkBlanks(card, []);
     expect(r.ok).toBe(false);
@@ -130,5 +147,32 @@ describe('填空卡：渲染拆分', () => {
 describe('normalizeAnswer', () => {
   it('全角转半角、去空白、去标点、英文小写', () => {
     expect(normalizeAnswer('  Ｈｅｌｌｏ，世界！ ')).toBe('hello世界');
+  });
+});
+
+describe('clozeOnSource：题面永远回贴原文（2026-12-03 换行被吃掉）', () => {
+  const SOURCE = '借：应收账款 100\n贷：主营业务收入 80\n贷：应交税费——应交增值税（销项税额） 20';
+
+  it('AI 只回一句摘要时，仍用完整原文，换行一字不少', () => {
+    const made = { text: '贷：应交税费——应交增值税（销项税额） 20', blanks: ['应交税费', '销项税额'] };
+    const c = clozeOnSource(SOURCE, made);
+    expect(c).not.toBeNull();
+    expect(c!.text).toBe('借：应收账款 100\n贷：主营业务收入 80\n贷：{{1}}——应交增值税（{{2}}） 20');
+    expect(c!.text).toContain('\n');
+    expect(c!.blanks).toEqual(['应交税费', '销项税额']);
+  });
+
+  it('答案在原文里找不到（模型改写）→ 返回 null，交给规则挖空', () => {
+    const made = { text: '贷：应交税费——应交增值税（销项税额） 20', blanks: ['应缴增值税'] };
+    expect(clozeOnSource(SOURCE, made)).toBeNull();
+  });
+
+  it('答案顺序错乱、只能在前文找到 → 返回 null，不硬猜', () => {
+    const made = { text: 'x', blanks: ['销项税额', '应交税费'] };
+    expect(clozeOnSource(SOURCE, made)).toBeNull();
+  });
+
+  it('挖完剩下不足 4 字 → 返回 null', () => {
+    expect(clozeOnSource('甲乙丙丁', { blanks: ['甲乙'] })).toBeNull();
   });
 });

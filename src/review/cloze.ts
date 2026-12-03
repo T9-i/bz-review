@@ -27,6 +27,8 @@ export interface ClozeCard {
   blanks: string[];
   /** 生成时间（ms） */
   at: number;
+  /** 用户在确认题面里亲自挖过 / 改过（后台补内容不许覆盖） */
+  manual?: boolean;
 }
 
 /** 短于这个长度不挖：本来就没多少字，挖完等于没提示 */
@@ -132,7 +134,7 @@ function textOf(v: unknown): string {
   return '';
 }
 
-export function validateCloze(raw: { text?: unknown; blanks?: unknown }, source: string): ClozeCard | null {
+export function validateCloze(raw: { text?: unknown; blanks?: unknown; manual?: unknown }, source: string): ClozeCard | null {
   const text = textOf(raw?.text).trim();
   const blanks = Array.isArray(raw?.blanks) ? raw.blanks.map((b) => String(b ?? '').trim()) : [];
   if (!text || !blanks.length) return null;
@@ -152,7 +154,47 @@ export function validateCloze(raw: { text?: unknown; blanks?: unknown }, source:
   const src = String(source ?? '').replace(/\s+/g, '');
   if (blanks.some((b) => b.replace(/\s+/g, '') === src)) return null;
 
-  return { text, blanks, at: Date.now() };
+  return { text, blanks, at: Date.now(), ...(raw?.manual === true ? { manual: true } : {}) };
+}
+
+/**
+ * 把 AI 挑的空位落回**原文**。
+ *
+ * 2026-12-03 用户反馈：手动输入的文字有分行，确认题面里只剩 AI 回的那一句，
+ * 换行和后半段一起被吃掉。根因是生成结果直接拿模型写的 `text` 当题面——
+ * 模型经常只回整段里最像「一句」的那一行。这里改成：题面永远用原文（含换行、
+ * 段落、全部正文），只从模型回复里取空位答案，按顺序在原文里找位置。
+ *
+ * 任何一个答案在原文里找不到（模型改写 / 拼接 / 加了标点）就返回 null，
+ * 调用方退回规则挖空——宁可不挖，也不拿改写版顶掉原文。
+ */
+export function clozeOnSource(
+  source: string,
+  made: { text?: unknown; blanks?: unknown } | null | undefined,
+): ClozeCard | null {
+  const src = String(source ?? '');
+  const blanks = Array.isArray(made?.blanks) ? made.blanks.map((b) => String(b ?? '').trim()) : [];
+  if (!src.trim() || !blanks.length || blanks.some((b) => !b)) return null;
+
+  let cursor = 0;
+  let out = '';
+  const found: string[] = [];
+  for (let i = 0; i < blanks.length; i += 1) {
+    const answer = blanks[i];
+    const at = src.indexOf(answer, cursor);
+    if (at < 0) return null;
+    out += `${src.slice(cursor, at)}{{${i + 1}}}`;
+    cursor = at + answer.length;
+    found.push(answer);
+  }
+  out += src.slice(cursor);
+
+  /* 与 validateCloze 同一条底线：挖完至少留 4 个可见字，答案不能就是整段 */
+  if (Array.from(out.replace(CLOZE_SLOT_RE, '')).length < 4) return null;
+  const flat = src.replace(/\s+/g, '');
+  if (found.some((b) => b.replace(/\s+/g, '') === flat)) return null;
+
+  return { text: out, blanks: found, at: Date.now() };
 }
 
 /** 解析模型回复 */
@@ -237,25 +279,47 @@ export async function generateCloze(
   }
 }
 
-/** 答案归一：全角转半角、去空白、去标点、英文小写 */
-export function normalizeAnswer(input: string): string {
-  return String(input ?? '')
+/** 判分时忽略的标点（全角已在 normalizeAnswer 里转成半角，这里再列中文标点） */
+const PUNCT_RE = /[，。；：、！？,.;:!?'"“”‘’（）()《》〈〉「」[\]【】—–\-_·…]/g;
+
+/**
+ * 答案归一：全角转半角、去空白、英文小写；`ignorePunctuation` 为真时再去标点。
+ *
+ * 2026-12-03：标点过滤改成设置项（默认关）。默认保留标点，是为了让「；」
+ * 这种只由标点组成的空还能正常考；打开过滤后，漏打句号/逗号不再判错，
+ * 但只由标点组成的答案仍会走精确比较（见 checkBlanks）。
+ */
+export function normalizeAnswer(input: string, ignorePunctuation = true): string {
+  const base = String(input ?? '')
     .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
     .replace(/\u3000/g, ' ')
     .replace(/[\s\u00a0]+/g, '')
-    .replace(/[，。；：、！？,.;:!?'"“”‘’（）()《》〈〉「」[\]【】—–\-_·…]/g, '')
     .toLowerCase();
+  return ignorePunctuation ? base.replace(PUNCT_RE, '') : base;
+}
+
+/** 单空判分：普通答案按设置决定是否忽略标点；标点-only 答案始终精确比 */
+function sameAnswer(got: string, want: string, ignorePunctuation: boolean): boolean {
+  const strictWant = normalizeAnswer(want, false);
+  const strictGot = normalizeAnswer(got, false);
+  if (!ignorePunctuation) return strictGot === strictWant;
+  const looseWant = normalizeAnswer(want, true);
+  /* 正确答案本身只有标点（如「；」）：过滤后空串，不能拿空串和任意标点互判 */
+  if (!looseWant) return strictGot === strictWant;
+  return normalizeAnswer(got, true) === looseWant;
 }
 
 /** 逐空判分；空位没填一律算错 */
 export function checkBlanks(
   card: Pick<ClozeCard, 'blanks'>,
-  answers: readonly string[]
+  answers: readonly string[],
+  opts?: { ignorePunctuation?: boolean },
 ): { ok: boolean; results: boolean[] } {
+  const ignorePunctuation = opts?.ignorePunctuation === true;
   const results = card.blanks.map((want, i) => {
     const got = String(answers?.[i] ?? '');
     if (!got.trim()) return false;
-    return normalizeAnswer(got) === normalizeAnswer(want);
+    return sameAnswer(got, want, ignorePunctuation);
   });
   return { ok: results.length > 0 && results.every(Boolean), results };
 }

@@ -17,7 +17,8 @@ import type { ReviewCard } from './data';
 import type { QuizQuestion } from './quiz-core/manager';
 import { generateFlashcard } from './flashcard';
 import { generateCardQuiz } from './card-quiz';
-import { generateCloze, ruleCloze } from './cloze';
+import { generateCloze, clozeOnSource, ruleCloze } from './cloze';
+import { aiTextOf } from './card-text';
 import { clozeContentUsable } from './card-prompt';
 import type { CardMode } from './card-mode';
 
@@ -61,7 +62,7 @@ export function safeMakeAI(): AIService | null {
 export interface CardContentDraft {
   mode: CardMode;
   qa?: { q: string; a: string; at: number };
-  cloze?: { text: string; blanks: string[]; at: number };
+  cloze?: { text: string; blanks: string[]; at: number; manual?: boolean };
   questions?: QuizQuestion[];
 }
 
@@ -91,10 +92,15 @@ export async function generateCardContent(
   }
 
   if (ctx.mode === 'cloze') {
-    /* 先问模型；模型不给、或给得不合格，退回规则挖空——复习不能因为模型卡住 */
-    const made = (await generateCloze(card, ctx.makeAI, undefined, requirements)) ?? ruleCloze(String(card.text ?? ''));
-    if (!made.blanks?.length || !made.text.includes('{{1}}')) return null;
-    return { mode: 'cloze', cloze: made };
+    /* 先问模型；模型不给、或给得不合格，退回规则挖空——复习不能因为模型卡住。
+       题面一律用原文（含换行、段落、全部正文），模型只负责挑空位：它回的是
+       一句摘要时，clozeOnSource 在原文里找不到答案会返回 null，再退回规则挖空，
+       不会把原文换成它的改写版。 */
+    const source = aiTextOf(card);
+    const made = await generateCloze(card, ctx.makeAI, undefined, requirements);
+    const onSource = clozeOnSource(source, made) ?? ruleCloze(source);
+    if (!onSource.blanks?.length || !onSource.text.includes('{{1}}')) return null;
+    return { mode: 'cloze', cloze: onSource };
   }
 
   const list = await generateCardQuiz(card, ctx.makeAI, undefined, requirements);

@@ -23,6 +23,9 @@ export function clozeContentUsable(card: ReviewCard | null | undefined): boolean
   const blanks = card?.cloze?.blanks;
   if (!text.trim() || !Array.isArray(blanks) || !blanks.length) return false;
   if (!/\{\{\d+\}\}/.test(text)) return false;
+  /* 人工确认过的挖空是用户内容：哪怕只挖一个空、句子截得短，也照原样考，
+     不能因为「看着像 AI 残句」就判它没准备好、再拿模型覆盖一遍。 */
+  if (card?.cloze?.manual === true) return true;
   const src = String(card?.text ?? '').replace(/\s+/g, '').length;
   const plain = text.replace(/\{\{\d+\}\}/g, '').replace(/\s+/g, '').length;
   /* 只挖一个空本来就是合法题型；但「一个空 + 句子只剩后半截」是 AI 截断的
@@ -98,26 +101,34 @@ export function quizViewOf(count: number, attempted: boolean): QuizView {
 }
 
 /**
- * 填空空位的统一宽度（ch）。
- *
- * 原实现按**每个空自己的答案长度**给宽度（答案 5 字给 11ch、7 字给 15ch），
- * 等于把「这个空几个字」印在题面上——填空本来就靠回忆，长度一给就少了一半难度。
- * 现在整张卡取最长那个，只泄漏「最长的空有这么长」，每个空之间无从区分。
+ * 单个空位按自己的答案长度算出的宽度（ch）。
  *
  * 下界 6ch 保证再短的答案也点得进去（下划线本来就要留出可点的宽度），
  * 上界 20ch 防长答案把整行撑出容器。
  */
-export function clozeSlotWidth(blanks: readonly string[]): number {
-  let widest = 0;
-  for (const blank of blanks ?? []) {
-    let w = 0;
-    for (const ch of Array.from(String(blank ?? ''))) {
-      // 全角（汉字、中文标点）按两格算，其余按一格
-      w += /[\u3000-\u9fff\uff01-\uff60]/.test(ch) ? 2 : 1;
-    }
-    if (w > widest) widest = w;
+export function clozeSlotWidthOf(answer: string): number {
+  let w = 0;
+  for (const ch of Array.from(String(answer ?? ''))) {
+    // 全角（汉字、中文标点）按两格算，其余按一格
+    w += /[\u3000-\u9fff\uff01-\uff60]/.test(ch) ? 2 : 1;
   }
-  return Math.min(20, Math.max(6, widest + 1));
+  return Math.min(20, Math.max(6, w + 1));
+}
+
+/**
+ * 填空空位的统一宽度（ch，默认形态）。
+ *
+ * 整张卡取最长那个答案的宽度，只泄漏「最长的空有这么长」，每个空之间无从区分。
+ * 如果按**每个空自己的答案长度**给宽度（答案 5 字给 11ch、7 字给 15ch），
+ * 等于把「这个空几个字」印在题面上——填空本来就靠回忆，长度一给就少了一半难度。
+ * 用户明确要求按答案长度伸缩时，走 `clozeSlotWidthOf()`，由设置开关切换。
+ */
+export function clozeSlotWidth(blanks: readonly string[]): number {
+  let widest = 6;
+  for (const blank of blanks ?? []) {
+    widest = Math.max(widest, clozeSlotWidthOf(blank));
+  }
+  return widest;
 }
 
 /* ---------------- 挖空卡的两种复习形态 ----------------

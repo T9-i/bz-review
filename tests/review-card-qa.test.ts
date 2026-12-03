@@ -51,7 +51,7 @@ describe('normalizeCardInput：外部交来的卡片', () => {
       mode: 'cloze',
       cloze: { text: '婚姻像{{1}}城。', blanks: ['一座'] },
     }, 1700000000000);
-    expect(card!.cloze).toEqual({ text: '婚姻像{{1}}城。', blanks: ['一座'], at: 1700000000000 });
+    expect(card!.cloze).toEqual({ text: '婚姻像{{1}}城。', blanks: ['一座'], at: 1700000000000, manual: true });
   });
 
   it('挖空标记不合法就不收，退回后台生成（宁可从原文重出，也不存坏卡）', () => {

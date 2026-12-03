@@ -205,6 +205,12 @@ export const EN: Record<MsgKey, string> = {
   'settings.cloze.styleHelp': '"Fill in": blanks are input boxes; type your answer, then check it blank by blank.\n"Cover": the sentence stays visible and blanks are covered by blocks; tap one to reveal it, for when you would rather not type.\nBoth forms use the same cloze content and can be switched at any time without touching your schedule.',
   'settings.cloze.input': 'Fill in (type answers)',
   'settings.cloze.veil': 'Cover (tap to check)',
+  'settings.cloze.autoWidth': 'Size blanks by answer length',
+  'settings.cloze.autoWidthDesc': 'Each blank follows its own answer length instead of one width for the whole card',
+  'settings.cloze.autoWidthHelp': 'Off by default: every blank uses the width of the longest answer, so the card does not reveal how many characters each answer has.\nWhen on, each blank is sized by its own answer, so a long answer no longer stretches the whole line; the trade-off is that the width hints at the answer length.\nApplies to both Fill in and Cover forms.',
+  'settings.cloze.punctFilter': 'Punctuation filter',
+  'settings.cloze.punctFilterDesc': 'Ignore punctuation when grading; a missing period or comma no longer counts as wrong',
+  'settings.cloze.punctFilterHelp': 'Off by default: punctuation counts as part of the answer, so a punctuation-only blank such as “;” still works.\nWhen on, “Accounts receivable” and “Accounts receivable.” both count as correct; if the answer itself is only punctuation, it is still compared exactly rather than accepting anything.',
 
   /* ── Settings: quiz ─────────────────────────────────────── */
   'settings.quiz.force': 'Grade difficulty by quiz',
@@ -474,7 +480,7 @@ export const EN: Record<MsgKey, string> = {
   'wiz.backToEdit': 'Back to editing',
   'wiz.preview': 'Preview as reviewed',
   'wiz.previewHint': 'This is how it looks in review: blanks are hidden and only the highlights remain.',
-  'wiz.clozeHint': 'Drag to select text to blank out; drag over (or click) a purple blank to restore it.',
+  'wiz.clozeHint': 'Drag to select text to blank out; click a purple blank to restore it (dragging a whole line keeps existing blanks).',
   'wiz.restored': 'Restored',
   'wiz.tapWord': 'Tap a word to blank it (tap again to undo)',
   'wiz.byWord': 'By word',

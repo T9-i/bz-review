@@ -164,6 +164,21 @@ export default interface BzSettings {
    * 这是一阵子的习惯，不是某张卡的性质；用户明确要求在设置里自由切换。
    */
   reviewClozeStyle: 'input' | 'veil';
+  /**
+   * 挖空判分是否忽略标点（2026-12-03，用户反馈）。
+   *
+   * 默认关：标点算答案的一部分，只由标点组成的空（如「；」）也能正常考。
+   * 打开后「应收账款」与「应收账款。」都算对；标点-only 的答案仍精确比。
+   */
+  reviewClozePunctFilter: boolean;
+  /**
+   * 挖空空位是否按各自答案长度伸缩（2026-12-03，用户反馈）。
+   *
+   * 默认关：整张卡统一取最长答案的宽度，不暴露每个空有几个字。
+   * 打开后填空输入框和遮掩灰块都按各自答案长度给宽度，排版更自然，
+   * 但等于把字数提示印在题面上；这是用户明确要的取舍。
+   */
+  reviewClozeAutoWidth: boolean;
   /** 被监控并自动加入复习的文件夹 */
   reviewWatchedFolders: string[];
   /** 排除在自动加入之外的笔记 */
@@ -268,6 +283,8 @@ export const DEFAULT_SETTINGS: BzSettings = {
   reviewAnalysisPlain: false,
   reviewCardQuizRatio: 3,
   reviewClozeStyle: 'input',
+  reviewClozePunctFilter: false,
+  reviewClozeAutoWidth: false,
   reviewWatchedFolders: [],
   reviewExcludedNotes: [],
   reviewSkin: 'default',
