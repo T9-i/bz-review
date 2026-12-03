@@ -56,6 +56,32 @@ export function releaseEntryCount(release: ChangelogRelease): number {
  */
 export const CHANGELOG_RELEASES: readonly ChangelogRelease[] = [
   {
+    version: '1.1.0',
+    date: '2026-12-03',
+    added: [
+      { domain: '管理页', text: '管理页分「牌组 / 卡牌」两种布局，状态、类型、牌组、标签都能叠着筛。' },
+      { domain: '批量处理', text: '多选后能一次推 7 天、加标签、挂起或移出，不用一张张点。' },
+      { domain: '卡片详情', text: '点开居中看正反面、记忆状态、最近复习与归属，常用动作都在底部。' },
+      { domain: 'Anki 整包', text: '支持 .apkg / .colpkg 导入，可挑牌组、带媒体、还原遮罩与复习进度。' },
+      { domain: '三种卡型', text: '创建页分文字、媒体、图片遮挡，后两种不经 AI 直接入库。' },
+      { domain: '统计分页', text: '概览、时间、记忆、内容、成就分成五页，记住上次停留的那页。' },
+      { domain: '设置折叠', text: '设置页改成折叠组，组头显示当前值与项数，默认收起。' },
+    ],
+    improved: [
+      { domain: '顶栏', text: '三个页签带图标、改用 Reader 同款下划线，统计收进更多菜单，窄屏也不挤。' },
+      { domain: '长列表', text: '一批只画 60 条，滚到底自动续上，上万张卡也不卡。' },
+      { domain: '手机端', text: '统一字号与底部让位，导航栏和评级条不再互相压。' },
+      { domain: '制卡面板', text: '去掉 2000 字上限与计数器，主按钮与选中态统一强调色。' },
+      { domain: '卡片底部', text: '撤掉「回到原文」按钮，底部不再多一行，出处仍能在详情里看。' },
+    ],
+    fixed: [
+      { domain: '图片遮挡', text: '复习时点一块露一块，创建时色块能拖能缩放；手机上长图能正常滑。' },
+      { domain: '撤销评级', text: '按卡片 ID 找回，笔记改名后也能撤销回原排期。' },
+      { domain: '文件树', text: '五种状态色改走主题变量，亮色与暗色下都能看清。' },
+      { domain: '定时刷新', text: '60 秒轮询先看文件有没有变，没变不再全量读盘。' },
+    ],
+  },
+  {
     version: '1.0.4',
     date: '2026-12-01',
     added: [
