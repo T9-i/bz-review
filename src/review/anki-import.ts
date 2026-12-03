@@ -25,12 +25,10 @@ import { esc } from './ui/html-bridge';
 import { parseAnkiFile, type AnkiParseStats, type ParsedAnkiCard } from './anki-cards';
 import { ankiMediaDir, isAudioName, isImageName, mediaBaseName, planAnkiMedia } from './anki-media';
 import { startApkgImport } from './apkg-import-ui';
+import { ANKI_ACCEPT, ankiPickKind } from './anki-file';
 import type { ReviewDataManager } from './data';
 import { t } from '../i18n/strings';
 
-/* 文本导出后缀；text/* 兜住浏览器/移动端把 .tsv 报成 text/tab-separated-values 的情况。
-   .apkg / .colpkg 走整包导入，不读 File.text()。 */
-const ANKI_ACCEPT = '.txt,.tsv,.csv,.apkg,.colpkg,text/plain,text/tab-separated-values';
 /* 补选的媒体文件后缀；image/* / audio/* 兜住移动端 MIME 上报 */
 const MEDIA_ACCEPT =
   '.png,.jpg,.jpeg,.gif,.webp,.bmp,.svg,.mp3,.wav,.ogg,.m4a,.aac,.flac,.webm,image/*,audio/*';
@@ -73,8 +71,13 @@ function pickAnkiFile(): Promise<PickedAnkiFile | null> {
         finish(null);
         return;
       }
-      const lower = (file.name || '').toLowerCase();
-      const isPackage = lower.endsWith('.apkg') || lower.endsWith('.colpkg');
+      const pickKind = ankiPickKind(file.name);
+      if (pickKind === 'unsupported') {
+        notice(t('anki.err.type'), 'warning');
+        finish(null);
+        return;
+      }
+      const isPackage = pickKind === 'package';
       const read: Promise<PickedAnkiFile> = isPackage
         ? file.arrayBuffer().then((buf) => ({ kind: 'package' as const, name: file.name, bytes: new Uint8Array(buf) }))
         : file.text().then((raw) => ({ kind: 'text' as const, name: file.name || t('anki.exportTitle'), raw }));
@@ -276,7 +279,7 @@ function previewHtml(name: string, stats: AnkiParseStats): string {
         ${stats.multiCloze ? t('anki.statMultiCloze', { n: stats.multiCloze }) : ''}
       </div>
       ${lines.length ? `<ul class="bzrv-anki-list">${lines.join('')}</ul>` : ''}
-      <p class="bzrv-anki-note">这是「笔记纯文本」导出的预览（.txt / .tsv / .csv）。.apkg / .colpkg 整包会在导入时单独显示牌组、遮罩与进度选项。挖空按编号拆成多张卡、含反向卡的笔记出正反两张，与 Anki 的卡数一致。</p>
+      <p class="bzrv-anki-note">这是「笔记纯文本」导出的预览（.txt）。.apkg / .colpkg 整包会在导入时单独显示牌组、遮罩与进度选项。挖空按编号拆成多张卡、含反向卡的笔记出正反两张，与 Anki 的卡数一致。</p>
       ${stats.mediaMissing ? '<p class="bzrv-anki-warn">缺文件的卡片保留 [图片：文件名] / [音频：文件名] 占位文字，图不会显示。需要的话，重新导入一次再补选文件。</p>' : ''}
       <div class="bzrv-btn-row bzrv-anki-acts">
         <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="anki-cancel">取消</button>

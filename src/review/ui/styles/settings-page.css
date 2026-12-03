@@ -245,6 +245,14 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   .bzrv-settings-content.bzs-set-page { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
 }
 
+@media (max-width: 520px) {
+  /* 导入组：手机宽度下按钮换到说明文字下面。
+     并排时说明只剩一百多像素，会折成一根窄柱，读起来比多一行还累。 */
+  .bzrv-settings-content #bz-set-import .setting-item { flex-wrap: wrap; }
+  .bzrv-settings-content #bz-set-import .setting-item-info { max-width: none; flex: 1 1 100%; }
+  .bzrv-settings-content #bz-set-import .setting-item-control { margin-left: auto; }
+}
+
 /* ── 设置行：原生 .setting-item 映射成 reader 的 .bzs-setrow 行距 ── */
 .bzrv-settings-content .bzs-setgrp .setting-item {
   display: flex;

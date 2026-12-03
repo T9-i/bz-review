@@ -1316,19 +1316,17 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
         rows: reviewLlmRows(),
       },
       {
-        /* 探索组（2026-11-20）：还在打磨的功能先放这里，代码在、暂不铺开给用户。
-           2026-11-21 用户要求「去掉入口，保留代码」：
-           · 朗读听卡、挖空卡 Cloze 的说明行整行撤下（tts-client / card-audio /
-             card-session.speak / Cloze 实现都留在代码里）。
-           · 只留 Anki 导入这一颗真实按钮；描述按第 10 项精简成两句，不再讲分隔符与挖空语法。 */
-        icon: 'flask-conical',
-        name: '探索',
+        /* 导入组（2026-12-03）：原名「探索」，用户要求改成「导入」并去掉探索组。
+           组里只留 Anki 导入这一颗真实按钮；朗读听卡、挖空说明等实验入口仍不铺开
+           （实现留在 tts-client / card-audio / card-session / Cloze）。 */
+        icon: 'download',
+        name: '导入',
         rows: [
           {
             type: 'button',
-            name: t('settings.explore.anki'),
-            desc: t('settings.explore.ankiDesc'),
-            buttonText: t('settings.explore.ankiPick'),
+            name: t('settings.import.anki'),
+            desc: t('settings.import.ankiDesc'),
+            buttonText: t('settings.import.ankiPick'),
             onClick: () => {
               void (async () => {
                 const { importAnkiFromPicker } = await import('./anki-import');

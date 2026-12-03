@@ -300,10 +300,10 @@ export const ZH = {
   'settings.auto.excludedRemove': '解除',
   'settings.auto.excludedRemoved': '已解除排除',
 
-  /* ── 设置页：探索 ────────────────────────────────────────── */
-  'settings.explore.anki': '从 Anki 导入',
-  'settings.explore.ankiDesc': '选一份 Anki 导出的笔记纯文本（.txt / .tsv / .csv），先看清进来多少、跳过什么再确认。导出里引用的图片和音频可以再选文件补进来。',
-  'settings.explore.ankiPick': '选文件导入',
+  /* ── 设置页：导入 ────────────────────────────────────────── */
+  'settings.import.anki': '从 Anki 导入',
+  'settings.import.ankiDesc': '优先选打包牌组（.apkg / .colpkg）：牌组、笔记模板、标签和图片音频都在一个文件里，导入后自动对应。只有文字时，用「笔记纯文本」导出的 .txt。',
+  'settings.import.ankiPick': '选文件导入',
 
   /* ── 设置页：AI ──────────────────────────────────────────── */
   'settings.ai.model': '模型名称',
@@ -346,7 +346,7 @@ export const ZH = {
   'group.algo': '记忆算法',
   'group.auto': '自动化',
   'group.ai': 'AI',
-  'group.explore': '探索',
+  'group.import': '导入',
 
   /* ── 面板空态 / 引导 ────────────────────────────────────── */
   'ui.emptyFiltered': '没有符合筛选的条目',
@@ -1061,6 +1061,7 @@ export const ZH = {
   'anki.title': '导入 Anki 卡片',
   'anki.exportTitle': 'Anki 导出',
   'anki.readFailed': '读不到这个文件，换一个试试',
+  'anki.err.type': '这个文件不是 Anki 导出：请选 .apkg / .colpkg 整包，或「笔记纯文本」导出的 .txt。',
   'anki.skip.empty': '空行 {n}',
   'anki.skip.short': '字段不足 {n}',
   'anki.skip.emptyFront': '正面为空 {n}',
@@ -1303,10 +1304,11 @@ export const ZH = {
   'anki.occlusionCard': '图片遮挡卡',
   'anki.tagsLine': '标签：{tags}',
   'anki.occlusionNote': 'Anki 图片遮挡卡，遮挡区域待补',
-  'apkg.err.modern': '这是新版 Anki 的整包格式（collection.anki21b）。请在 Anki 导出时勾选「支持旧版 Anki / Support older Anki versions」，再重新导入。',
-  'apkg.err.noCollection': '包里找不到 collection.anki2 或 collection.anki21，可能不是完整的 Anki 整包。',
+  'apkg.err.modern': '这个 Anki 包使用了比当前版本更新的格式，暂时读不了。升级 bz Review 后再试。',
+  'apkg.err.noCollection': '包里找不到 collection.anki2 / collection.anki21 / collection.anki21b，可能不是完整的 Anki 整包。',
   'apkg.err.mediaManifest': '包里的 media 清单读不出来，媒体可能无法导入。',
   'apkg.err.badZip': '这个文件不是有效的 .apkg 压缩包。',
+  'apkg.err.zstd': '包里的数据解不开（zstd），文件可能损坏。',
   'apkg.fieldN': '字段 {n}',
   'apkg.unknownNotetype': '未知笔记类型',
   'apkg.unknownDeck': '未命名牌组',
@@ -1390,7 +1392,6 @@ export const ZH = {
   'apkg.doneClose': '完成',
   'apkg.readFailed': '读不了这个 Anki 包。',
   'apkg.mediaWriteFailed': '{n} 个媒体文件写入失败，对应的卡片会少图。',
-  'apkg.modernHelp': '这是新版 Anki 的 v3 包。请在 Anki 导出时勾选「支持旧版 Anki / Support older Anki versions」重新导出，再导入这里。',
   'ctpl.q': '问句（AI 生成）',
   'ctpl.text': '原文',
   'ctpl.comment': '我的想法',

@@ -292,10 +292,10 @@ export const EN: Record<MsgKey, string> = {
   'settings.auto.excludedRemove': 'Remove',
   'settings.auto.excludedRemoved': 'Exclusion removed',
 
-  /* ── Settings: explore ──────────────────────────────────── */
-  'settings.explore.anki': 'Import from Anki',
-  'settings.explore.ankiDesc': 'Pick an Anki plain-text export (.txt / .tsv / .csv), review how many come in and what is skipped, then confirm. Images and audio referenced by the export can be added with another file pick.',
-  'settings.explore.ankiPick': 'Choose file',
+  /* ── Settings: import ───────────────────────────────────── */
+  'settings.import.anki': 'Import from Anki',
+  'settings.import.ankiDesc': 'Prefer a packaged deck (.apkg / .colpkg): decks, note types, tags, images and audio all in one file. For text only, use the .txt exported via “Notes in Plain Text”.',
+  'settings.import.ankiPick': 'Choose file',
 
   /* ── Settings: AI ───────────────────────────────────────── */
   'settings.ai.model': 'Model name',
@@ -338,7 +338,7 @@ export const EN: Record<MsgKey, string> = {
   'group.algo': 'Algorithm',
   'group.auto': 'Automation',
   'group.ai': 'AI',
-  'group.explore': 'Explore',
+  'group.import': 'Import',
 
   /* ── Panel empty state / guidance ───────────────────────── */
   'ui.emptyFiltered': 'No items match this filter',
@@ -1048,6 +1048,7 @@ export const EN: Record<MsgKey, string> = {
   'anki.title': 'Import Anki cards',
   'anki.exportTitle': 'Anki export',
   'anki.readFailed': 'Could not read this file; try another one',
+  'anki.err.type': 'This file is not an Anki export. Pick an .apkg / .colpkg package, or a .txt exported via “Notes in Plain Text”.',
   'anki.skip.empty': 'empty lines {n}',
   'anki.skip.short': 'missing fields {n}',
   'anki.skip.emptyFront': 'empty front {n}',
@@ -1290,10 +1291,11 @@ export const EN: Record<MsgKey, string> = {
   'anki.occlusionCard': 'Image-occlusion card',
   'anki.tagsLine': 'Tags: {tags}',
   'anki.occlusionNote': 'Anki image-occlusion card; fill in the occlusion regions',
-  'apkg.err.modern': 'This is the modern Anki package format (collection.anki21b). Re-export from Anki with “Support older Anki versions” enabled, then import again.',
-  'apkg.err.noCollection': 'No collection.anki2 or collection.anki21 found. This may not be a complete Anki package.',
+  'apkg.err.modern': 'This Anki package uses a newer format than this version understands. Update bz Review and try again.',
+  'apkg.err.noCollection': 'No collection.anki2 / collection.anki21 / collection.anki21b found. This may not be a complete Anki package.',
   'apkg.err.mediaManifest': 'The media manifest could not be read; media may be missing.',
   'apkg.err.badZip': 'This is not a valid .apkg archive.',
+  'apkg.err.zstd': 'The package data could not be decompressed (zstd); the file may be corrupt.',
   'apkg.fieldN': 'Field {n}',
   'apkg.unknownNotetype': 'Unknown note type',
   'apkg.unknownDeck': 'Untitled deck',
@@ -1377,7 +1379,6 @@ export const EN: Record<MsgKey, string> = {
   'apkg.doneClose': 'Done',
   'apkg.readFailed': 'Could not read this Anki package.',
   'apkg.mediaWriteFailed': '{n} media files could not be written; affected cards will have missing images.',
-  'apkg.modernHelp': 'This is a modern Anki v3 package. Re-export from Anki with “Support older Anki versions” enabled, then import again.',
   'ctpl.q': 'Question (AI generated)',
   'ctpl.text': 'Source text',
   'ctpl.comment': 'My note',

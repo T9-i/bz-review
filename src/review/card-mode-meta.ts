@@ -55,7 +55,7 @@ export function cardModeMetaList(): CardModeMeta[] {
 
 /**
  * 制卡界面/设置里可选的入口：过滤掉 hidden 的方式。
- * 2026-11-20 挖空（Cloze）解锁——社区正名、Anki 通用写法，归到「探索」组介绍；
+ * 2026-11-20 挖空（Cloze）解锁——社区正名、Anki 通用写法，归到「导入」组介绍；
  * 上下文 / 展开全文仍保持隐藏，代码与老卡行为全部保留。
  */
 export const CARD_MODE_LABELS: ReadonlyArray<{ value: CardMode; label: string; hint: string }> =
