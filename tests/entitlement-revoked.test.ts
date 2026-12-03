@@ -1,8 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createSign } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { signCode, signText } from './helpers/sign';
 import {
   activateLicense,
   currentLicenseCode,
@@ -31,37 +28,10 @@ import {
  * 但前者该引导购买，后者要告诉用户码被叫停了。
  * ============================================================ */
 
-const here = dirname(fileURLToPath(import.meta.url));
-const keyPath = join(here, '..', 'scripts', 'keys', 'private.pem');
-const hasKey = existsSync(keyPath);
-const keyPem = hasKey ? readFileSync(keyPath, 'utf8') : '';
-
 const ID = 'REV-2026-0001';
 
-const b64url = (buf: Buffer | Uint8Array): string =>
-  Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-function derToP1363(der: Buffer): Buffer {
-  let at = 2;
-  const readInt = (): Buffer => {
-    const len = der[at + 1];
-    const val = der.subarray(at + 2, at + 2 + len);
-    at += 2 + len;
-    const out = Buffer.alloc(32);
-    let start = 0;
-    while (start < val.length && val[start] === 0) start += 1;
-    val.copy(out, 32 - (val.length - start), start);
-    return out;
-  };
-  return Buffer.concat([readInt(), readInt()]);
-}
-
 function issue(payload: object): string {
-  const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
-  const signer = createSign('sha256');
-  signer.update(bytes);
-  const sig = derToP1363(signer.sign({ key: keyPem, dsaEncoding: 'der' }));
-  return `BZP2.${b64url(bytes)}.${b64url(sig)}`;
+  return signCode(payload);
 }
 
 function signed(ids: string[], updatedAt = 1_800_000_000_000): string {
@@ -72,10 +42,7 @@ function signed(ids: string[], updatedAt = 1_800_000_000_000): string {
     ids.map((x) => x.trim().toUpperCase()).sort().join(','),
     '',
   ].join('\n');
-  const signer = createSign('sha256');
-  signer.update(Buffer.from(text, 'utf8'));
-  const sig = derToP1363(signer.sign({ key: keyPem, dsaEncoding: 'der' }));
-  return JSON.stringify({ v: 1, updatedAt, ids, hashes: [], sig: b64url(sig) });
+  return JSON.stringify({ v: 1, updatedAt, ids, hashes: [], sig: signText(text) });
 }
 
 class MemoryStorage {
@@ -120,7 +87,7 @@ beforeEach(async () => {
   await refreshLicense('');
 });
 
-describe.runIf(hasKey)('激活时核对', () => {
+describe('激活时核对', () => {
   it('命中的码：拒绝激活，不写授权状态', async () => {
     _setRevokedHttpForTests(async () => signed([ID]));
     const res = await activateLicense(issue({ v: 2, id: ID, plan: 'lifetime' }));
@@ -167,7 +134,7 @@ describe.runIf(hasKey)('激活时核对', () => {
   });
 });
 
-describe.runIf(hasKey)('判定与恢复', () => {
+describe('判定与恢复', () => {
   it('有码 + 命中：降为基础版，码保留，状态行报出停用', async () => {
     const code = issue({ v: 2, id: ID, name: '包仔', plan: 'lifetime' });
     await refreshLicense(code);

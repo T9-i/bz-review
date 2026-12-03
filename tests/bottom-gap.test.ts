@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chromeBottomOverlap } from '../src/core/ui/bottom-gap';
+import { chromeBottomInset, chromeBottomOverlap } from '../src/core/ui/bottom-gap';
 
 /**
  * 手机导航栏 / 桌面状态栏浮在内容上，面板底边要给它们让位。
@@ -24,5 +24,29 @@ describe('chromeBottomOverlap', () => {
   it('量到异常大的值也夹在上限内，不凭空吃掉整页', () => {
     expect(chromeBottomOverlap(2000, 0)).toBe(160);
     expect(chromeBottomOverlap(2000, 0, 90)).toBe(90);
+  });
+});
+
+/**
+ * 浮动评级条这类矮浮层不能用自己的底边量：条子会被 bottom 值推着来回跳。
+ * 这里改用「视口高 − 导航顶边」算导航栏总高，数值与条子自身位置无关。
+ */
+describe('chromeBottomInset', () => {
+  it('按视口高与导航顶边算浮层总高', () => {
+    expect(chromeBottomInset(844, 760)).toBe(84);
+    expect(chromeBottomInset(844.4, 760.2)).toBe(84);
+    expect(chromeBottomInset(800, 765)).toBe(35);
+  });
+
+  it('没有浮层 / 浮层在视口外：返回 0', () => {
+    expect(chromeBottomInset(844, null)).toBe(0);
+    expect(chromeBottomInset(null, 760)).toBe(0);
+    expect(chromeBottomInset(Number.NaN, 760)).toBe(0);
+    expect(chromeBottomInset(700, 760)).toBe(0);
+  });
+
+  it('异常大的浮层夹在上限内', () => {
+    expect(chromeBottomInset(2000, 0)).toBe(160);
+    expect(chromeBottomInset(2000, 0, 90)).toBe(90);
   });
 });

@@ -53,6 +53,40 @@ export function __setReviewAwayGraceMsForTests(ms: number): void {
  *  配合「命中才读盘」把大库空耗降下来；120 次 × 2.5s = 300s，超时绝对时长与旧 300×1s 持平 */
 export const REVIEW_POLL_INTERVAL_MS = 2500;
 
+/** 无数据变化时，文件树颜色最多每 5 分钟补刷一次（R 会随时间衰减，颜色阈值可能缓慢漂移） */
+const STYLE_REFRESH_MIN_MS = 5 * 60 * 1000;
+
+/**
+ * 文件树里按路径找节点（首个匹配，与原先「一次扫全树建 Map 再取首个」语义一致）。
+ * 只给单文件刷新用：`vault.modify` 每次保存都会走到这里，大库下扫全树纯属白跑。
+ * CSS.escape 负责路径里的引号/反斜杠；宿主内核没有 CSS.escape 时退回线性扫描。
+ */
+function treeNodeForPath(path: string): HTMLElement | null {
+  if (typeof document === 'undefined') return null;
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return document.querySelector<HTMLElement>(`div[data-path="${CSS.escape(path)}"]`);
+  }
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>('div[data-path]'))) {
+    if (el.getAttribute('data-path') === path) return el;
+  }
+  return null;
+}
+
+/**
+ * review.json 的轻量 mtime 探测：vault 索引优先（内存零 IO），
+ * 点前缀数据目录索引恒空时落 adapter.stat 兜底。
+ */
+async function reviewStorageMtime(app: App): Promise<number | null> {
+  try {
+    const f = app.vault.getAbstractFileByPath(getReviewFilePath()) as { stat?: { mtime?: number } } | null;
+    if (f && typeof f.stat?.mtime === 'number') return f.stat.mtime;
+    const st = await diskPathStat(app, getReviewFilePath());
+    return st && typeof st.mtime === 'number' ? st.mtime : null;
+  } catch {
+    return null;
+  }
+}
+
 /** A2：AI 就绪权威判据——getAIProvider 试准（同 quiz-panel aiReadyOrGuide 口径，缺配置即抛人话错误）。
  *  ensureQuiz 无条件 createAI 不校验配置，quiz.ai 恒 truthy 使「!quiz.ai」降级分支死路；
  *  做题链路各入口以此为准分流普通复习（非破坏式：不改写 quiz-core 单例的 ai 字段）。 */
@@ -122,6 +156,8 @@ export const reviewApp = {
   _fitRunning: false,
   /** P3：reviewLoop 活动轮询句柄（卸载统一清理；插件禁用后不得继续读盘翻篇弹通知） */
   _reviewLoops: new Set<number>(),
+  /** 卸载代际：stopReviewLoops 递增，在途 tick 读到旧代际就不再 advance（防清场后重启循环） */
+  _reviewEpoch: 0,
   /** item 4：普通复习悬浮迷你评级条句柄（reviewLoop 存续期间挂屏幕底部） */
   _reviewBar: null as { close: () => void } | null,
   /** item 5：本轮队列断点（中断/超时可恢复继续） */
@@ -133,13 +169,25 @@ export const reviewApp = {
   /** F9：最近一次全量读盘的条目快照（60s 轮询/染色全量刷时更新）——vault modify 高频路径复用，
    *  不再每次保存任意 md 都全量读 review.json */
   _lastItems: null as ReviewItem[] | null,
+  /** 上面这份快照对应的 review.json mtime；60s 轮询据此跳过一次无谓的全量读 */
+  _lastItemsMtime: null as number | null,
+  /** 文件树染色被窗口隐藏/数据变化置脏，下一轮可见时强制重刷一次 */
+  _stylesDirty: true,
+  /** 上次全树染色时间：无数据变化时最多每 5 分钟补一次 R 颜色漂移 */
+  _lastStyleRefreshAt: 0,
 
   /** P3：终止全部 reviewLoop 轮询（unloadReview 调用；幂等） */
   stopReviewLoops(): void {
+    this._reviewEpoch++; // 让已在途的 tick 失效，不能再 advance 起新轮
     for (const t of this._reviewLoops) window.clearInterval(t);
     this._reviewLoops.clear();
     this.hideReviewBar();
     this._pendingRound = null;
+    /* 卸载后旧快照里的 TFile/属性都过期了：下次启用必须重新读盘。 */
+    this._lastItems = null;
+    this._lastItemsMtime = null;
+    this._stylesDirty = true;
+    this._lastStyleRefreshAt = 0;
   },
 
   /** item 4：收起悬浮评级条（幂等） */
@@ -276,65 +324,80 @@ export const reviewApp = {
       return;
     }
 
-    const now = new Date();
     const rating = selectedDifficulty;
     // FSRS-7 全量调度：三元组 (S_long, S_short, D) + 目标留存率 → 纯函数 scheduleNext。
     // 留存率取设置 reviewRThreshold（默认 0.9，官方推荐值；越高间隔越短、复习越勤）。
     const s = getSettings();
     const desiredRetention = Number(s.reviewRThreshold) || DEFAULT_R_THRESHOLD;
     const stepsMins = parseLearningSteps(s.reviewLearningSteps);
-    // 两端都按本地日历算：ISO 串是 UTC，东八区凌晨 0–8 点 UTC 日期还是昨天，
-    // 旧写法（toISOString().slice(0,10) vs 本地 todayKey）会把刚建档的新卡误判跨天。
-    const todayKey = localDateKey(now);
-    const stepStartKey = item.reviewStart ? localDateKey(new Date(item.reviewStart)) : '';
-    const decision = scheduleNext(
-      {
-        stage: item.stage,
-        phase: item.phase,
-        stability: item.stability,
-        stabilityShort: item.stabilityShort,
-        difficulty: item.difficulty,
-        lastReviewed: item.lastReviewed,
-        reviewStart: item.reviewStart,
-      },
-      rating,
-      now,
-      this.currentW(),
-      desiredRetention,
-      {
-        stepsMins,
-        graduatingDays: Number(s.reviewGraduatingInterval) || 1,
-        relearnStepsMins: parseLearningSteps(s.reviewRelearnSteps),
-        // 步骤只在当天有效；跨天强制毕业，避免变成长阶梯
-        sameDay: stepStartKey === todayKey,
+    const w = this.currentW();
+    /**
+     * 按「写盘时读到的条目」算这一轮排期。
+     * 以前在 loadItems 的入口快照上算，RMW 内只复判日期：同日并发/跨设备时，
+     * 后写者会拿旧 totalReviews / 旧 S,D 覆盖先写者的结果。现在整段计算搬进
+     * updateItem 回调，基于磁盘现值重新算，闸门和排期用的是同一份状态。
+     */
+    const computeDecision = (base: ReviewItem, now: Date) => {
+      // 两端都按本地日历算：ISO 串是 UTC，东八区凌晨 0–8 点 UTC 日期还是昨天，
+      // 旧写法（toISOString().slice(0,10) vs 本地 todayKey）会把刚建档的新卡误判跨天。
+      const todayKey = localDateKey(now);
+      const stepStartKey = base.reviewStart ? localDateKey(new Date(base.reviewStart)) : '';
+      const decision = scheduleNext(
+        {
+          stage: base.stage,
+          phase: base.phase,
+          stability: base.stability,
+          stabilityShort: base.stabilityShort,
+          difficulty: base.difficulty,
+          lastReviewed: base.lastReviewed,
+          reviewStart: base.reviewStart,
+        },
+        rating,
+        now,
+        w,
+        desiredRetention,
+        {
+          stepsMins,
+          graduatingDays: Number(s.reviewGraduatingInterval) || 1,
+          relearnStepsMins: parseLearningSteps(s.reviewRelearnSteps),
+          // 步骤只在当天有效；跨天强制毕业，避免变成长阶梯
+          sameDay: stepStartKey === todayKey,
+        }
+      );
+      // 学习/重学步骤的间隔是分钟级 Anki 短步，不缩放、不套最长上限；FSRS 间隔才走缩放/上限。
+      const inSteps = decision.phase === 'ladder' || decision.phase === 'relearn';
+      const scaleRaw = Number(s.reviewIntervalScale);
+      const scale = inSteps ? 1 : (scaleRaw > 0 ? scaleRaw : 1);
+      const capDays = inSteps ? 0 : (Number(s.reviewMaxIntervalDays) || 0);
+      const scaledDays = clampIntervalDays(decision.intervalDays, scale, capDays);
+      // Anki fuzz：长间隔 ±比例抖动、学习步骤 +0~25%（≤5 分钟）。
+      // seed 用「卡片 id + 本次复习序号」，同一张卡同一轮结果稳定，跨设备一致。
+      const fuzz = fuzzFactor(`${base.id}:${(base.totalReviews || 0) + 1}`);
+      let fuzzedDays = scaledDays;
+      if (s.reviewFuzz !== false) {
+        fuzzedDays = inSteps
+          ? learningStepFuzzMinutes(scaledDays * 1440, fuzz) / 1440
+          : applyReviewFuzz(scaledDays, fuzz, MIN_INTERVAL_DAYS, capDays > 0 ? capDays : Infinity);
       }
-    );
-    // 学习/重学步骤的间隔是分钟级 Anki 短步，不缩放、不套最长上限；FSRS 间隔才走缩放/上限。
-    const inSteps = decision.phase === 'ladder' || decision.phase === 'relearn';
-    const scaleRaw = Number(s.reviewIntervalScale);
-    const scale = inSteps ? 1 : (scaleRaw > 0 ? scaleRaw : 1);
-    const capDays = inSteps ? 0 : (Number(s.reviewMaxIntervalDays) || 0);
-    const scaledDays = clampIntervalDays(decision.intervalDays, scale, capDays);
-    // Anki fuzz：长间隔 ±比例抖动、学习步骤 +0~25%（≤5 分钟）。
-    // seed 用「卡片 id + 本次复习序号」，同一张卡同一轮结果稳定，跨设备一致。
-    const fuzz = fuzzFactor(`${item.id}:${(item.totalReviews || 0) + 1}`);
-    let fuzzedDays = scaledDays;
-    if (s.reviewFuzz !== false) {
-      fuzzedDays = inSteps
-        ? learningStepFuzzMinutes(scaledDays * 1440, fuzz) / 1440
-        : applyReviewFuzz(scaledDays, fuzz, MIN_INTERVAL_DAYS, capDays > 0 ? capDays : Infinity);
-    }
-    const nextDate = new Date(now.getTime() + fuzzedDays * 86400000);
+      return { decision, fuzzedDays, nextDate: new Date(now.getTime() + fuzzedDays * 86400000) };
+    };
 
-    /* 撤销快照在写盘之前取：评级是就地改对象，写完之后拿不到「改之前」。
-       只留持久字段（stripRuntime 剥掉 file/isCompleted 等派生态）。 */
-    const before = JSON.parse(JSON.stringify(stripRuntime(item))) as Record<string, unknown>;
+    /* 这些值在 updateItem 回调里按磁盘现值重新算，回调外先占位；
+       写盘成功后一定有值，防御性判空只为类型收窄。
+       用对象承接而不是裸 let：TS 不会跟踪回调内赋值，裸 let 会被判成永远是 null。 */
+    const outcome = {
+      before: null as Record<string, unknown> | null,
+      decision: null as ReturnType<typeof scheduleNext> | null,
+      fuzzedDays: 0,
+      itemName: item.name || filePath,
+    };
 
     // F8：时间门禁移入 RMW 队列内基于磁盘现值复判——并发双评级时后写者在队内读到已刷新的
     // 排期即拒（抛 ReviewGateRejected 由外层转人话 notice），不再双写历史。
     // G1 放行口径不变：R 阈值提前（isEarlyDue）/ 今日到期（isDueToday）均放行，仅未来日历日才拒。
     try {
       await dm.updateItem(filePath, (it) => {
+        const now = new Date();
         const nextReview = it.nextReviewDate ? new Date(it.nextReviewDate) : new Date(0);
         if (now < nextReview) {
           const rThreshold = Number((getSettings()).reviewRThreshold) || DEFAULT_R_THRESHOLD;
@@ -342,25 +405,34 @@ export const reviewApp = {
             throw new ReviewGateRejected(Math.ceil((nextReview.getTime() - now.getTime()) / 60000));
           }
         }
-        it.stage = decision.stage;
-        it.phase = decision.phase;
-        if (decision.stability !== null) it.stability = decision.stability;
-        if (decision.stabilityShort !== null) it.stabilityShort = decision.stabilityShort;
-        if (decision.difficulty !== null) it.difficulty = decision.difficulty;
+        const computed = computeDecision(it, now);
+        const decisionNow = computed.decision;
+        /* 撤销快照在就地改对象之前取：写完之后拿不到「改之前」。
+           只留持久字段（stripRuntime 剥掉 file/isCompleted 等派生态）。 */
+        outcome.before = JSON.parse(JSON.stringify(stripRuntime(it))) as Record<string, unknown>;
+        outcome.decision = decisionNow;
+        outcome.fuzzedDays = computed.fuzzedDays;
+        outcome.itemName = it.name || filePath;
+
+        it.stage = decisionNow.stage;
+        it.phase = decisionNow.phase;
+        if (decisionNow.stability !== null) it.stability = decisionNow.stability;
+        if (decisionNow.stabilityShort !== null) it.stabilityShort = decisionNow.stabilityShort;
+        if (decisionNow.difficulty !== null) it.difficulty = decisionNow.difficulty;
         it.lastReviewed = now.toISOString();
         it.lastDifficulty = rating;
         it.totalReviews = (it.totalReviews || 0) + 1;
         if (!it.reviewHistory) it.reviewHistory = [];
-        const entry: ReviewHistoryEntry = { timestamp: now.toISOString(), stage: decision.historyStage, rating };
+        const entry: ReviewHistoryEntry = { timestamp: now.toISOString(), stage: decisionNow.historyStage, rating };
         // FSRS-7：S_long/S_short/D 记入历史（拟合回放依赖）
-        if (decision.historyStability !== null && decision.historyDifficulty !== null) {
-          entry.stability = decision.historyStability;
-          entry.difficulty = decision.historyDifficulty;
+        if (decisionNow.historyStability !== null && decisionNow.historyDifficulty !== null) {
+          entry.stability = decisionNow.historyStability;
+          entry.difficulty = decisionNow.historyDifficulty;
         }
-        if (decision.historyStabilityShort !== null) entry.stabilityShort = decision.historyStabilityShort;
-        if (decision.R !== null) entry.R = Math.round(decision.R * 100);
+        if (decisionNow.historyStabilityShort !== null) entry.stabilityShort = decisionNow.historyStabilityShort;
+        if (decisionNow.R !== null) entry.R = Math.round(decisionNow.R * 100);
         it.reviewHistory.push(entry);
-        it.nextReviewDate = nextDate.toISOString();
+        it.nextReviewDate = computed.nextDate.toISOString();
 
         // ticket 098：做题会话自动评级未通过/通过联动待重做标记；其余路径 good/easy 清（ADR-0044）
         if (opts?.autoPending) it.pendingRedo = rating === 'again' || rating === 'hard';
@@ -374,14 +446,25 @@ export const reviewApp = {
       throw e;
     }
 
+    const finalDecision = outcome.decision;
+    const finalBefore = outcome.before;
+    const fuzzedDays = outcome.fuzzedDays;
+    const itemName = outcome.itemName;
+    if (!finalDecision || !finalBefore) return; // updateItem 未触发回调（条目被并发删除等）
+
+    /* 写盘后排期已变：丢掉 F9 的条目快照，别让紧接着的 vault modify 单文件染色
+       拿评级前的 stage/逾期态去画树（下一次单文件刷新会重读，60s 轮询也会补）。 */
+    this._lastItems = null;
+    this._lastItemsMtime = null;
+    this._stylesDirty = true;
     /* 按错的档位是复习里最常犯的错（手快按成「简单」，间隔直接翻几倍）。
        撤销入口就放在评级成功的那条 toast 上——看到间隔不对，当场能退。 */
-    this._undoStack.push({ filePath, at: Date.now(), item: before });
+    this._undoStack.push({ filePath, at: Date.now(), item: finalBefore });
     if (this._undoStack.length > 20) this._undoStack.shift();
     const undo = (): void => void this.undoLastRating();
 
     // 学习步骤期报分钟级短间隔；毕业报"完成学习"；FSRS 报动态间隔。
-    if (decision.graduated) {
+    if (finalDecision.graduated) {
       notifyUndo(t('app.learned', { interval: formatInterval(fuzzedDays) }), undo, { type: 'success' });
     } else {
       notifyUndo(t('app.nextReview', { interval: formatInterval(fuzzedDays) }), undo, { type: 'success' });
@@ -390,7 +473,7 @@ export const reviewApp = {
     // fire-and-forget：计数在入口同步累加，拟合自防重入；不 await 避免大历史时卡评级路径
     void this.maybeRunFit(getApp());
     // 行为流（issue 261）：评分入小橘行为流（review:rated，域事件总线；未装小橘时订阅端静默）
-    emitDomainEvent('review', { kind: 'rated', title: item.name || filePath, rating });
+    emitDomainEvent('review', { kind: 'rated', title: itemName, rating });
     /* 评级后顺手刷新面板：不然队列还停在评级前的样子——toast 说「30 分钟后」，
        卡片却仍挂在「已逾期」栏里，用户只能关掉面板重开才看得到变化。
        面板没开、或卡片会话正占着内容区时 refreshPanel 自己会提前返回。 */
@@ -768,6 +851,7 @@ export const reviewApp = {
       notice(t('app.roundRunning'));
       return;
     }
+    const epoch = this._reviewEpoch;
     const app = getApp();
     this.ensure(app);
     const dm = this.dataManager!;
@@ -793,6 +877,8 @@ export const reviewApp = {
     this._pendingRound = { items: overdueNotes, index }; // item 5：断点（完成/清零时置空）
     const leaf = app.workspace.getLeaf(false);
     if (file instanceof TFile) await leaf.openFile(file);
+    /* openFile 可能很久（大文件/慢盘），期间插件被禁用/卸载：别再挂浮条和轮询。 */
+    if (epoch !== this._reviewEpoch) return;
     // item 4：挂悬浮迷你评级条（ui 不可用时静默降级为命令评级）
     this.hideReviewBar();
     let barMounted = false;
@@ -846,18 +932,10 @@ export const reviewApp = {
     let lastMtime: number | null = null;
     // 索引优先（内存零 IO）；点前缀数据目录索引恒空 → 落 adapter.stat 兜底，
     // 否则 mtime 永远是 null，轮询退化成每 2.5s 全量读盘。
-    const storageMtime = async (): Promise<number | null> => {
-      try {
-        const f = app.vault.getAbstractFileByPath(getReviewFilePath()) as { stat?: { mtime?: number } } | null;
-        if (f && typeof f.stat?.mtime === 'number') return f.stat.mtime;
-        const st = await diskPathStat(app, getReviewFilePath());
-        return st && typeof st.mtime === 'number' ? st.mtime : null;
-      } catch {
-        return null;
-      }
-    };
+    const storageMtime = (): Promise<number | null> => reviewStorageMtime(app);
     const advance = async (): Promise<void> => {
       if (advanced) return;
+      if (epoch !== this._reviewEpoch) return; // 已卸载/清场：在途 tick 不得再起新轮
       advanced = true;
       this.hideReviewBar();
       clearLoop();
@@ -879,8 +957,15 @@ export const reviewApp = {
       }
       await this.reviewLoop(overdueNotes, index + 1);
     };
+    let ticking = false;
     const interval = window.setInterval(() => {
+      /* 上一次 tick 还没读完盘（大库/慢盘）就跳过本轮：否则多个异步 tick 会重叠，
+         后一个还可能在 advance 已经 clearInterval 之后继续跑到翻篇，连跳两张。 */
+      if (ticking || advanced) return;
+      if (epoch !== this._reviewEpoch) return; // 卸载代际已变：旧轮询彻底哑火
+      ticking = true;
       void (async () => {
+      if (advanced || epoch !== this._reviewEpoch) return;
       checkCount++;
       const activeFile = app.workspace.getActiveFile();
       if (!activeFile || activeFile.path !== item.filePath) {
@@ -936,8 +1021,18 @@ export const reviewApp = {
           return;
         }
       }
-      })();
+      })()
+        .catch((e) => console.error('复习轮询出错:', e))
+        .finally(() => {
+          ticking = false;
+        });
     }, REVIEW_POLL_INTERVAL_MS);
+    /* 区间里若已发生 stopReviewLoops（卸载竞态），这个新句柄不会再被它清到：
+       自己摘掉，别留下一个永远哑火却占着 tick 的 interval。 */
+    if (epoch !== this._reviewEpoch) {
+      window.clearInterval(interval);
+      return;
+    }
     // P3：句柄入账（stopReviewLoops 统一清理），防插件禁用后轮询残留
     this._reviewLoops.add(interval);
     const clearLoop = (): void => {
@@ -1061,6 +1156,9 @@ export const reviewApp = {
       notice(t('app.itemGoneUndo'), 'warning');
       return false;
     }
+    this._lastItems = null;
+    this._lastItemsMtime = null;
+    this._stylesDirty = true; // 撤销改了盘上的排期，F9 快照同步作废
     notice(t('app.undone'), 'success');
     try {
       const { uiManager } = await import('./index');
@@ -1097,14 +1195,23 @@ export const reviewApp = {
       for (const p of this._styledPaths) paths.add(p);
     }
 
-    // 树节点一次收集（data-path → 元素，首个匹配语义与原 querySelector 一致）
+    // 树节点收集：单文件事件只查该路径（原生属性选择器，不扫全树）；
+    // 全量轮才建 data-path → 元素 Map（首个匹配语义与原 querySelector 一致）
     const els = new Map<string, HTMLElement>();
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>('div[data-path]'))) {
-      const p = el.getAttribute('data-path');
-      if (p && !els.has(p)) els.set(p, el);
+    if (changedFile) {
+      const el = treeNodeForPath(changedFile.path);
+      if (el) els.set(changedFile.path, el);
+    } else {
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('div[data-path]'))) {
+        const p = el.getAttribute('data-path');
+        if (p && !els.has(p)) els.set(p, el);
+      }
     }
 
     // R 染色与排期同口径：读拟合权重 currentW()（ADR-0077；默认回退 DEFAULT_W）
+    /* 徽标图标只取一次模块：以前在逐路径循环里 await import，上千条逾期时
+       会排上千个动态导入微任务（模块虽缓存，调度开销仍在）；无徽标则不加载。 */
+    let uiIcon: (typeof import('../core/ui'))['uiIcon'] | null = null;
     for (const path of paths) {
       const el = els.get(path);
       if (!el) {
@@ -1132,24 +1239,24 @@ export const reviewApp = {
       let color = 'currentColor';
       let status = '';
       if (item.completed) {
-        color = '#52c41a';
+        color = 'var(--bzrv-success)';
         status = 'complete';
       } else if (nextReview && now > nextReview) {
-        color = '#ff4757';
+        color = 'var(--bzrv-danger)';
         status = 'overdue';
       } else if (item.stability && item.lastReviewed) {
         const r = fsrsCurrentR(item, this.currentW(), now);
         if (r === null) {
-          color = '#1890ff';
-        } else if (r >= 0.9) color = '#52c41a';
-        else if (r >= 0.7) color = '#faad14';
-        else color = '#ff9f43';
+          color = 'var(--bzrv-info)';
+        } else if (r >= 0.9) color = 'var(--bzrv-success)';
+        else if (r >= 0.7) color = 'var(--bzrv-warning)';
+        else color = 'var(--bzrv-stage-low)';
       } else if (currentStage <= 2) {
-        color = '#1890ff';
+        color = 'var(--bzrv-info)';
       } else if (currentStage <= 6) {
-        color = '#faad14';
+        color = 'var(--bzrv-warning)';
       } else {
-        color = '#52c41a';
+        color = 'var(--bzrv-success)';
       }
       target.style.color = color;
 
@@ -1174,7 +1281,7 @@ export const reviewApp = {
         markOwned(badgeEl);
         if (badgeIcon) {
           // item 14：徽标用 lucide（uiIcon 工厂；尺寸走域样式 .bzrv-stage-badge svg）
-          const { uiIcon } = await import('../core/ui');
+          if (!uiIcon) ({ uiIcon } = await import('../core/ui'));
           badgeEl.appendChild(uiIcon(badgeIcon));
         } else {
           badgeEl.textContent = timeText;
@@ -1229,15 +1336,46 @@ export const reviewApp = {
       /* 休假中不提醒（批 3）：连染色与逾期通知一起停，否则「休假」只是不看而已，
          通知照样天天弹，用户会以为没设置成功。 */
       if (isOnVacation((getSettings()).reviewVacationUntil)) return;
+      const app = getApp();
       const dm = this.dataManager!;
-      const items = await dm.loadItems();
-      this._lastItems = items; // F9：轮询结果入快照（染色关闭时 applyReviewStyles 不读盘，快照在此保活）
+      const mtime = await reviewStorageMtime(app);
+      const cached = this._lastItems;
+      let items: ReviewItem[];
+      let stateChanged = false;
+      /* 数据没变就复用上一轮快照：以前每 60s 都 loadItems() 整读 review.json，
+         大库/手机长期挂着时是稳定的空耗。mtime 探测失败（null）时保守回退全量读。 */
+      if (!cached || this._lastItemsMtime === null || mtime === null || mtime !== this._lastItemsMtime) {
+        items = await dm.loadItems();
+        this._lastItems = items;
+        this._lastItemsMtime = mtime;
+        stateChanged = true;
+      } else {
+        items = cached;
+        /* 即使文件没变，时间往前走也会让「下次复习日」越过 now：只更新这一位，
+           不作废整份快照；有变化就触发一次染色（逾期变红）。 */
+        const now = new Date();
+        for (const it of items) {
+          const next = it.nextReviewDate ? new Date(it.nextReviewDate) : null;
+          const overdue = !!next && !Number.isNaN(next.getTime()) && now > next && !it.completed && !it.isMissing;
+          if (it.isOverdue !== overdue) {
+            it.isOverdue = overdue;
+            stateChanged = true;
+          }
+        }
+      }
       this.syncDailyReminder(items);
       /* 染色刷新保留（原 60s 轮询职责：逾期文件实时变红；是否染色由 reviewTreeBadge 决定）。
          窗口在后台时不刷：文件树根本看不见，刷一遍等于白跑一次 DOM 改写（批 7 性能）。
          通知照常，回来第一轮会把颜色补齐。 */
-      if (typeof document === 'undefined' || !document.hidden) {
-        await this.applyReviewStyles(getApp(), undefined, items);
+      const canStyle = typeof document === 'undefined' || !document.hidden;
+      const styleDue =
+        stateChanged || this._stylesDirty || Date.now() - this._lastStyleRefreshAt >= STYLE_REFRESH_MIN_MS;
+      if (!canStyle) {
+        this._stylesDirty = true;
+      } else if (styleDue) {
+        await this.applyReviewStyles(app, undefined, items);
+        this._lastStyleRefreshAt = Date.now();
+        this._stylesDirty = false;
       }
       if ((getSettings()).enableAutoNotify === false) return; // 通知开关关 → 不弹通知
       /* 面板正摆在眼前时不再挂常驻逾期通知：面板上就有逾期条数和「开始本轮」，

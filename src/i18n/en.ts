@@ -557,6 +557,9 @@ export const EN: Record<MsgKey, string> = {
 
   /* ── Pick content from the reader ───────────────────────── */
   'pick.readerRequired': 'Adding from books needs a newer bz Reader: update it from the community plugin store and retry.',
+  'pick.readerMissing': 'bz Reader is not installed. The plugin list is open; click Install.',
+  'pick.readerDisabled': 'bz Reader is installed but disabled. The plugin list is open; click Enable.',
+  'pick.readerOutdated': 'bz Reader is too old. Update it and try again.',
   'pick.readingShelf': 'Reading the bz Reader shelf…',
   'pick.readingMarks': 'Reading highlights of this book…',
   'pick.readFailed': 'Could not read this book. Try again later.',
@@ -1394,6 +1397,7 @@ export const EN: Record<MsgKey, string> = {
   'sprint.abandonBody': 'Unfinished questions are discarded; the round settles on completed items',
   'sprint.abandon': 'Abandon',
   'sprint.noQuestions': '"{name}" has no questions yet; skipped',
+  'sprint.selectOne': 'Choose at least one option',
 
   'wiz.estimatedChars': 'About {n} characters will be sent',
   'cwm.label.plain': 'Full recall',
@@ -1770,6 +1774,7 @@ export const EN: Record<MsgKey, string> = {
   'bar.pauseSr': 'Stop after this one and keep the breakpoint',
   'bar.pause': 'Pause',
   'bar.left': ' \u00b7 {n} left {eta}',
+  'bar.eta': '~{n} min',
 
   /* ── Card session ───────────────────────────────────────── */
   'cs.review': 'Review',

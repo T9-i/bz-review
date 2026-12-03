@@ -14,8 +14,28 @@
 /** 写进面板根的 CSS 变量名（components.css 的 .bzrv-panel-frame 消费） */
 export const BOTTOM_GAP_VAR = '--bzrv-bottom-gap';
 
+/** 写进 :root 的底部浮层总高（移动端评级条等「自身很矮」的浮层用，避免自我反馈） */
+export const CHROME_BOTTOM_VAR = '--bzrv-chrome-bottom';
+
 /** 让位上限：再大的浮层也不该吃掉整页（异常值兜底） */
 export const MAX_BOTTOM_GAP = 160;
+
+/**
+ * 底部浮层从视口底往上占的高度（导航栏顶边 → 视口底）。
+ * 与 chromeBottomOverlap 的区别：不拿「浮层自己的底边」量，避免浮动条被自己的
+ * bottom 值推着来回跳。纯函数，供单测。
+ */
+export function chromeBottomInset(
+  viewHeight: number | null | undefined,
+  barTop: number | null | undefined,
+  cap = MAX_BOTTOM_GAP,
+): number {
+  if (viewHeight == null || barTop == null) return 0;
+  if (!Number.isFinite(viewHeight) || !Number.isFinite(barTop)) return 0;
+  const inset = Math.round(viewHeight - barTop);
+  if (inset <= 0) return 0;
+  return Math.min(inset, cap);
+}
 
 /**
  * 面板底边与浮层顶边的重叠像素（四舍五入）。
@@ -71,4 +91,15 @@ export function syncAllBottomGaps(cap = MAX_BOTTOM_GAP): void {
   document.querySelectorAll<HTMLElement>('.bzrv-panel-frame').forEach((el) => {
     syncBottomGap(el, cap);
   });
+}
+
+/**
+ * 同步 :root 的「底部浮层总高」：移动端浮动评级条这类矮条子用。
+ * 数值只由导航栏顶边与视口高决定，不读条子自身位置，故不会自我反馈。
+ */
+export function syncChromeBottomInset(cap = MAX_BOTTOM_GAP): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const inset = chromeBottomInset(window.innerHeight, fixedBarTop(), cap);
+  if (inset > 0) document.documentElement.style.setProperty(CHROME_BOTTOM_VAR, `${inset}px`);
+  else document.documentElement.style.removeProperty(CHROME_BOTTOM_VAR);
 }

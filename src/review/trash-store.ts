@@ -6,14 +6,12 @@
  */
 import type { App } from 'obsidian';
 import { jsonFileStore, storageFile } from '../core/storage';
-import { tryGetSettings } from '../core/settings-provider';
 import type { ReviewItem } from './data';
 import { addToTrash, pruneTrash, takeFromTrash, type TrashEntry } from './trash';
 
 /** 回收站文件（与 review.json 同目录，跟着库走） */
 export function getTrashFilePath(): string {
-  const s = tryGetSettings();
-  return storageFile('review-trash.json', (s && s.storagePath) || 'CONFIG/STORAGE');
+  return storageFile('review-trash.json');
 }
 
 function store(app: App) {

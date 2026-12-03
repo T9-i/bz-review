@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createSign } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { signCode } from './helpers/sign';
 import {
   REVOKED_STATE_KEY,
   _resetRevokedForTests,
@@ -30,35 +30,10 @@ import { isPaid, licenseTierText, setLicenseState } from '../src/data/entitlemen
  * ============================================================ */
 
 const here = dirname(fileURLToPath(import.meta.url));
-const keyPath = join(here, '..', 'scripts', 'keys', 'private.pem');
-const hasKey = existsSync(keyPath);
-const keyPem = hasKey ? readFileSync(keyPath, 'utf8') : '';
 const listPath = join(here, '..', 'docs', 'revoked.json');
 
-const b64url = (buf: Buffer): string =>
-  Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-function derToP1363(der: Buffer): Buffer {
-  let at = 2;
-  const readInt = (): Buffer => {
-    const len = der[at + 1];
-    const val = der.subarray(at + 2, at + 2 + len);
-    at += 2 + len;
-    const out = Buffer.alloc(32);
-    let start = 0;
-    while (start < val.length && val[start] === 0) start += 1;
-    val.copy(out, 32 - (val.length - start), start);
-    return out;
-  };
-  return Buffer.concat([readInt(), readInt()]);
-}
-
 function issue(payload: object, prefix = 'BZP2'): string {
-  const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
-  const signer = createSign('sha256');
-  signer.update(bytes);
-  const sig = derToP1363(signer.sign({ key: keyPem, dsaEncoding: 'der' }));
-  return `${prefix}.${b64url(bytes)}.${b64url(sig)}`;
+  return signCode(payload, prefix);
 }
 
 class MemoryStorage {
@@ -117,7 +92,7 @@ describe('发布守卫：内置名单必须与 docs/revoked.json 同步', () => 
   });
 });
 
-describe.runIf(hasKey)('内置命中与解封闸门', () => {
+describe('内置命中与解封闸门', () => {
   const targetId = BUILTIN_REVOKED_IDS[0] ?? '';
   const CODE = targetId ? issue({ v: 2, id: targetId, plan: 'lifetime' }) : '';
 

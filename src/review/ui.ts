@@ -584,6 +584,10 @@ export class UIManager {
     // 卸载时不再回头去关标签页（视图由 main.onunload 统一 detach），直接走隐藏分支
     this.onRequestClose = null;
     this.hideMain();
+    if (this.filterTimer) {
+      window.clearTimeout(this.filterTimer);
+      this.filterTimer = null;
+    }
     if (this.escHandle) {
       this.escHandle.unregister();
       this.escHandle = null;

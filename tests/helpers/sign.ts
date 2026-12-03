@@ -54,10 +54,20 @@ const b64url = (buf: Buffer): string =>
 
 function signWith(privatePem: string, payload: Payload, prefix: string): string {
   const bytes = Buffer.from(JSON.stringify({ v: 2, ...payload }), 'utf8');
+  return `${prefix}.${b64url(bytes)}.${signRaw(privatePem, bytes)}`;
+}
+
+/** 对任意字节签名，返回 P1363 裸签名（revoked 名单等自定义载荷用） */
+function signRaw(privatePem: string, bytes: Buffer): string {
   const signer = createSign('sha256');
   signer.update(bytes);
   const der = signer.sign({ key: privatePem, dsaEncoding: 'der' });
-  return `${prefix}.${b64url(bytes)}.${b64url(derToP1363(der))}`;
+  return b64url(derToP1363(der));
+}
+
+/** 对任意文本签名（返回值已是 b64url；测试里拼 `bzr-revoked` 名单用） */
+export function signText(text: string): string {
+  return signRaw(LOCAL.privatePem, Buffer.from(text, 'utf8'));
 }
 
 /** Review 本地高级版码 */

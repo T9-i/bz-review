@@ -111,10 +111,8 @@ export class ReviewWatcher {
     if (file.extension !== 'md') return;
     if (!this.isWatched(file.path)) return;
     if (this.isExcluded(file.path)) return;
-    const items = await this.dataManager.loadItems();
-    if (items.some((i) => i.filePath === file.path)) return;
-    /* 2026-11-21 用户口径：自动监听也要走流程，不能直接写库。
-       合并窗口保留：一次建 10 篇只弹一个制卡窗，不连开 10 个。 */
+    /* 先入合并窗口，再在窗口里一次性读盘查重：一次建 N 篇时旧写法
+       （每个 create 都 loadItems）会排 N 次整文件读，导入大文件夹直接拖慢。 */
     this.autoAddQueue.push(file.path);
     if (this.autoAddTimer) return;
     this.autoAddTimer = window.setTimeout(() => {
@@ -122,69 +120,77 @@ export class ReviewWatcher {
       const batch = this.autoAddQueue;
       this.autoAddQueue = [];
       if (!batch.length) return;
-      void openAddToReviewFlow(this.app, { kind: 'notes', paths: batch, from: 'watch' });
+      void (async () => {
+        const items = await this.dataManager.loadItems();
+        const fresh = batch.filter((p) => !items.some((i) => i.filePath === p));
+        if (!fresh.length) return;
+        void openAddToReviewFlow(this.app, { kind: 'notes', paths: fresh, from: 'watch' });
+      })().catch((e) => console.error('监听加入复习出错:', e));
     }, REVIEW_AUTO_ADD_MERGE_MS);
   }
 
   /** vault delete：计划内文件删除 → 防抖合并确认「同步移除复习记录？」 */
   onVaultDelete(file: TFile): void {
-    void (async () => {
+    this.deleteQueue.push(file.path);
+    if (this.deleteTimer) return;
+    const runDeleteBatch = async (): Promise<void> => {
+      this.deleteTimer = null;
+      const batch = this.deleteQueue;
+      this.deleteQueue = [];
+      if (!batch.length) return;
+      /* 合并窗口内只读一次盘：旧写法每个 delete 事件都 loadItems，批量删除
+         （同步删目录/多选删）会排 N 次全文件读；不在计划内的路径在这里丢弃。 */
       const items = await this.dataManager.loadItems();
-      if (!items.some((i) => i.filePath === file.path)) return;
-      this.deleteQueue.push(file.path);
-      if (this.deleteTimer) return;
-      const runDeleteBatch = async (): Promise<void> => {
-        this.deleteTimer = null;
-        const batch = this.deleteQueue;
-        this.deleteQueue = [];
-        if (!batch.length) return;
-        const n = batch.length;
-        // C10：口径与 confirmBatchAddForFolder 对齐——展示名剥 .md 扩展名
-        const firstName = stripMdExt((batch[0] || '').split('/').pop() || '');
-        void openFlowDialog({
-          title: n > 1 ? t('watch.deleteTitleN', { n }) : t('watch.deleteTitle'),
-          message:
-            n > 1
-              ? t('watch.deleteBodyN', { n })
-              : t('watch.deleteBodyOne', { name: firstName }),
-          actions: [
-            { label: t('watch.keep'), value: 'cancel' },
-            // danger（issue 291 评审补）：移除 = 同步删掉复习里的记录并写入排除名单
-            //（删除类主动作，故主按钮不高亮；「保留」才是无损选项，手册 §9/§10）
-            { label: t('watch.remove'), value: 'ok', cta: true, danger: true },
-          ],
-        }).then(async (v) => {
-          if (v === 'ok') {
-            // C-UX2：先快照待移除条目（撤销原样插回），移除后挂撤销通知——
-            // 连带清理类删除同样有反悔窗口（与全域删除形制对齐）
-            const cur = await this.dataManager.loadItems();
-            const removed = cur.filter((i) => batch.includes(i.filePath));
-            // A13：单趟 RMW 批量移除（原逐篇 removeItem = N 次全文件读写）
-            await this.dataManager.removeItems(batch);
-            // 仅监听目录内的删除写排除名单（防自动加回；目录外的删除无监听风险）
-            await this.excludePaths(batch.filter((p) => this.isWatched(p)));
-            notifyUndo(t('watch.removed', { n }), () => {
-              void (async () => {
-                try {
-                  for (const item of removed) await this.dataManager.restoreItem(item);
-                  // 撤销移除 = 这些路径不该继续排除，否则恢复回来的笔记会被自动加入挡住
-                  for (const path of batch.filter((p) => this.isWatched(p))) {
-                    await this.removeExcludedNote(path);
-                  }
-                  await this.refresh();
-                } catch (e) {
-                  notifySaveError(e, t('watch.restored'));
+      const inPlan = batch.filter((p) => items.some((i) => i.filePath === p));
+      if (!inPlan.length) return;
+      const n = inPlan.length;
+      // C10：口径与 confirmBatchAddForFolder 对齐——展示名剥 .md 扩展名
+      const firstName = stripMdExt((inPlan[0] || '').split('/').pop() || '');
+      void openFlowDialog({
+        title: n > 1 ? t('watch.deleteTitleN', { n }) : t('watch.deleteTitle'),
+        message:
+          n > 1
+            ? t('watch.deleteBodyN', { n })
+            : t('watch.deleteBodyOne', { name: firstName }),
+        actions: [
+          { label: t('watch.keep'), value: 'cancel' },
+          // danger（issue 291 评审补）：移除 = 同步删掉复习里的记录并写入排除名单
+          //（删除类主动作，故主按钮不高亮；「保留」才是无损选项，手册 §9/§10）
+          { label: t('watch.remove'), value: 'ok', cta: true, danger: true },
+        ],
+      }).then(async (v) => {
+        if (v === 'ok') {
+          // C-UX2：先快照待移除条目（撤销原样插回），移除后挂撤销通知——
+          // 连带清理类删除同样有反悔窗口（与全域删除形制对齐）
+          const cur = await this.dataManager.loadItems();
+          const removed = cur.filter((i) => inPlan.includes(i.filePath));
+          // A13：单趟 RMW 批量移除（原逐篇 removeItem = N 次全文件读写）
+          await this.dataManager.removeItems(inPlan);
+          // 仅监听目录内的删除写排除名单（防自动加回；目录外的删除无监听风险）
+          await this.excludePaths(inPlan.filter((p) => this.isWatched(p)));
+          notifyUndo(t('watch.removed', { n }), () => {
+            void (async () => {
+              try {
+                for (const item of removed) await this.dataManager.restoreItem(item);
+                // 撤销移除 = 这些路径不该继续排除，否则恢复回来的笔记会被自动加入挡住
+                for (const path of inPlan.filter((p) => this.isWatched(p))) {
+                  await this.removeExcludedNote(path);
                 }
-              })();
-            });
-            await this.refresh();
-          } else {
-            void this.refresh();
-          }
-        });
-      };
-      this.deleteTimer = window.setTimeout(() => { void runDeleteBatch(); }, 300);
-    })();
+                await this.refresh();
+              } catch (e) {
+                notifySaveError(e, t('watch.restored'));
+              }
+            })();
+          });
+          await this.refresh();
+        } else {
+          void this.refresh();
+        }
+      });
+    };
+    this.deleteTimer = window.setTimeout(() => {
+      void runDeleteBatch().catch((e) => console.error('监听删除确认出错:', e));
+    }, 300);
   }
 
   /** vault rename：计划内文件改名/移动 → 自动更新路径（ticket 099：不再弹确认）；

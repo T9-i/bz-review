@@ -117,6 +117,9 @@ export function uiResizable(el: HTMLElement, opts: BzResizableOpts = {}): {
   const renderSize = (): void => {
     if (fullNow(el)) return; // 全屏类接管几何（退出全屏后不走这里，内联原值仍在）
     if (wantW <= 0 || wantH <= 0) return;
+    /* 一旦用户显式定过尺寸，CSS 的 min-height 兜底就不该再锁着——
+       内联 height 不会盖过 min-height，不摘掉它拖到 440 也会被弹回 640。 */
+    el.classList.add('bzrv-sized');
     el.style.width = Math.min(Math.max(wantW, minW), cap(true)) + 'px';
     el.style.height = Math.min(Math.max(wantH, minH), cap(false)) + 'px';
   };

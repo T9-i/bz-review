@@ -437,7 +437,7 @@ export class SprintSession {
     const question = this.currentQuestion();
     if (!question) return;
     if (!q.sel.size) {
-      notice('请至少选择一项', 'warning');
+      notice(t('sprint.selectOne'), 'warning');
       return;
     }
     q.answered = true;

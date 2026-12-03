@@ -1,5 +1,3 @@
-import { createSign } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   REVOKED_URLS,
@@ -9,33 +7,14 @@ import {
   revokedCheckedAt,
 } from '../src/data/revoked';
 import { BUILTIN_REVOKED_UPDATED_AT } from '../src/data/revoked-builtin';
+import { signText } from './helpers/sign';
 
 /* 2026-12-01：先回者胜。GitHub raw 真机上拖满 15s，码云 0.7s 就回。
  * 只采信验签通过、且不早于内置名单版本的那一份——旧名单继续等下一源。 */
 
-const keyPem = readFileSync('scripts/keys/private.pem', 'utf8');
-const b64url = (buf: Buffer): string =>
-  Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-
-function derToP1363(der: Buffer): Buffer {
-  let at = 2;
-  const readInt = (): Buffer => {
-    const len = der[at + 1];
-    const val = der.subarray(at + 2, at + 2 + len);
-    at += 2 + len;
-    const out = Buffer.alloc(32);
-    let start = 0;
-    while (start < val.length && val[start] === 0) start += 1;
-    val.copy(out, 32 - (val.length - start), start);
-    return out;
-  };
-  return Buffer.concat([readInt(), readInt()]);
-}
-
 function signedList(updatedAt = BUILTIN_REVOKED_UPDATED_AT + 10_000): string {
   const text = ['bzr-revoked', '1', String(updatedAt), '', ''].join('\n');
-  const sig = createSign('sha256').update(text).sign({ key: keyPem, dsaEncoding: 'der' });
-  return JSON.stringify({ v: 1, updatedAt, ids: [], hashes: [], sig: b64url(derToP1363(sig)) });
+  return JSON.stringify({ v: 1, updatedAt, ids: [], hashes: [], sig: signText(text) });
 }
 
 const g = globalThis as unknown as Record<string, unknown>;

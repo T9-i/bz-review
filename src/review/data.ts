@@ -1,6 +1,6 @@
 /**
  * 复习数据层（ticket 16 修正版：对齐源码 DataManager，日期字段 ISO 字符串）
- * review.json：CONFIG/STORAGE/review.json，jsonStore 读写。
+ * review.json：默认 `bz-review/storage/review.json`（storagePath 可改），jsonStore 读写。
  * D3 可靠写契约原语 1 收编：全部「读→改→写」事务整体入 core per-path 串行队列
  * （enqueueFileTask，键 = review.json 路径）——复习中评级、文件监控批量增删与列表操作
  * 并发写同文件时按序落盘，后写者不再用陈旧基线覆盖先写者；坏文件由 jsonFileStore
@@ -11,7 +11,6 @@ import { stripMdExt } from '../core/utils';
 import { TFile, type App } from 'obsidian';
 import { cardTitleOf } from './card-title';
 import { backupOriginal, diskReadText, enqueueFileTask, jsonFileStore, storageFile } from '../core/storage';
-import { tryGetSettings } from '../core/settings-provider';
 import { FSRS_FIRST_INTERVALS, TOTAL_STAGES } from './fsrs';
 import { clipWToBounds } from './fit';
 import { batchQuota, overLimitMessage, quotaBlock, QuotaExceededError, type PlanCounts } from '../data/entitlement';
@@ -32,14 +31,12 @@ import { t } from '../i18n/strings';
 
 /** 复习数据文件路径（ADR-0009 共享数据路径；trim 收敛至 storageFile） */
 export function getReviewFilePath(): string {
-  const s = tryGetSettings();
-  return storageFile('review.json', (s && s.storagePath) || 'CONFIG/STORAGE');
+  return storageFile('review.json');
 }
 
 /** 旁挂元数据路径（版本号 + 最后写入时间；review.json 保持数组形态，旧版插件照读） */
 export function getReviewMetaPath(): string {
-  const s = tryGetSettings();
-  return storageFile('review-meta.json', (s && s.storagePath) || 'CONFIG/STORAGE');
+  return storageFile('review-meta.json');
 }
 
 /**
@@ -259,6 +256,22 @@ export function planCounts(items: readonly ReviewItem[]): PlanCounts {
 /* 列表短标题的纯函数在 card-title.ts（不碰 obsidian，可单测）；这里原样
    再导出，既有调用方一行都不用改。 */
 export { cardTitleOf } from './card-title';
+
+/**
+ * 把评级快照覆盖回当前条目（纯函数，便于回归改名场景）。
+ *
+ * 优先按快照里的 id 找条目：评级后若用户改了文件名，调用方手里的 filePath
+ * 是旧值，只按路径找会误判「条目已删除」。找到后身份字段一律保留当前值，
+ * 只回写排期/内容字段。
+ */
+export function applyReviewSnapshot(items: ReviewItem[], filePath: string, snapshot: Record<string, unknown>): ReviewItem | null {
+  const snapshotId = typeof snapshot.id === 'string' ? snapshot.id : '';
+  const it = (snapshotId ? items.find((i) => i.id === snapshotId) : undefined) ?? items.find((i) => i.filePath === filePath);
+  if (!it) return null;
+  const { id: _id, filePath: _filePath, name: _name, ...rest } = snapshot;
+  Object.assign(it, rest);
+  return it;
+}
 
 export class ReviewDataManager {
   app: App;
@@ -811,14 +824,11 @@ export class ReviewDataManager {
   /**
    * 撤销评级：把条目整体还原为评级前的快照（批 2）。
    * 只覆盖快照里有的字段，不动运行时派生态；条目已被删就返回 false。
+   * 身份字段（id / filePath / name）保留当前值：评级后若改过文件名，
+   * 旧快照里的路径写回去会把条目指到不存在的文件。
    */
   restoreSnapshot(filePath: string, snapshot: Record<string, unknown>): Promise<boolean> {
-    return this.mutate((items) => {
-      const it = items.find((i) => i.filePath === filePath);
-      if (!it) return false;
-      Object.assign(it, snapshot);
-      return true;
-    });
+    return this.mutate((items) => applyReviewSnapshot(items, filePath, snapshot) !== null);
   }
 
   getOverdueCount(items: ReviewItem[]): number {
@@ -858,8 +868,7 @@ export interface FittedParams {
 
 
 export function getReviewFitFilePath(): string {
-  const s = tryGetSettings();
-  return storageFile('review-fit.json', (s && s.storagePath) || 'CONFIG/STORAGE');
+  return storageFile('review-fit.json');
 }
 
 export async function loadFittedParams(app: App): Promise<FittedParams | null> {

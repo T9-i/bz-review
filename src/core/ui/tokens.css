@@ -265,6 +265,8 @@ body.theme-light [data-bzrv] {
   /* 语义 */
   --bzrv-success: #3fb96a;
   --bzrv-warning: #d9a13c;
+  /* 文件树低 R 专用橙色：与中 R 的 warning 区分开 */
+  --bzrv-stage-low: #ff9f43;
   --bzrv-danger: #e5534b;
   --bzrv-on-danger: #ffffff;
   --bzrv-info: #58a6ff;
@@ -313,6 +315,7 @@ body.theme-light [data-bzrv] {
 
   --bzrv-success: #1f9d4d;
   --bzrv-warning: #b57c13;
+  --bzrv-stage-low: #b45309;
   --bzrv-danger: #d43d31;
   --bzrv-on-danger: #ffffff;
   --bzrv-info: #0f6fdc;

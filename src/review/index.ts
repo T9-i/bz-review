@@ -58,6 +58,11 @@ export let dataManager: ReviewDataManager | null = null;
 export let uiManager: UIManager | null = null;
 export let reviewWatcher: ReviewWatcher | null = null;
 let checkInterval: number | null = null;
+/* metadataCache resolved 在启动/批量索引时按文件连发（大库上千次）；合并成一次全量染色，
+   否则每次都要整读 review.json + 扫一遍文件树，冷启动会被拖成幻灯片。 */
+let stylesRefreshTimer: number | null = null;
+/** 尾随防抖的硬上限：持续索引时最多 2s 必刷一次，避免大库长时间不染色 */
+let stylesRefreshMaxTimer: number | null = null;
 /** P3：2s 首查句柄（卸载时取消，防卸载后仍触发逾期检查） */
 let firstCheckTimer: number | null = null;
 /** P2：ensureReview 注册的全部退订函数（unload 统一调用，防卸载后监听残留双触发） */
@@ -371,7 +376,28 @@ export function ensureReview(app: App): void {
   // 事件监听（metadataCache resolved / vault modify / workspace quit 保持原生订阅；
   // created/deleted/renamed 已迁域事件总线，见下方总线接线）
   listen(app.metadataCache, 'resolved', () => {
-    void reviewApp.applyReviewStyles(app);
+    /* 尾随 500ms：批量解析期间持续重置，等这一波安静下来再统一染色一次。
+       单篇编辑的 resolved 同样合并，颜色最多晚半秒，不会丢。
+       另设 2s 硬上限：持续索引几分钟时尾随会一直重置，不能让它无限延期。 */
+    if (stylesRefreshTimer) window.clearTimeout(stylesRefreshTimer);
+    stylesRefreshTimer = window.setTimeout(() => {
+      stylesRefreshTimer = null;
+      if (stylesRefreshMaxTimer) {
+        window.clearTimeout(stylesRefreshMaxTimer);
+        stylesRefreshMaxTimer = null;
+      }
+      void reviewApp.applyReviewStyles(app);
+    }, 500);
+    if (!stylesRefreshMaxTimer) {
+      stylesRefreshMaxTimer = window.setTimeout(() => {
+        stylesRefreshMaxTimer = null;
+        if (stylesRefreshTimer) {
+          window.clearTimeout(stylesRefreshTimer);
+          stylesRefreshTimer = null;
+        }
+        void reviewApp.applyReviewStyles(app);
+      }, 2000);
+    }
   });
   listen(app.vault, 'modify', (file: TFile) => {
     // F9：vault modify 高频路径改走单文件刷新（复用 60s 轮询快照/按需单读，不再每次保存任意 md 全量读）
@@ -415,6 +441,14 @@ export function ensureReview(app: App): void {
     if (checkInterval) {
       window.clearInterval(checkInterval);
       checkInterval = null;
+    }
+    if (stylesRefreshTimer) {
+      window.clearTimeout(stylesRefreshTimer);
+      stylesRefreshTimer = null;
+    }
+    if (stylesRefreshMaxTimer) {
+      window.clearTimeout(stylesRefreshMaxTimer);
+      stylesRefreshMaxTimer = null;
     }
   });
 }
@@ -722,6 +756,14 @@ export function unloadReview(): void {
   if (checkInterval) {
     window.clearInterval(checkInterval);
     checkInterval = null;
+  }
+  if (stylesRefreshTimer) {
+    window.clearTimeout(stylesRefreshTimer);
+    stylesRefreshTimer = null;
+  }
+  if (stylesRefreshMaxTimer) {
+    window.clearTimeout(stylesRefreshMaxTimer);
+    stylesRefreshMaxTimer = null;
   }
   // P3：终止 reviewLoop 1s 轮询 + 释放单例 dataManager（插件禁用后不得继续读盘/持旧 app 引用）
   reviewApp.stopReviewLoops();

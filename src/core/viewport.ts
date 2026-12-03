@@ -24,7 +24,7 @@
  * 「面板高度随键盘收缩」是两个诉求，未强行合并，避免动到小橘的行为单源。
  * ============================================================ */
 
-import { syncAllBottomGaps } from './ui/bottom-gap';
+import { CHROME_BOTTOM_VAR, syncAllBottomGaps, syncChromeBottomInset } from './ui/bottom-gap';
 
 /** --bzrv-vvh 在 :root 上的变量名（components.css 的 .bzrv-panel-mtop 消费） */
 export const VVH_VAR = '--bzrv-vvh';
@@ -62,6 +62,9 @@ export function syncMobileViewport(): void {
   if (!h || h < MIN_VVH) return;
   // 写 px（不写 100vh 之类）：CSS 变量最终要被 calc() 消费，必须带单位且可结算
   document.documentElement.style.setProperty(VVH_VAR, `${Math.round(h)}px`);
+  /* 浮动评级条这类矮浮层不能用自己的底边量让位（会自我反馈），改由 :root
+     记录导航栏总高，CSS 一次性加上去。 */
+  syncChromeBottomInset();
   // 键盘收放/旋屏会改可视视口，也会改底部浮层的相对位置：顺手重量一次让位
   scheduleBottomGaps();
 }
@@ -115,6 +118,7 @@ export function bindMobileViewport(): Cleanup {
     window.removeEventListener('resize', syncMobileViewport);
     window.removeEventListener('orientationchange', syncMobileViewport);
     document.documentElement.style.removeProperty(VVH_VAR);
+    document.documentElement.style.removeProperty(CHROME_BOTTOM_VAR);
     cleanup = null;
   };
   return cleanup;

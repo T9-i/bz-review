@@ -102,12 +102,12 @@ export function openSourcePicker(app: App, opts: { bookId?: string } = {}): void
 async function guideReaderMissing(app: App): Promise<void> {
   const state = await readReaderInstall(app).catch(() => null);
   if (!state || !isReaderHealthy(state)) {
-    notice('还没装 bz reader：已打开设置里的「插件」，点「安装」即可', 'info');
+    notice(t('pick.readerMissing'), 'info');
   } else if (!state.enabled) {
-    notice('bz reader 已装好但没启用：已打开设置里的「插件」，点「启用」即可', 'info');
+    notice(t('pick.readerDisabled'), 'info');
   } else {
     /* 装了也启用了却没有内容接口：只可能是旧版 */
-    notice('bz reader 版本太旧，更新后再试一次', 'warning');
+    notice(t('pick.readerOutdated'), 'warning');
   }
   await openReviewPluginGroup(app);
 }

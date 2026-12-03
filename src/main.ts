@@ -66,6 +66,7 @@ import { REVIEW_VIEW_TYPE } from './review/panel-mode';
 import { importFromBzWithConfirm } from './data/migrate';
 import { isBzPluginEnabled } from './core/plugin-path';
 import { hostLanguageCode, initLocale, isLocale, t } from './i18n';
+import { bindMobileViewport } from './core/viewport';
 import { BzReviewSettingTab } from './settings-tab';
 import { installScopeGuard, markOwned } from './core/scope';
 import { setNoticeEmbedded } from './core/notice';
@@ -248,6 +249,10 @@ export default class ReviewPlugin extends Plugin {
     // 样式作用域兜底：捕捉没走 markOwned 的自有节点（内联 HTML、第三方插入），
     // 给它们补上 data-bzrv，否则这些节点拿不到本插件的样式。
     this.register(installScopeGuard());
+
+    /* 移动端可视视口（软键盘/旋屏）：`--bzrv-vvh` 与底部浮层让位全靠它。
+       桌面调用也无害（媒体查询把内联高度挡在移动端之外）；卸载时 register 负责解绑。 */
+    this.register(bindMobileViewport());
 
     setApp(this.app);
     setSettingsProvider(() => this.settings);

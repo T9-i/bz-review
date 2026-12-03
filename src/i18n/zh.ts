@@ -565,6 +565,9 @@ export const ZH = {
 
   /* ── 从阅读器挑内容 ──────────────────────────────────────── */
   'pick.readerRequired': '从书里加入复习要新版 bz Reader：请在插件市场更新后重试。',
+  'pick.readerMissing': '还没装 bz Reader：已打开设置里的「插件」，点「安装」即可',
+  'pick.readerDisabled': 'bz Reader 已装好但没启用：已打开设置里的「插件」，点「启用」即可',
+  'pick.readerOutdated': 'bz Reader 版本太旧，更新后再试一次',
   'pick.readingShelf': '正在读 Reader 的书架…',
   'pick.readingMarks': '正在读这本书的划线…',
   'pick.readFailed': '这本书的内容读不出来，稍后再试一次',
@@ -1407,6 +1410,7 @@ export const ZH = {
   'sprint.abandonBody': '未完成的题目将丢弃，本轮复习按已完成篇目结算',
   'sprint.abandon': '放弃',
   'sprint.noQuestions': '「{name}」暂无题目，已跳过',
+  'sprint.selectOne': '请至少选择一项',
 
   'wiz.estimatedChars': '预计发送 {n} 字',
   'cwm.label.plain': '全文回忆',
@@ -1781,6 +1785,7 @@ export const ZH = {
   'bar.pauseSr': '评完这条停下，断点保留',
   'bar.pause': '暂停',
   'bar.left': ' · 剩 {n} 条 {eta}',
+  'bar.eta': '约 {n} 分钟',
 
   /* ── 复习卡（card-session）────────────────────────────────── */
   'cs.review': '复习',

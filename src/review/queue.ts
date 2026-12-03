@@ -16,6 +16,7 @@ import type { ReviewItem } from './data';
 import { DEFAULT_W, currentR } from './fsrs';
 import { dateKey } from './stats';
 import { isHiddenFromQueue } from './card-manager';
+import { t } from '../i18n/strings';
 
 /** R 阈值缺省值（设置 reviewRThreshold 未配置/非法时的回退；markReview 放行、开始本轮、三区列共用） */
 export const DEFAULT_R_THRESHOLD = 0.9;
@@ -29,7 +30,8 @@ export const DEFAULT_R_THRESHOLD = 0.9;
 export function etaTextOf(count: number): string {
   const n = Math.max(0, Math.round(Number(count) || 0));
   if (n <= 0) return '';
-  return `约 ${n} 分钟`;
+  /* 文案走 i18n：英文界面原来会混出「3 left 约 12 分钟」。 */
+  return t('bar.eta', { n });
 }
 
 /** 是否今日到期（nextReviewDate 落在今日本地日内；与 isOverdue 正交的日历口径）。

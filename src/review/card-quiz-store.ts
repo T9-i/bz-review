@@ -12,15 +12,13 @@
  *     一直堆在这个文件里，谁也不知道它还有没有主人。
  * ============================================================ */
 import { enqueueFileTask, jsonFileStore, storageFile } from '../core/storage';
-import { tryGetSettings } from '../core/settings-provider';
 import type { QuizQuestion } from './quiz-core/manager';
 
 export const CARD_QUIZ_FILE = 'review-quiz.json';
 
 /** 题库文件路径（与 review.json 同 storagePath 口径） */
 export function getCardQuizFilePath(): string {
-  const s = tryGetSettings();
-  return storageFile(CARD_QUIZ_FILE, (s && s.storagePath) || 'CONFIG/STORAGE');
+  return storageFile(CARD_QUIZ_FILE);
 }
 
 /** 一张卡的题库；at = 生成时间（重生成时更新） */

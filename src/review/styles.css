@@ -11,11 +11,14 @@
    （居中定位/宽高/动画）。配色走 --bzrv-* token。 */
 #bzrv-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 94%; /* max 上限只保视口安全（ADR-0084：拖拽上限走 uiResizable 逐帧钳制，CSS 固定 900px 会压住拖大意图；92vh 对齐其视口 92% cap 口径），width:94% 保留作默认态 */ max-width: calc(100vw - 32px); max-height: 92vh; /* 内容撑不满时别缩：卡片会话内容少（一张短划线 + 一个按钮）会塌成屏幕中间
      一条 138px 的横带，看着不像在复习。min-height 只兜底不锁死，内容多时仍按
-     max-height 走；拖拽缩放写内联 height，会盖过这里的值。移动端下面 height:100%
-     一并覆盖。 */ min-height: min(72vh, 640px); animation: bzrvSlideUp var(--bzrv-dur-slow) ease-out; }
+     max-height 走；拖拽缩放后由 .bzrv-sized 解除 min-height（内联 height 盖不过它）。
+     移动端下面 height:100% 一并覆盖。 */ min-height: min(72vh, 640px); animation: bzrvSlideUp var(--bzrv-dur-slow) ease-out; }
+/* 用户拖过尺寸（uiResizable 给 .bzrv-sized）：min-height 退位，否则 440 的下限
+   会被上面 640 的兜底弹回去，拖拽形同虚设。 */
+#bzrv-popup.bzrv-sized { min-height: 0; }
 @media (max-width: 768px) {
   /* 移动端全屏（issue 254 迭代）：钉满视口，不受内容高度收缩（原 max-height:100% 短内容时缩成悬浮卡） */
-  #bzrv-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
+  #bzrv-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: var(--bzrv-vvh, 100%); max-height: var(--bzrv-vvh, 100%); border-radius: 0; }
 }
 /* 独立界面顶部的页签（2026-12-02 三改，Reader 形制）：
    只留 队列 / 管理 / 已完成，各带图标；头栏不上底色，也不再用浅底凸起的小片。
@@ -752,9 +755,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
      宽度须给**定值**：条是 fixed + 内容收缩宽，子项 flex-basis:100% 无定值可解会塌成窄条
      （实测按钮被压到 42px 宽、两字竖排）；定宽后两行各占满，钮按内容宽排布。 */
   /* 让开 Obsidian 移动端那条浮在内容上的导航栏：
-     由 core/ui/bottom-gap 实测面板底边与导航顶边的重叠写进 --bzrv-bottom-gap，
-     这里只加 8px 呼吸；不再写死 56px（Android 没有安全区时会多留一截）。 */
-  .bzrv-review-bar { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(var(--bzrv-bottom-gap, 0px) + 8px); }
+     :root 的 --bzrv-chrome-bottom 由 core/ui/bottom-gap 按「视口高 − 导航顶边」
+     实测（不读条子自身底边，避免自我反馈），这里只加 8px 呼吸；
+     无导航栏/桌面状态栏时回退安全区，不再写死 56px。 */
+  .bzrv-review-bar { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(var(--bzrv-chrome-bottom, var(--safe-area-inset-bottom, 0px)) + 8px); }
   .bzrv-review-bar-info { font-size: var(--bzrv-font-meta); max-width: 100%; flex: 1 0 100%; text-align: center; }
   .bzrv-review-bar-act { flex: 1 1 100%; justify-content: center; gap: 8px; flex-wrap: wrap; }
   .bzrv-review-bar-btn { font-size: var(--bzrv-font-label); padding: 10px 12px; min-height: var(--bzrv-touch-min); }
@@ -796,7 +800,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
    滚动条由 core 界面级单源隐藏（ADR-0122，bz- id 前缀在册），域内不自造。 */
 #bzrv-quiz-practice-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 94%; max-width: 520px; max-height: 84vh; animation: bzrvSlideUp var(--bzrv-dur-slow) ease-out; }
 @media (max-width: 768px) {
-  #bzrv-quiz-practice-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; }
+  #bzrv-quiz-practice-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: var(--bzrv-vvh, 100%); max-height: var(--bzrv-vvh, 100%); border-radius: 0; }
 }
 .bzrv-quiz-practice-container { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .bzrv-qp-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }

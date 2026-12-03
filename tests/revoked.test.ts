@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createSign, generateKeyPairSync } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { createPublicKey, createSign, createVerify, generateKeyPairSync } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { signCode, signText } from './helpers/sign';
 import {
   REVOKED_STATE_KEY,
   _resetRevokedForTests,
@@ -38,9 +39,6 @@ import {
  * ============================================================ */
 
 const here = dirname(fileURLToPath(import.meta.url));
-const keyPath = join(here, '..', 'scripts', 'keys', 'private.pem');
-const hasKey = existsSync(keyPath);
-const keyPem = hasKey ? readFileSync(keyPath, 'utf8') : '';
 
 const embeds = readFileSync(join(here, '..', 'src', 'data', 'license.ts'), 'utf8');
 const PUB = /PUBKEY_SPKI_B64 =\s*'([^']+)'/;
@@ -67,12 +65,25 @@ function derToP1363(der: Buffer): Buffer {
   return Buffer.concat([readInt(), readInt()]);
 }
 
-/** 按生产端同样的格式签一份名单 */
+/** P1363（r||s）→ DER：生产名单是 P1363，Node 的 verify 只吃 DER */
+function p1363ToDer(sig: Buffer): Buffer {
+  const asn1Int = (raw: Buffer): Buffer => {
+    let i = 0;
+    while (i < raw.length - 1 && raw[i] === 0) i += 1;
+    let val = raw.subarray(i);
+    if (val[0] & 0x80) val = Buffer.concat([Buffer.from([0]), val]);
+    return Buffer.concat([Buffer.from([0x02, val.length]), val]);
+  };
+  const body = Buffer.concat([asn1Int(sig.subarray(0, 32)), asn1Int(sig.subarray(32))]);
+  return Buffer.concat([Buffer.from([0x30, body.length]), body]);
+}
+
+/** 按生产端同样的格式签一份名单；key 只给「错误密钥」用例，缺省走测试临时密钥 */
 function signed(
   ids: string[],
   hashes: string[] = [],
   updatedAt = 1_800_000_000_000,
-  key = keyPem,
+  key?: string,
 ): string {
   const text = [
     'bzr-revoked',
@@ -81,19 +92,20 @@ function signed(
     ids.map((x) => x.trim().toUpperCase()).sort().join(','),
     hashes.map((x) => x.trim().toLowerCase()).sort().join(','),
   ].join('\n');
-  const signer = createSign('sha256');
-  signer.update(Buffer.from(text, 'utf8'));
-  const sig = derToP1363(signer.sign({ key, dsaEncoding: 'der' }));
-  return JSON.stringify({ v: 1, updatedAt, ids, hashes, sig: b64url(sig) });
+  let sig: string;
+  if (key) {
+    const signer = createSign('sha256');
+    signer.update(Buffer.from(text, 'utf8'));
+    sig = b64url(derToP1363(signer.sign({ key, dsaEncoding: 'der' })));
+  } else {
+    sig = signText(text);
+  }
+  return JSON.stringify({ v: 1, updatedAt, ids, hashes, sig });
 }
 
-/** 签一枚真码（复用 Review 的发行方私钥） */
+/** 签一枚真码（测试临时密钥，干净克隆也能跑） */
 function issue(payload: object): string {
-  const bytes = Buffer.from(JSON.stringify(payload), 'utf8');
-  const signer = createSign('sha256');
-  signer.update(bytes);
-  const sig = derToP1363(signer.sign({ key: keyPem, dsaEncoding: 'der' }));
-  return `BZP2.${b64url(bytes)}.${b64url(sig)}`;
+  return signCode(payload);
 }
 
 class MemoryStorage {
@@ -215,7 +227,7 @@ describe('签名串', () => {
   });
 });
 
-describe.runIf(hasKey && PUB.test(embeds))('验签', () => {
+describe.runIf(PUB.test(embeds))('验签', () => {
   it('真签名的名单通过', async () => {
     const doc = parseRevoked(signed([OWN_ID]));
     expect(doc).toBeTruthy();
@@ -247,19 +259,24 @@ describe.runIf(hasKey && PUB.test(embeds))('验签', () => {
   });
 });
 
-describe.runIf(hasKey && PUB.test(embeds))('仓库里的名单', () => {
+describe.runIf(PUB.test(embeds))('仓库里的名单', () => {
   /* 这道断言盯的是「作者改完名单忘了重签」和「签发脚本与插件端的签名串
      不一致」——两者都会让所有人拉到的名单验签失败，而表现只是「封码没生效」，
-     很难从现场看出来。 */
-  it('docs/revoked.json 当前签名有效', async () => {
+     很难从现场看出来。这里刻意用内嵌的生产公钥直接验，而不是 verifyRevoked：
+     测试 helper 会把验签公钥换成临时密钥，那样这份生产签名永远验不过。 */
+  it('docs/revoked.json 当前签名有效', () => {
     const raw = readFileSync(join(here, '..', 'docs', 'revoked.json'), 'utf8');
     const doc = parseRevoked(raw);
     expect(doc).toBeTruthy();
-    expect(await verifyRevoked(doc!)).toBe(true);
+    const pubB64 = PUB.exec(embeds)?.[1] ?? '';
+    const key = createPublicKey({ key: Buffer.from(pubB64, 'base64'), format: 'der', type: 'spki' });
+    const verifier = createVerify('sha256');
+    verifier.update(Buffer.from(revokedSignText(doc!), 'utf8'));
+    expect(verifier.verify(key, p1363ToDer(Buffer.from(doc!.sig, 'base64url')))).toBe(true);
   });
 });
 
-describe.runIf(hasKey)('判定', () => {
+describe('判定', () => {
   /* 在 it 里现签，别在 describe 回调顶层签：runIf 不满足时回调仍会被收集一遍，
      而 worktree 里 scripts/keys 是 gitignore 的，顶层调用会直接炸在收集期。 */
   let CODE = '';
@@ -332,7 +349,7 @@ describe.runIf(hasKey)('判定', () => {
   });
 });
 
-describe.runIf(hasKey)('后台刷新与持久化', () => {
+describe('后台刷新与持久化', () => {
   let CODE = '';
   beforeAll(() => {
     CODE = issue({ v: 2, id: OWN_ID, plan: 'lifetime' });
@@ -413,7 +430,7 @@ describe('核对失败原因', () => {
     expect(revokedLastFailure()).toBe('source');
   });
 
-  it.runIf(hasKey)('成功后清掉上次的失败原因', async () => {
+  it('成功后清掉上次的失败原因', async () => {
     setHttp(() => ({ error: 'offline' }));
     await checkRevoked('BZP2.e30.c2ln', 10);
     expect(revokedLastFailure()).toBe('offline');

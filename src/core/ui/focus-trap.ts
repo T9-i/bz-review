@@ -77,13 +77,24 @@ export const PANEL_FOCUS_CLASS = 'bzrv-panel-focushost';
  * 大面板「打开即入焦 + Tab 圈闭」（呈报#13 F3+H3 全域范式，belongings 表单 uiModal
  * 先例的容器版）：打开时把焦点放进面板容器本体（tabindex=-1 程序化可焦，不落输入框——
  * 移动端不弹软键盘），Tab / Shift+Tab 由 trapFocus 钳制在面板内。
- * 返回解绑函数（面板关闭时调用；show/hide 复用壳在每次 show 调用幂等无害——
- * 重复 addEventListener 同一函数引用自动去重，tabindex/class 幂等）。
+ * 返回解绑函数（面板关闭时调用）。
+ *
+ * 重入口径：同一面板每次 show 都会调到这里，必须先摘上一次的 keydown——trapFocus
+ * 每次生成新闭包，addEventListener 不会自动去重，反复开关会叠出 N 份 Tab 处理器。
+ * 这里按容器记一份解绑器，重复调用只保留最新一份。
  */
+const panelTraps = new WeakMap<HTMLElement, () => void>();
+
 export function trapPanelFocus(panel: HTMLElement): () => void {
+  panelTraps.get(panel)?.();
   panel.classList.add(PANEL_FOCUS_CLASS);
   if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
-  const release = trapFocus(panel);
+  const releaseTrap = trapFocus(panel);
+  const release = (): void => {
+    releaseTrap();
+    if (panelTraps.get(panel) === release) panelTraps.delete(panel);
+  };
+  panelTraps.set(panel, release);
   panel.focus({ preventScroll: true });
   return release;
 }
