@@ -18,7 +18,7 @@ import { cardModeLabel } from './card-mode-meta';
 import type { BookSummary } from './book-summary';
 import { DEFAULT_W, currentR as fsrsCurrentR } from './fsrs';
 import { partitionQueue, etaTextOf, isEarlyDue, isDueToday } from './queue';
-import { compareReviewLoad, computeStats } from './stats';
+import { compareReviewLoad } from './stats';
 import { ratingName } from '../i18n/strings';
 import { ratingKeys } from './keys';
 
@@ -469,9 +469,7 @@ export function queueViewHtml(items: ReviewItem[], ctx: QueueViewCtx = {}): stri
         </div>`;
 
   // 底部信息行：整行可点（归档 → 切换归档；统计 → 打开分布），无引导小字
-  // item 13：「累计 X 天 · 连续 Y 天」（X=去重同日天数，computeStats.totalReviews）
   // 归档态：左下角变「返回队列」提醒钮（issue 254 迭代拍板），点击即回队列
-  const stats = computeStats(items);
   /* 「比固定间隔少 N 次」（2026-11-16）：动态抗遗忘到底省了多少，一直是句形容词。
      现在把它算成一个数摆在主界面上——用户不用点进统计弹窗才看得到。
      只在「有足够样本 + 确实更省」时出现：省 0 次或反而更多时不写，免得变成
@@ -504,11 +502,10 @@ export function queueViewHtml(items: ReviewItem[], ctx: QueueViewCtx = {}): stri
   const footerItems: string[] = [];
   if (archItem) footerItems.push(archItem);
   if (trashItem) footerItems.push(trashItem);
-  footerItems.push(`<span class="bzrv-q-fitem">
-        ${iconSpan('flame', 'bzrv-q-ic')}<span class="lbl">${t('footer.streak', { total: stats.totalReviews, streak: stats.streak })}</span>
-      </span>`);
   if (savedItem) footerItems.push(savedItem.replace(/^\s*<i class="sep"><\/i>\s*/, ''));
-  const footer = `<div class="bzrv-q-footer">${footerItems.join('<i class="sep"></i>')}</div>`;
+  const footer = footerItems.length
+    ? `<div class="bzrv-q-footer">${footerItems.join('<i class="sep"></i>')}</div>`
+    : '';
 
   /* 筛选条：说清楚「列表被筛过、开始本轮不受影响」——不说的话，用户会以为
      筛选后开始本轮只复习筛出来的那些，结果被多塞了一堆条目。 */
