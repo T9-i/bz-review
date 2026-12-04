@@ -13,6 +13,7 @@
 import { FuzzySuggestModal, TFile, type App } from 'obsidian';
 import { notice, notifyActionError } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
+import { confirmDiscard } from '../core/flow-dialog';
 import { allocZ } from '../core/z-order';
 import { t } from '../i18n';
 import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from './reader-api';
@@ -252,7 +253,7 @@ export function openCreateCardPanel(
     drawBtn.toggleClass('is-on', drawMode);
     browseBtn.setAttribute('aria-pressed', String(!drawMode));
     drawBtn.setAttribute('aria-pressed', String(drawMode));
-    hintEl.setText(t(drawMode ? 'create.occl.hintDraw' : 'create.occl.hintBrowse'));
+    hintEl.setText(t(drawMode ? (coarse ? 'create.occl.hintDrawTouch' : 'create.occl.hintDraw') : 'create.occl.hintBrowse'));
   }
 
   browseBtn.addEventListener('click', () => {
@@ -295,10 +296,14 @@ export function openCreateCardPanel(
         paintRegions();
         paintRegList();
       });
-      for (const handle of REGION_HANDLES) {
-        const grip = box.createSpan({ cls: `bzrv-create-region-handle is-${handle}` });
-        grip.dataset.handle = handle;
-        grip.setAttribute('aria-hidden', 'true');
+      /* 四边的缩放把手只给触屏：桌面端用鼠标画框/拖动就够精确，四个小圆点
+         反而挡住内容（2026-12-04 用户反馈「桌面端这些都不应该存在」）。 */
+      if (coarse) {
+        for (const handle of REGION_HANDLES) {
+          const grip = box.createSpan({ cls: `bzrv-create-region-handle is-${handle}` });
+          grip.dataset.handle = handle;
+          grip.setAttribute('aria-hidden', 'true');
+        }
       }
       box.addEventListener('pointerdown', (e) => startRegionGesture(e, i, box));
       box.addEventListener('pointermove', (e) => moveRegionGesture(e, box));
@@ -366,7 +371,8 @@ export function openCreateCardPanel(
     const region = state.regions[gesture.index];
     if (!region) return;
     const o = gesture.origin;
-    const min = 3;
+    /* 不设最小尺寸（2026-12-04 用户口径：色块不该有宽高限制），只守住画布边界 */
+    const min = 0.5;
     let x = o.x;
     let y = o.y;
     let w = o.w;
@@ -518,6 +524,15 @@ export function openCreateCardPanel(
       notice(t('create.occl.needImage'), 'info');
       return;
     }
+    /* 桌面端：不给「中间一个默认色块」，直接进画框态，让用户拖多大就是多大
+       （2026-12-04 用户口径）。触屏拖不准，仍按可见范围给一块可拖动的默认块。 */
+    if (!coarse) {
+      if (!drawMode) {
+        drawMode = true;
+        syncDrawMode();
+      }
+      return;
+    }
     /* 落在当前看到的中心：长图滚到哪，加出来的块就在哪，不会跑到屏幕外。
        同屏连点三次以内各错开 12px（换算成整图百分比），既看得出加过，又不偏离中心。 */
     const box = regionAtViewport(canvasRect(), viewRect());
@@ -574,8 +589,9 @@ export function openCreateCardPanel(
     drawing.rubber.remove();
     drawing = null;
     if (rect.w < 2 || rect.h < 2) {
-      /* 画框模式下点一下：在手指位置给一个当前可见范围大小的框 */
-      addRegion(regionAtPoint(canvasRect(), viewRect(), p.x, p.y), !coarse);
+      /* 触屏画框模式下点一下：在手指位置给一个当前可见范围大小的框。
+         桌面端点一下不算「画框」——不能凭空放一个默认色块，忽略即可。 */
+      if (coarse) addRegion(regionAtPoint(canvasRect(), viewRect(), p.x, p.y), !coarse);
       return;
     }
     addRegion(rect, !coarse);
@@ -596,12 +612,25 @@ export function openCreateCardPanel(
   }
 
   /* ── 弹窗与底部 ── */
+  /** 关窗前的内容检测：新建时只要动过任何一栏就二次确认；编辑原卡不拦（没改动可关） */
+  const hasDraft = (): boolean => {
+    if (edit) return false;
+    if (state.kind === 'media') {
+      return !!(state.images.length || state.audio || state.front.trim() || state.back.trim());
+    }
+    if (state.kind === 'occl') return !!(state.image || state.regions.length);
+    return !!area.value.trim();
+  };
   const modal = uiModal({
     title: edit ? t('create.editTitle') : t('add.createCard'),
     head: true,
     content: body,
     size: 'lg',
     className: 'bzrv-create-card-modal',
+    requestClose: () => {
+      if (!hasDraft()) modal.close();
+      else confirmDiscard(() => modal.close());
+    },
   });
   const actions = modal.popup.createDiv({ cls: 'bzrv-edit-actions bzrv-create-actions' });
   const noteEl = actions.createSpan({ cls: 'bzrv-create-note' });

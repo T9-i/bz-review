@@ -18,6 +18,7 @@ import type { App } from 'obsidian';
 import { notice, notifyActionError } from '../core/notice';
 import { QuotaExceededError } from '../data/entitlement';
 import { uiModal } from '../core/ui/modal';
+import { confirmDiscard } from '../core/flow-dialog';
 import { AutoList } from '../core/ui/autolist';
 import { FOLDER_ADD_BATCH } from './list-window';
 import { t } from '../i18n';
@@ -222,7 +223,9 @@ async function addFolder(app: App, folder: string): Promise<void> {
     notice(t('add.folderAllIn'), 'info');
     return;
   }
-  const picked = await pickFolderNotes(folder, fresh);
+  /* 已加入的笔记照样列出来，灰掉并挂「已加入」徽章——用户在勾选时就能看清
+     文件夹里哪些还没加，而不是被悄悄过滤掉（2026-12-04 用户口径）。 */
+  const picked = await pickFolderNotes(folder, paths, planned);
   if (picked === null) return; // 取消：什么都不加
   if (!picked.length) {
     notice(t('add.pickNone'), 'info');
@@ -324,9 +327,15 @@ async function afterAdd(app: App): Promise<void> {
  * 文件夹加入复习的选择面板（2026-11-21；从 watch.ts 搬来共用）。
  *
  * 用户确认「批量加入复习」后，不再闷头全量写入，先把候选笔记列出来让用户勾选。
+ * 已在计划里的笔记仍然列出来，但灰掉、不可勾选，并挂一枚「已加入」徽章——
+ * 直接过滤掉会让用户以为文件夹里没有这篇（2026-12-04 用户口径）。
  * 返回 null = 取消；返回数组 = 选中集合（可为空）。
  */
-export function pickFolderNotes(folder: string, candidates: readonly string[]): Promise<string[] | null> {
+export function pickFolderNotes(
+  folder: string,
+  candidates: readonly string[],
+  planned: ReadonlySet<string> = new Set<string>(),
+): Promise<string[] | null> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (value: string[] | null): void => {
@@ -335,10 +344,15 @@ export function pickFolderNotes(folder: string, candidates: readonly string[]): 
       resolve(value);
     };
     const list = Array.from(candidates ?? []);
+    const isPlanned = (p: string): boolean => planned.has(p);
+    const selectable = list.filter((p) => !isPlanned(p));
+    const plannedCount = list.length - selectable.length;
     const body = createDiv({ cls: 'bzrv-folder-add' });
     body.createDiv({
       cls: 'bzrv-folder-add-desc',
-      text: t('add.folderPick', { folder, n: list.length }),
+      text: plannedCount
+        ? t('add.folderPickPlanned', { folder, n: list.length, m: plannedCount })
+        : t('add.folderPick', { folder, n: list.length }),
     });
     const tools = body.createDiv({ cls: 'bzrv-folder-add-tools' });
     const all = tools.createEl('input', { type: 'checkbox' });
@@ -349,18 +363,26 @@ export function pickFolderNotes(folder: string, candidates: readonly string[]): 
 
     const host = body.createDiv({ cls: 'bzrv-folder-add-list' });
     let auto: { destroy: () => void } | null = null;
-    const picked = new Set(list);
+    const picked = new Set(selectable);
     const paintRows = (rows: readonly string[]): void => {
       for (const path of rows) {
-        const row = host.createEl('label', { cls: 'bzrv-folder-add-row' });
+        const blocked = isPlanned(path);
+        const row = host.createEl('label', { cls: 'bzrv-folder-add-row' + (blocked ? ' is-planned' : '') });
         const box = row.createEl('input', { type: 'checkbox' });
-        box.checked = picked.has(path);
         box.value = path;
+        if (blocked) {
+          box.checked = false;
+          box.disabled = true;
+        } else {
+          box.checked = picked.has(path);
+        }
         const name = path.split('/').pop() || path;
         row.createSpan({ cls: 'bzrv-folder-add-name', text: name.replace(/\.md$/i, '') });
         const parent = path.slice(0, path.lastIndexOf('/'));
         if (parent) row.createSpan({ cls: 'bzrv-folder-add-dir', text: parent });
+        if (blocked) row.createSpan({ cls: 'bzrv-folder-add-badge', text: t('add.folderAddedBadge') });
         box.onchange = () => {
+          if (blocked) return;
           if (box.checked) picked.add(path);
           else picked.delete(path);
           paint();
@@ -368,20 +390,22 @@ export function pickFolderNotes(folder: string, candidates: readonly string[]): 
       }
     };
 
-    const selected = (): string[] => list.filter((p) => picked.has(p));
+    const selected = (): string[] => selectable.filter((p) => picked.has(p));
     const paint = (): void => {
       const n = picked.size;
-      countEl.textContent = t('add.selectedN', { n, total: list.length });
-      all.checked = n === list.length;
-      all.indeterminate = n > 0 && n < list.length;
+      countEl.textContent = t('add.selectedN', { n, total: selectable.length });
+      all.checked = selectable.length > 0 && n === selectable.length;
+      all.disabled = selectable.length === 0;
+      all.indeterminate = n > 0 && n < selectable.length;
       ok.setText(n ? t('add.addNNotes', { n }) : t('add.add'));
       ok.disabled = n === 0;
+      if (!selectable.length) countEl.textContent = t('add.folderNoneSelectable');
     };
     all.onchange = () => {
-      if (all.checked) for (const p of list) picked.add(p);
+      if (all.checked) for (const p of selectable) picked.add(p);
       else picked.clear();
       for (const box of host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
-        box.checked = picked.has(box.value);
+        if (!box.disabled) box.checked = picked.has(box.value);
       }
       paint();
     };
@@ -404,6 +428,11 @@ export function pickFolderNotes(folder: string, candidates: readonly string[]): 
       content: body,
       maxWidth: 560,
       className: 'bzrv-folder-add-modal',
+      /* 勾选结果和默认全选不一样时，点遮罩/ESC 先问一句；没动过就直接关 */
+      requestClose: () => {
+        if (picked.size === selectable.length) modal.close();
+        else confirmDiscard(() => modal.close());
+      },
       onClose: () => {
         auto?.destroy();
         finish(null);

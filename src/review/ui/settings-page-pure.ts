@@ -24,7 +24,7 @@ import { readAutoConfig, type AutoExclusion, type AutoFolder, type AutoPolicy } 
  */
 export const GROUP_ORDER: readonly string[] = [
   '授权', '数据', '自动加入', '检查提醒', '界面',
-  '划线卡', '挖空卡', '做题家', '复习节奏', '记忆算法', 'AI', '导入',
+  '划线卡', '挖空卡', '做题卡', '复习节奏', '记忆算法', 'AI', '导入',
 ] as const;
 
 /** 按 GROUP_ORDER 重排（未知组保持相对顺序追加在末尾），返回新数组，不改入参。 */
@@ -52,7 +52,7 @@ export const GROUP_IDS: Record<string, string> = {
   检查提醒: 'remind',
   划线卡: 'cards',
   挖空卡: 'cloze',
-  做题家: 'quiz',
+  做题卡: 'quiz',
   复习节奏: 'schedule',
   记忆算法: 'algo',
   自动加入: 'auto',
@@ -142,7 +142,7 @@ export function groupSummary(name: string, s: SummarySource): string {
       }
     case '挖空卡':
       return s.reviewClozeStyle === 'veil' ? t('settings.cloze.veil') : t('settings.cloze.input');
-    case '做题家':
+    case '做题卡':
       return s.forceQuizForReview === false ? t('settings.fold.sum.off') : t('settings.fold.sum.on');
     case '复习节奏': {
       const n = Number(s.reviewDailyLimit) || 0;

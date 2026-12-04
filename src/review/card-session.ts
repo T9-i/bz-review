@@ -183,8 +183,10 @@ interface QuizRound {
   idx: number;
   correct: number;
   wrong: number;
-  /** 当前题选了第几个（null = 还没选） */
-  picked: number | null;
+  /** 当前题已提交的选项下标（null = 还没提交；多选题是数组） */
+  picked: number[] | null;
+  /** 多选题还没提交时勾中的选项（提交后清空） */
+  pending: number[];
 }
 
 function esc(s: string): string {
@@ -500,11 +502,17 @@ export class CardSession {
         return;
       }
       this.quiz = {
-        list: pickCardQuestions(list, this.opts.ratio ?? QUIZ_RATIO),
+        list: pickCardQuestions(
+          list,
+          this.opts.ratio ?? QUIZ_RATIO,
+          Math.random,
+          (getSettings()).shuffleQuestions !== false,
+        ),
         idx: 0,
         correct: 0,
         wrong: 0,
         picked: null,
+        pending: [],
       };
       this.render();
     })();
@@ -564,6 +572,12 @@ export class CardSession {
       if (n >= 1 && n <= 4) {
         e.preventDefault();
         this.pickOption(n - 1);
+        return;
+      }
+      /* 多选题：Enter 提交已勾选的选项 */
+      if ((e.key === 'Enter' || e.key === ' ') && round.pending.length) {
+        e.preventDefault();
+        this.submitQuizPick(round.pending);
       }
       return;
     }
@@ -639,9 +653,30 @@ export class CardSession {
     if (!round || round.picked !== null) return;
     const q = round.list[round.idx];
     if (!q || i < 0 || i >= q.options.length) return;
-    round.picked = i;
-    if (q.correctIndices.includes(i)) round.correct += 1;
+    /* 多选题（正确项 2 个以上）：先勾选，点「提交答案」再判分。
+       单选题维持老交互：点一下当场判对错。 */
+    if (q.correctIndices.length > 1) {
+      const at = round.pending.indexOf(i);
+      if (at >= 0) round.pending.splice(at, 1);
+      else round.pending.push(i);
+      this.render();
+      return;
+    }
+    this.submitQuizPick([i]);
+  }
+
+  /** 交这一题：picked 与正确答案集合完全一致才算对 */
+  private submitQuizPick(picked: readonly number[]): void {
+    const round = this.quiz;
+    if (!round || round.picked !== null) return;
+    const q = round.list[round.idx];
+    if (!q || !picked.length) return;
+    const got = Array.from(new Set(picked)).sort((a, b) => a - b);
+    const want = q.correctIndices.slice().sort((a, b) => a - b);
+    round.picked = got;
+    if (got.length === want.length && got.every((v, i) => v === want[i])) round.correct += 1;
     else round.wrong += 1;
+    round.pending = [];
     this.render();
   }
 
@@ -650,6 +685,7 @@ export class CardSession {
     if (!round) return;
     round.idx += 1;
     round.picked = null;
+    round.pending = [];
     this.render();
   }
 
@@ -831,7 +867,22 @@ export class CardSession {
         ${notice ? `<div class="bzrv-cs-notice" role="status">${esc(notice)}</div>` : ''}
       </div>`;
     const parsed = new DOMParser().parseFromString(markup, 'text/html');
+    /* replaceChildren 会先清空再插入：中间那一瞬滚动容器高度归零，scrollTop 被
+       浏览器夹回 0，点一下遮掩/交个卷就跳回顶部（2026-12-04 用户反馈，第三次）。
+       重画前后把两个滚动区的位置搬回去，DOM 重建不再等于「回到开头」。 */
+    const prevStage = host.querySelector<HTMLElement>('.bzrv-cs-stage');
+    const prevSide = host.querySelector<HTMLElement>('.bzrv-cs-side');
+    const stageTop = prevStage?.scrollTop ?? 0;
+    const sideTop = prevSide?.scrollTop ?? 0;
     host.replaceChildren(...Array.from(parsed.body.childNodes, (n) => document.importNode(n, true)));
+    if (stageTop) {
+      const next = host.querySelector<HTMLElement>('.bzrv-cs-stage');
+      if (next) next.scrollTop = stageTop;
+    }
+    if (sideTop) {
+      const next = host.querySelector<HTMLElement>('.bzrv-cs-side');
+      if (next) next.scrollTop = sideTop;
+    }
     /* 体检 P19：移动端顶栏放不下「书名 · 章节」时改成中段省略（只在真溢出时动，
        桌面不受影响；手动卡挂的是标签，没有分段符，这里自然跳过）。 */
     midEllipsisSource(host);
@@ -981,15 +1032,18 @@ export class CardSession {
       if (round.idx >= round.list.length) return this.quizSummaryHtml(round);
       const q = round.list[round.idx];
       const picked = round.picked;
+      const multi = q.correctIndices.length > 1;
       const labels = ['A', 'B', 'C', 'D'];
       const options = q.options
         .map((opt, i) => {
-          /* 复用做题家的选项样式（quiz-option-btn + correct/wrong）：同一种交互
-             不必再造一套配色，用户在两处看到的选择题长得一样才不会犹豫。 */
+          /* 复用做题家的选项样式（quiz-option-btn + correct/wrong/selected）：同一种
+             交互不必再造一套配色，用户在两处看到的选择题长得一样才不会犹豫。 */
           let cls = 'quiz-option-btn bzrv-cs-opt';
           if (picked !== null) {
             if (q.correctIndices.includes(i)) cls += ' correct';
-            else if (picked === i) cls += ' wrong';
+            else if (picked.includes(i)) cls += ' wrong';
+          } else if (multi && round.pending.includes(i)) {
+            cls += ' selected';
           }
           /* 模型给的选项常自带「A. 」序号。再加一层就成了「AA. 」，所以有就不重复加 */
           const labeled = /^[A-Da-d][.、)．\s]/.test(opt);
@@ -1165,7 +1219,15 @@ export class CardSession {
       if (round.idx >= round.list.length) {
         return `<button type="button" class="bzrv-btn bzrv-btn--primary" data-act="finish">${t('cs.recordResult')}</button>`;
       }
-      if (round.picked === null) return `<span class="bzrv-cs-hint">${t('cs.pressKeys')}</span>`;
+      if (round.picked === null) {
+        const q = round.list[round.idx];
+        if (q && q.correctIndices.length > 1) {
+          return `<button type="button" class="bzrv-btn bzrv-btn--primary" data-act="quiz-submit"${
+            round.pending.length ? '' : ' disabled'
+          }>${t('cs.quizSubmit')}</button><span class="bzrv-cs-hint">${t('cs.quizMultiHint')}</span>`;
+        }
+        return `<span class="bzrv-cs-hint">${t('cs.pressKeys')}</span>`;
+      }
       return `<button type="button" class="bzrv-btn bzrv-btn--primary" data-act="next">${
         round.idx + 1 >= round.list.length ? t('cs.seeResult') : t('cs.nextQuestion')
       }${t('cs.enterHint')}</button>`;
@@ -1260,6 +1322,10 @@ export class CardSession {
     });
     host.querySelectorAll<HTMLElement>('[data-opt]').forEach((btn) => {
       btn.addEventListener('click', () => this.pickOption(Number(btn.dataset.opt)));
+    });
+    host.querySelector('[data-act="quiz-submit"]')?.addEventListener('click', () => {
+      const round = this.quiz;
+      if (round) this.submitQuizPick(round.pending);
     });
     /* 图片遮挡：点色块只做一件事——让它消失、露出原图；最后一次点击后难度选择才出现 */
     host.querySelectorAll<HTMLElement>('[data-region]').forEach((btn) => {

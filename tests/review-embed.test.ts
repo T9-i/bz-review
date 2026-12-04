@@ -66,7 +66,7 @@ describe('嵌入动作栏 · 头行图标 HTML', () => {
   it('菜单默认隐藏，只列顶栏没有的入口，创建/筛选/设置是窄屏副本', () => {
     const menu = panelMoreMenuHtml();
     expect(menu).toContain('class="bzrv-more-menu" hidden');
-    for (const text of ['创建', '批量选择', '已移出', '统计', '按书档案', '筛选', '设置', '关闭']) {
+    for (const text of ['创建', '批量选择', '回收站', '统计', '按书档案', '筛选', '设置', '关闭']) {
       expect(menu).toContain(text);
     }
     /* 副标题已撤，菜单更紧凑 */

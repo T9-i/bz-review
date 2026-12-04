@@ -227,6 +227,7 @@ export function addSpan(
   spans: readonly ClozeSpan[],
   start: number,
   end: number,
+  opts: { maxSpan?: number } = {},
 ): AddSpanResult {
   const p = String(plain ?? '');
   const list = normalizeSpans(p, spans);
@@ -268,8 +269,10 @@ export function addSpan(
     : mergeAdjacentSpans(p, [...list, ...added]);
   /* 体检 C12：MAX_SPAN 要在合并之后验——两个各自不超长的片段合并后可能远超
      30 字（旧空位 29 字 + 新挖 30 字），原来只查合并前，硬规则被绕过。
-     只查覆盖本次选区的空位：历史数据里本来就超长的空位不该挡住别处的编辑。 */
-  if (next.some((sp) => sp.start < e && sp.end > s && sp.end - sp.start > MAX_SPAN)) {
+     只查覆盖本次选区的空位：历史数据里本来就超长的空位不该挡住别处的编辑。
+     设置里打开「不限制挖空长度」时 maxSpan = Infinity，这一段自然放行。 */
+  const maxSpan = Number.isFinite(opts.maxSpan) ? Math.max(1, Math.round(opts.maxSpan!)) : MAX_SPAN;
+  if (next.some((sp) => sp.start < e && sp.end > s && sp.end - sp.start > maxSpan)) {
     return { action: 'rejected', spans: list, reason: 'tooLong' };
   }
   if (visibleLength(p, next) < MIN_VISIBLE) {

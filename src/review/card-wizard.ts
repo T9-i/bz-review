@@ -20,6 +20,7 @@
 import { Platform, type App } from 'obsidian';
 import { notice } from '../core/notice';
 import { uiModal } from '../core/ui/modal';
+import { confirmDiscard } from '../core/flow-dialog';
 import { AutoList } from '../core/ui/autolist';
 import { WIZARD_BATCH } from './list-window';
 import { getSettings, saveSettings } from '../core/settings-provider';
@@ -44,6 +45,7 @@ import {
   rangesToCloze,
   removeRangeFromSpans,
   removeSpan,
+  MAX_SPAN,
   type ClozeSpan,
 } from './cloze-edit';
 import {
@@ -226,9 +228,11 @@ class CardWizard {
       content,
       size: 'lg',
       className: 'bzrv-wiz-popup',
-      /* 只认 ✕ 与底部按钮：点遮罩 / ESC 都不关（2026-11-21 用户口径） */
-      closable: false,
+      /* 点遮罩 / ESC 不再「一律关死」也不能直接关：有已生成或已填写的内容时
+         先问一句（2026-12-04 用户口径——所有 Review 输入窗统一这个机制）。 */
+      closable: true,
       head: false,
+      requestClose: () => this.requestClose(),
       onClose: () => { this.closed = true; this.cancelled = true; },
     });
     this.closeModal = close;
@@ -384,7 +388,7 @@ class CardWizard {
     x.type = 'button';
     x.appendChild(srOnly(t('common.close')));
     x.createSpan({ text: '✕' });
-    x.addEventListener('click', () => this.close());
+    x.addEventListener('click', () => this.requestClose());
     return head;
   }
 
@@ -573,13 +577,6 @@ class CardWizard {
       });
     }
 
-    /* 体检 P27：题面是 AI 生成的，但来源可能是「手动创建」——只在卡片头上写来源，
-       用户会以为问句是自己手写的。明确标一句「AI 生成，可改」。
-       编辑页例外：这里摆的是用户自己卡上的内容，没有 AI 参与。 */
-    if (d.mode !== 'plain' && !d.aiFailed && !this.opts.edit) {
-      box.createDiv({ cls: 'bzrv-wiz-note', text: t('wiz.aiDraft') });
-    }
-
     const body = box.createDiv({ cls: 'bzrv-wiz-card-body' });
     if (this.regenIndex === i) {
       body.createDiv({ cls: 'bzrv-wiz-skel' }).append(
@@ -649,7 +646,15 @@ class CardWizard {
     const input = row.createEl('input', { cls: 'bzrv-wiz-input' });
     input.type = 'text';
     input.value = q.question;
-    input.addEventListener('input', () => { q.question = input.value; });
+    /* 做题卡：AI 生成的题目内容只读（2026-12-04 用户口径）。想换题面走
+       「重新生成」，不要在确认页里改——避免用户以为改了题库就跟着变。
+       编辑原卡例外：那张卡上的内容已经是用户自己的，允许改。 */
+    if (this.opts.edit) input.addEventListener('input', () => { q.question = input.value; });
+    else {
+      input.readOnly = true;
+      input.addClass('is-readonly');
+      input.setAttribute('aria-readonly', 'true');
+    }
 
     const opts = row.createDiv({ cls: 'bzrv-wiz-opts' });
     q.options.forEach((o, oi) => {
@@ -667,6 +672,9 @@ class CardWizard {
     if (this.opts.edit) return;
     const d = this.drafts[i];
     if (!d) return;
+    /* 全文回忆整张卡的内容就是原文，没有 AI 参与，也就不该有「重新生成」
+       （2026-12-04 用户反馈：那个按钮点了什么都不会发生）。 */
+    if (d.mode === 'plain') return;
     const bar = body.createDiv({ cls: 'bzrv-wiz-tools' });
     if (d.mode === 'quiz') {
       const add = bar.createEl('button', { cls: 'bzrv-wiz-mini', text: t('wiz.addQuestion') });
@@ -916,7 +924,7 @@ class CardWizard {
       this.render();
       return;
     }
-    const res = addSpan(st.plain, st.spans, start, end);
+    const res = addSpan(st.plain, st.spans, start, end, { maxSpan: this.maxSpan() });
     if (res.action === 'rejected') {
       st.msg = res.reason === 'tooLong'
         ? t('wiz.tooLong')
@@ -947,7 +955,7 @@ class CardWizard {
     sel.removeAllRanges();
     if (start == null || end == null) return;
 
-    const res = addSpan(st.plain, st.spans, start, end);
+    const res = addSpan(st.plain, st.spans, start, end, { maxSpan: this.maxSpan() });
     if (res.action === 'rejected') {
       st.msg = res.reason === 'tooLong'
         ? t('wiz.tooLong')
@@ -999,7 +1007,7 @@ class CardWizard {
       settings.reviewCardDefaultMethod = this.mode;
       await saveSettings().catch(() => undefined);
     }
-    if (!this.opts.target && modeNeedsAI(this.mode) && !(await aiReadyOrGuide(t('wiz.needAi')))) return;
+    if (!this.opts.target && this.needsAi(this.mode) && !(await aiReadyOrGuide(t('wiz.needAi'), { beforeOpen: () => this.close() }))) return;
     await this.generateAll();
   }
 
@@ -1048,7 +1056,7 @@ class CardWizard {
       this.render();
       /* 先试再引导：换方式且旧题面还在时根本不该拦 AI 配置（2026-12-02 秒切换口径）。
          真的没生成出来，再按旧流程问一次 AI 配置。 */
-      if (modeNeedsAI(this.mode) && !(await aiReadyOrGuide(t('ui.regenNeedsAi')))) return;
+      if (modeNeedsAI(this.mode) && !(await aiReadyOrGuide(t('ui.regenNeedsAi'), { beforeOpen: () => this.close() }))) return;
       notice(t('ui.regenFailed'), 'warning');
       return;
     }
@@ -1087,6 +1095,23 @@ class CardWizard {
     this.render();
   }
 
+  /**
+   * 这一步要不要真的调 AI。
+   *
+   * 挖空卡打开「从干净内容开始挖」后，确认页直接给原文，不需要 AI；
+   * 其余需要 AI 的方式（抽认卡 / 做题）照旧先检查配置。
+   */
+  private needsAi(mode: WizardMode): boolean {
+    if (!modeNeedsAI(mode)) return false;
+    if (mode === 'cloze' && getSettings().reviewClozeSkipAi === true) return false;
+    return true;
+  }
+
+  /** 单个空位的字数上限：设置里打开「不限制挖空长度」就放开 */
+  private maxSpan(): number {
+    return getSettings().reviewClozeNoMaxSpan === true ? Number.POSITIVE_INFINITY : MAX_SPAN;
+  }
+
   private prepareCtx(mode: WizardMode, card: ReviewCard): CardPrepareContext {
     return {
       mode,
@@ -1114,7 +1139,7 @@ class CardWizard {
   }
 
   /** 一条来源 → 一张待确认的草稿（挖空与抽认卡失败时都有兜底） */
-  private async makeDraft(src: CardWizardSource, mode: WizardMode): Promise<WizardDraft> {
+  private async makeDraft(src: CardWizardSource, mode: WizardMode, forceAi = false): Promise<WizardDraft> {
     const d: WizardDraft = {
       key: src.key,
       bookTitle: src.bookTitle,
@@ -1131,6 +1156,13 @@ class CardWizard {
     if (src.backlink) d.backlink = src.backlink;
     if (src.sourceNote) d.sourceNote = src.sourceNote;
     if (mode === 'plain') return d;
+
+    /* 「从干净内容开始挖」：确认页不调 AI，直接摆原文、零空位，让用户自己拖选。
+       用户点「重新生成」时 forceAi = true，照常临时调一次模型。 */
+    if (mode === 'cloze' && !forceAi && getSettings().reviewClozeSkipAi === true) {
+      d.cloze = { text: src.text, blanks: [] };
+      return d;
+    }
 
     const card = this.cardOf(d);
     let generated: CardContentDraft | null = null;
@@ -1169,7 +1201,7 @@ class CardWizard {
     this.busy = true;
     this.regenIndex = i;
     this.render();
-    const fresh = await this.makeDraft(this.sourceOf(d), d.mode);
+    const fresh = await this.makeDraft(this.sourceOf(d), d.mode, true);
     this.busy = false;
     this.regenIndex = -1;
     if (this.cancelled) return;
@@ -1345,5 +1377,19 @@ class CardWizard {
     this.auditObserver = null;
     this.cancelled = true;
     this.closeModal?.();
+  }
+
+  /** 这一屏有没有「关了会丢」的内容：生成中、已生成草稿、或正在编辑原卡 */
+  private hasUnsaved(): boolean {
+    return this.generating || this.drafts.length > 0 || this.step === 'edit';
+  }
+
+  /** 统一的关闭闸：有内容先二次确认，没内容直接关 */
+  private requestClose(): void {
+    if (!this.hasUnsaved()) {
+      this.close();
+      return;
+    }
+    confirmDiscard(() => this.close());
   }
 }

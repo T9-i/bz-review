@@ -43,6 +43,7 @@ import { uiEmpty, mountIcons, uiResizable } from '../core/ui';
 import { AutoList } from '../core/ui/autolist';
 import { openVideoTutorial } from './ui/links-bridge';
 import { createKindOfCard } from './manual-card';
+import { isWholeNoteCard } from './note-source';
 import { DEFAULT_W } from './fsrs';
 import type { ReviewItem } from './data';
 import { ReviewDataManager } from './data';
@@ -1188,14 +1189,39 @@ export class UIManager {
     }
 
     const q = root.querySelector<HTMLInputElement>('[data-fld="mgr-q"]');
-    q?.addEventListener('input', () => {
-      this.mgrFilter.query = q.value;
+    /* 中文输入法保护（2026-12-04 用户反馈「输入一个字符就直接变成英文」）：
+       搜索框每输入一次就整页重画，会把 IME 的组字状态连同输入框一起拆掉，
+       拼音还没上屏就被当成英文字符提交。组字期间只记值、绝不重画；等
+       compositionend 之后再按最终文本过滤一次。 */
+    let composing = false;
+    const scheduleFilter = (): void => {
+      this.mgrFilter.query = q?.value ?? '';
       this.mgrKeepFocus = true;
       if (this.filterTimer) window.clearTimeout(this.filterTimer);
       this.filterTimer = window.setTimeout(() => {
         this.filterTimer = null;
+        if (composing) return;
         rerender();
       }, 200);
+    };
+    q?.addEventListener('compositionstart', () => {
+      composing = true;
+      if (this.filterTimer) {
+        window.clearTimeout(this.filterTimer);
+        this.filterTimer = null;
+      }
+    });
+    q?.addEventListener('compositionend', () => {
+      composing = false;
+      scheduleFilter();
+    });
+    q?.addEventListener('input', (e) => {
+      /* isComposing 在部分输入法里比 composition 事件更早/更晚，两个判据都认 */
+      if (composing || (e as InputEvent).isComposing) {
+        this.mgrFilter.query = q.value;
+        return;
+      }
+      scheduleFilter();
     });
     root.querySelector('[data-act="mgr-q-clear"]')?.addEventListener('click', () => {
       delete this.mgrFilter.query;
@@ -1823,7 +1849,8 @@ export class UIManager {
       if (it.card) {
         const tag = createSpan();
         tag.className = 'bzrv-q-tag is-kind-card';
-        tag.textContent = t('trash.highlightCard');
+        /* 整篇笔记卡在数据类型上也是 card，但界面上仍按「笔记」标（2026-12-04） */
+        tag.textContent = isWholeNoteCard(it.card) ? t('mgr.noteMode') : t('trash.highlightCard');
         row.appendChild(tag);
       }
 
@@ -1928,10 +1955,19 @@ export class UIManager {
     await this.refreshPanel();
   }
 
-  /** 全部恢复（清空回收站之前的那条退路） */
+  /** 全部恢复（清空回收站之前的那条退路）；2026-12-04 起与清空一样先二次确认 */
   private async restoreAllTrash(): Promise<void> {
     const keys = this.trashEntries.map((e) => e.key);
     if (!keys.length) return;
+    const ok = await openFlowDialog({
+      title: t('trash.restoreAllTitle'),
+      message: t('trash.restoreAllBody', { n: keys.length }),
+      actions: [
+        { label: t('common.cancel'), value: 'cancel' },
+        { label: t('trash.restoreAll'), value: 'ok', cta: true },
+      ],
+    });
+    if (ok !== 'ok') return;
     try {
       const n = await this.dataManager.restoreFromTrash(keys);
       notice(n ? t('ui.restoredN', { n }) : t('ui.nothingToRestore'), n ? 'success' : 'warning');

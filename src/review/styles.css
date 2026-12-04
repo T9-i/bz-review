@@ -1467,6 +1467,18 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 .bzrv-folder-add-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bzrv-folder-add-dir { margin-left: auto; color: var(--bzrv-text-3); font-size: var(--bzrv-font-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 已加入：灰掉、不可勾选，右侧挂一枚小徽章（2026-12-04 用户口径：不过滤，标出来） */
+.bzrv-folder-add-row.is-planned { color: var(--bzrv-text-3); cursor: default; background: var(--bzrv-surface-1); }
+.bzrv-folder-add-row.is-planned .bzrv-folder-add-name { opacity: .72; }
+.bzrv-folder-add-badge {
+  margin-left: auto; flex: none;
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--bzrv-border-strong);
+  background: var(--bzrv-surface-2);
+  color: var(--bzrv-text-3);
+  font-size: 9.5px; line-height: 1.6; white-space: nowrap;
+}
+.bzrv-folder-add-row.is-planned .bzrv-folder-add-dir { margin-left: 0; }
 .bzrv-folder-add-actions { justify-content: flex-end; }
 /* 宿主 reset：`[data-bzrv] button` 会把按钮底色 unset（settings 页另有规则接回），
    弹窗里这颗主按钮要自己把品牌底接回来 */
@@ -2411,7 +2423,31 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-wiz-skel span:nth-child(2) { width: 82%; }
 .bzrv-wiz-skel span:nth-child(3) { width: 64%; }
 
-/* 挖空编辑器：拖选即挖，点空位还原 */
+/* 流程框（确认 / 二次确认）与卡片管理器的富弹窗统一版式（2026-12-04 用户反馈
+   「笔记已删除弹窗和复习笔记 UI 风格不一致」）：字号、行距、按钮几何都对齐
+   .bzrv-mgd-*，不再是一套偏小的独立排版。 */
+#bzrv-confirm-popup.bzrv-flow-dialog {
+  padding: 18px 20px 14px;
+}
+#bzrv-confirm-popup h4 {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin-bottom: 7px;
+}
+#bzrv-confirm-popup p {
+  font-size: 12px;
+  line-height: 1.7;
+  margin-bottom: 15px;
+}
+#bzrv-confirm-popup .confirm-actions {
+  gap: 8px;
+}
+#bzrv-confirm-popup button {
+  font-family: var(--bzrv-font-ui);
+}
+
+
 .bzrv-wiz-cloze { display: flex; flex-direction: column; }
 .bzrv-wiz-cloze-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .bzrv-wiz-count {
@@ -3111,6 +3147,11 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 .bzrv-mgr-row:hover .bzrv-mgr-ck,
 .bzrv-mgr-view.is-bulk .bzrv-mgr-ck { opacity: 1; }
+/* 2026-12-04 用户口径：没进批量模式时，行首那颗单选框连悬停都不要出现；
+   整列一起收掉，行内容的网格也去掉那一列，不留空位。 */
+.bzrv-mgr-view:not(.is-bulk) .bzrv-mgr-ck { display: none; }
+.bzrv-mgr-view:not(.is-bulk) .bzrv-mgr-row { grid-template-columns: 26px minmax(150px, 1fr) auto 86px 70px; }
+.bzrv-mgr-view:not(.is-bulk) .bzrv-mgr-card .bzrv-mgr-ck { display: none; }
 .bzrv-mgr-row.is-sel .bzrv-mgr-ck { opacity: 1; background: var(--bzrv-accent); border-color: var(--bzrv-accent); }
 .bzrv-mgr-ck .bzrv-ic { width: 11px; height: 11px; stroke-width: 2.4; display: none; }
 .bzrv-mgr-row.is-sel .bzrv-mgr-ck .bzrv-ic { display: block; }
