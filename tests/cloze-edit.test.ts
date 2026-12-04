@@ -97,11 +97,15 @@ describe('addSpan：拖选加空 / 选中已有空位＝还原', () => {
   });
 
   it('混合选区 → 保留已有空位，只补没挖过的文字', () => {
-    /* 2026-12-03：整行拖选时，行内已有空位不能被当成「还原」抹掉 */
+    /* 2026-12-04 体检 C2：旧断言是 [{4,10}]——把原空位（4-8）和新补的 8-10 合并，
+       原答案被拼成长串，复习时这个空不可能答对。修复后两个空各留各的。 */
     const first = addSpan(plain, [], 4, 8);
     const second = addSpan(plain, first.spans, 6, 10);
     expect(second.action).toBe('added');
-    expect(second.spans).toEqual([{ start: 4, end: 10 }]);
+    expect(second.spans).toEqual([
+      { start: 4, end: 8 },
+      { start: 8, end: 10 },
+    ]);
   });
 
   it('跨段拖选 → 按段切成多个空位', () => {

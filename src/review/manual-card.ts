@@ -9,9 +9,18 @@
  *
  * 零 DOM、零 IO，单测直接跑。
  * ============================================================ */
+import { t } from '../i18n/strings';
 
-/** 手搓卡的固定来源名（不指向任何文件；复习列表里据此知道这张卡从哪来） */
-export const MANUAL_BOOK_TITLE = '手动创建';
+/**
+ * 手搓卡的固定来源名（创建那一刻的界面语言）。
+ *
+ * S9：不再写死中文——英文界面创建的手动卡书名也应是英文。用函数而不是模块级
+ * 常量：语言切换后新建卡要跟着变（模块级常量只在首次 import 时求值一次）。
+ * 旧卡里存的是创建时的书名，不迁移、不覆盖。
+ */
+export function manualBookTitle(): string {
+  return t('manual.bookTitle');
+}
 
 /** 创建面板的三种卡型（顺序＝段控件顺序） */
 export const CREATE_KINDS = ['text', 'media', 'occl'] as const;
@@ -79,7 +88,7 @@ export interface ManualTextResult {
 /** 归一面板里输入的文字：空白拒绝，正文原样保留（不再截断） */
 export function normalizeManualText(raw: string): ManualTextResult {
   const text = String(raw ?? '').trim();
-  if (!text) return { text: '', error: '先写点要复习的内容' };
+  if (!text) return { text: '', error: t('manual.emptyText') };
   return { text };
 }
 

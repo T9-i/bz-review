@@ -534,6 +534,12 @@ class CardWizard {
       });
     }
 
+    /* 体检 P27：题面是 AI 生成的，但来源可能是「手动创建」——只在卡片头上写来源，
+       用户会以为问句是自己手写的。明确标一句「AI 生成，可改」。 */
+    if (d.mode !== 'plain' && !d.aiFailed) {
+      box.createDiv({ cls: 'bzrv-wiz-note', text: t('wiz.aiDraft') });
+    }
+
     const body = box.createDiv({ cls: 'bzrv-wiz-card-body' });
     if (this.regenIndex === i) {
       body.createDiv({ cls: 'bzrv-wiz-skel' }).append(
@@ -870,9 +876,11 @@ class CardWizard {
     }
     const res = addSpan(st.plain, st.spans, start, end);
     if (res.action === 'rejected') {
-      st.msg = res.reason === 'visible'
-        ? t('wiz.keepHint')
-        : t('wiz.noText');
+      st.msg = res.reason === 'tooLong'
+        ? t('wiz.tooLong')
+        : res.reason === 'visible'
+          ? t('wiz.keepHint')
+          : t('wiz.noText');
       this.render();
       return;
     }

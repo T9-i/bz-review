@@ -413,7 +413,6 @@ export function computeRichStats(items: ReviewItem[], opts?: RichOptions): RichS
     badges: buildBadges({
       reviews,
       days,
-      streak,
       bestStreak,
       notes: notes + cards,
       strengths: strengths.length,
@@ -434,7 +433,7 @@ function shiftDayFor(now: number, n: number): string {
 interface BadgeInput {
   reviews: number;
   days: number;
-  streak: number;
+  /** 历史最长连续天数（P4：三枚连续徽章统一按「历史最长」口径，当前连续另在统计页展示） */
   bestStreak: number;
   notes: number;
   strengths: number;
@@ -447,6 +446,9 @@ interface BadgeInput {
 /**
  * 成就徽章：全部实时算，不落盘。
  * 落盘的话用户清一次数据就永久丢，反而成了投诉来源；这里只做展示。
+ *
+ * 连续类三枚统一用「历史最长连续」（用户可能中途断更，用当前连续会让已到手的
+ * 徽章又变回未解锁；口径写在成就页副标里，见 stats-ui buildAchievementsHTML）。
  */
 function buildBadges(b: BadgeInput): BadgeRow[] {
   const peak = b.bestDay?.count || 0;
@@ -458,8 +460,8 @@ function buildBadges(b: BadgeInput): BadgeRow[] {
     goal,
   });
   return [
-    mk('streak7', t('achv.streak7'), b.streak, 7),
-    mk('streak30', t('achv.streak30'), b.streak, 30),
+    mk('streak7', t('achv.streak7'), b.bestStreak, 7),
+    mk('streak30', t('achv.streak30'), b.bestStreak, 30),
     mk('streak100', t('achv.streak100'), b.bestStreak, 100),
     mk('reviews100', t('achv.reviews100'), b.reviews, 100),
     mk('reviews500', t('achv.reviews500'), b.reviews, 500),
@@ -472,11 +474,6 @@ function buildBadges(b: BadgeInput): BadgeRow[] {
     mk('s100', t('achv.evergreen5'), b.veryStable, 5),
     mk('pass80', t('achv.passRate80'), b.reviews >= 50 ? Math.round(b.passRate * 100) : 0, 80),
   ];
-}
-
-/** 渲染用：日期键 → MM/DD */
-export function shortDate(key: string): string {
-  return key.slice(5).replace('-', '/');
 }
 
 /** 渲染用：小时 → 02 这种两位 */

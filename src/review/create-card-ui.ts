@@ -24,9 +24,9 @@ import type { ReviewCard } from './data';
 import {
   CREATE_KINDS,
   CREATE_KIND_STORAGE_KEY,
-  MANUAL_BOOK_TITLE,
   createKindOf,
   createKindOfCard,
+  manualBookTitle,
   manualCardKey,
   mediaCardKey,
   normalizeManualText,
@@ -636,7 +636,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
           /* 查重读盘失败不挡路：入库时 addCards 还会再拦一次 */
         }
       }
-      host.deliver([{ key, bookTitle: MANUAL_BOOK_TITLE, text: r.text }], { focusKey: key });
+      host.deliver([{ key, bookTitle: manualBookTitle(), text: r.text }], { focusKey: key });
     })();
   }
 
@@ -669,7 +669,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
     const key = mediaCardKey(media, back);
     const input: ReviewCardInput = {
       key,
-      bookTitle: MANUAL_BOOK_TITLE,
+      bookTitle: manualBookTitle(),
       text: back,
       mode: 'media',
       media,
@@ -709,7 +709,7 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
     const key = occlusionCardKey(occlusion);
     const input: ReviewCardInput = {
       key,
-      bookTitle: MANUAL_BOOK_TITLE,
+      bookTitle: manualBookTitle(),
       text: '',
       mode: 'occlusion',
       occlusion,

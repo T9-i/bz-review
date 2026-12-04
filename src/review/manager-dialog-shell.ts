@@ -11,6 +11,7 @@ import { markOwned } from '../core/scope';
 import { topifyZ } from '../core/z-order';
 import { escManager } from '../core/esc-manager';
 import { esc } from '../core/ui/str';
+import { t } from '../i18n';
 
 export type RichDialogSize = 'narrow' | 'mid' | 'wide' | 'default';
 
@@ -53,7 +54,7 @@ export function openRichDialog(opts: {
         <div class="bzrv-mgd-kick">${esc(opts.kicker)}</div>
         <h3 class="bzrv-mgd-title">${esc(opts.title)}</h3>
         ${opts.sub ? `<p class="bzrv-mgd-sub">${esc(opts.sub)}</p>` : ''}
-        <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">关闭</span><span aria-hidden="true">×</span></button>
+        <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">${esc(t('common.close'))}</span><span aria-hidden="true">×</span></button>
       </div>
       <div class="bzrv-mgd-body">${opts.bodyHtml}</div>
       <div class="bzrv-mgd-foot">

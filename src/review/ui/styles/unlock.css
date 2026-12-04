@@ -1,9 +1,12 @@
-/* 高级功能对照弹窗：照 bz-reader 解锁层口径，两列勾位 + 高级版淡底 */
+/* 高级功能对照弹窗：照 bz-reader 解锁层口径，两列勾位 + 高级版淡底。
+   S5（2026-12-04）：局部令牌只做语义映射，色值统一吃全局 --bzrv-* token——
+   以前直接读宿主 --text-normal / --background-* 等，自定义主题下会和插件其余
+   页面两套色。 */
 .bzs-unlock {
-  --un-line: var(--background-modifier-border, rgba(128, 128, 128, .3));
-  --un-ink: var(--text-normal, #222);
-  --un-muted: var(--text-muted, #777);
-  --un-accent: var(--bzrv-accent, #9a7434);
+  --un-line: var(--bzrv-border);
+  --un-ink: var(--bzrv-text-1);
+  --un-muted: var(--bzrv-text-2);
+  --un-accent: var(--bzrv-accent);
   --un-tint: color-mix(in srgb, var(--un-accent) 8%, transparent);
   --pcol: 104px;
   display: block;
@@ -28,7 +31,7 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  background: var(--background-primary, #fff);
+  background: var(--bzrv-surface-3);
   border-bottom: 2px solid var(--un-line);
 }
 .bzs-plan-head > span,
@@ -69,7 +72,7 @@
 }
 .bzs-btn {
   border: 1px solid var(--un-line);
-  background: var(--background-secondary, transparent);
+  background: var(--bzrv-surface-1);
   color: var(--un-ink);
   border-radius: 6px;
   padding: 7px 14px;
@@ -107,12 +110,13 @@
   justify-content: flex-end;
 }
 
-/* 手机档：对照表字号抬到可读，底栏按钮 44 高；弹窗贴底并让开原生导航栏 */
+/* 手机档：对照表字号抬到可读，底栏按钮 44 高；弹窗贴底并让开原生导航栏
+   （S7：安全区变量优先 + env 兜底双写，宿主没给变量时也能避让） */
 @media (max-width: 768px) {
   .bzrv-overlay-popup.bzs-unlock-modal {
     position: fixed;
     top: auto;
-    bottom: env(safe-area-inset-bottom, 0px);
+    bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
     margin: 0;
@@ -124,6 +128,6 @@
   .bzs-plan-row > span em { font-size: var(--bzrv-font-caption); }
   .bzs-btn { min-height: 44px; padding: 0 16px; font-size: var(--bzrv-font-label); }
   .bzrv-overlay-popup.bzs-unlock-modal .bzs-unlock-foot {
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 16px calc(10px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
   }
 }

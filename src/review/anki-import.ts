@@ -27,7 +27,11 @@ import { ankiMediaDir, isAudioName, isImageName, mediaBaseName, planAnkiMedia } 
 import { startApkgImport } from './apkg-import-ui';
 import { ANKI_ACCEPT, sniffAnkiPick } from './anki-file';
 import type { ReviewDataManager } from './data';
-import { t } from '../i18n/strings';
+import { locale, t } from '../i18n/strings';
+import { listSep } from './add-flow-model';
+
+/* 列表分隔符（顿号只用于中文；英文界面用逗号 + 空格）。C18：两个导入界面原来各写
+   一份，现统一从 add-flow-model 引（那里是零依赖叶片，避免 anki-import ↔ apkg 成环）。 */
 
 /* 补选的媒体文件后缀；image/* / audio/* 兜住移动端 MIME 上报 */
 const MEDIA_ACCEPT =
@@ -210,7 +214,7 @@ async function attachMedia(app: App, cards: ParsedAnkiCard[], stats: AnkiParseSt
   const refs = collectRefs(cards);
   if (!refs.length) return;
 
-  const names = refs.slice(0, 4).join('、') + (refs.length > 4 ? t('anki.andMore', { n: refs.length }) : '');
+  const names = refs.slice(0, 4).join(listSep()) + (refs.length > 4 ? t('anki.andMore', { n: refs.length }) : '');
   const choice = await openFlowDialog({
     title: t('anki.mediaTitle'),
     message:
@@ -272,9 +276,16 @@ async function attachMedia(app: App, cards: ParsedAnkiCard[], stats: AnkiParseSt
         stats.mediaMissing += 1;
         continue;
       }
+      /* C17：计划层已按扩展名过滤；这里再守一道，类型对不上的文件绝不配给卡片 */
+      const wantAudio = isAudioName(ref);
+      const wantImage = isImageName(ref);
+      if ((wantAudio && !isAudioName(target)) || (wantImage && !isImageName(target))) {
+        stats.mediaMissing += 1;
+        continue;
+      }
       stats.mediaMatched += 1;
-      if (isAudioName(ref)) audio = target;
-      else if (isImageName(ref)) images.push(target);
+      if (wantAudio) audio = target;
+      else if (wantImage) images.push(target);
     }
     if (c.card.mode === 'occlusion' && c.card.occlusion) {
       const first = images[0] ?? '';
@@ -294,11 +305,15 @@ async function attachMedia(app: App, cards: ParsedAnkiCard[], stats: AnkiParseSt
 function previewHtml(name: string, stats: AnkiParseStats): string {
   const skips = skipParts(stats);
   const lines: string[] = [];
-  if (skips.length) lines.push(t('anki.listSkipped', { list: skips.join('、') }));
+  if (skips.length) lines.push(t('anki.listSkipped', { list: skips.join(listSep()) }));
   if (stats.mediaNames || stats.mediaMatched || stats.mediaMissing) {
     lines.push(
-      `<li>媒体引用 ${stats.media} 处、${stats.mediaNames} 个文件：` +
-        `已配上 ${stats.mediaMatched} 处，缺 ${stats.mediaMissing} 处（缺的保留占位文字）</li>`,
+      t('anki.listMedia', {
+        n: stats.media,
+        files: stats.mediaNames,
+        matched: stats.mediaMatched,
+        missing: stats.mediaMissing,
+      }),
     );
   }
   if (stats.occlusion) {
@@ -309,21 +324,21 @@ function previewHtml(name: string, stats: AnkiParseStats): string {
 
   return `
     <div class="bzrv-anki-preview">
-      <p class="bzrv-anki-file">文件：${esc(name)}</p>
+      <p class="bzrv-anki-file">${esc(t('anki.fileLine', { name }))}</p>
       <div class="bzrv-anki-nums">
-        <span><b>${stats.cards}</b> 张待导入</span>
-        <span>问答 <b>${stats.qa}</b></span>
-        <span>挖空 <b>${stats.cloze}</b></span>
+        <span>${t('anki.previewCount', { n: stats.cards })}</span>
+        <span>${t('apkg.typeQa')} <b>${stats.qa}</b></span>
+        <span>${t('apkg.typeCloze')} <b>${stats.cloze}</b></span>
         ${stats.occlusion ? t('anki.statOcclusion', { n: stats.occlusion }) : ''}
         ${stats.reversed ? t('anki.statReversed', { n: stats.reversed }) : ''}
         ${stats.multiCloze ? t('anki.statMultiCloze', { n: stats.multiCloze }) : ''}
       </div>
       ${lines.length ? `<ul class="bzrv-anki-list">${lines.join('')}</ul>` : ''}
-      <p class="bzrv-anki-note">这是「笔记纯文本」导出的预览（.txt）。.apkg / .colpkg 整包会在导入时单独显示牌组、遮罩与进度选项。挖空按编号拆成多张卡、含反向卡的笔记出正反两张，与 Anki 的卡数一致。</p>
-      ${stats.mediaMissing ? '<p class="bzrv-anki-warn">缺文件的卡片保留 [图片：文件名] / [音频：文件名] 占位文字，图不会显示。需要的话，重新导入一次再补选文件。</p>' : ''}
+      <p class="bzrv-anki-note">${t('anki.previewNote')}</p>
+      ${stats.mediaMissing ? t('anki.warnMissing') : ''}
       <div class="bzrv-btn-row bzrv-anki-acts">
-        <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="anki-cancel">取消</button>
-        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="anki-confirm">确认导入 ${stats.cards} 张</button>
+        <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="anki-cancel">${t('common.cancel')}</button>
+        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="anki-confirm">${t('anki.confirm', { n: stats.cards })}</button>
       </div>
     </div>`;
 }
@@ -337,10 +352,14 @@ async function commitAnkiCards(cards: ParsedAnkiCard[], dm: ReviewDataManager): 
   const addedCards = cards.filter((c) => addedKeys.has(c.card.key));
   const qa = addedCards.filter((c) => c.syntax === 'qa').length;
   const cloze = addedCards.filter((c) => c.syntax === 'cloze').length;
+  /* C3：整批放行但越过基础版上限时，addCards 把提醒放在 overLimitMessage 里——
+     原来只读 rejected，这句「这次全进了、下次要先升级」会丢。 */
+  const overTail = res.overLimitMessage ? `${locale() === 'zh' ? '。' : '. '}${res.overLimitMessage}` : '';
   notice(
     t('anki.doneTitle', { n: res.added, qa, cloze }) +
       (res.skipped ? t('anki.doneSkipped', { n: res.skipped }) : '') +
-      (res.rejected ? t('anki.doneOverLimit', { n: res.rejected }) : ''),
+      (res.rejected ? t('anki.doneOverLimit', { n: res.rejected }) : '') +
+      overTail,
     res.added ? 'success' : 'warning',
   );
   const { reviewApp } = await import('./app');

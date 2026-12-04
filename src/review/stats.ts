@@ -11,9 +11,10 @@ import type { ReviewItem } from './data';
 import { DEFAULT_W, currentR } from './fsrs';
 import { localDayKey } from '../core/ui/str';
 
-/** 评级 → 中文/颜色（UI 共用） */
-export const RATING_NAMES: Record<string, string> = { again: '忘了', hard: '困难', good: '一般', easy: '简单' };
-export const RATING_COLORS: Record<string, string> = { again: '#ff4757', hard: '#ff9f43', good: '#2ed573', easy: '#7bed9f' };
+/* 评级名与评级色都不在本文件：
+ * - 评级名统一走 i18n `ratingName()`（第二套中文常量已删，S2/S10）；
+ * - 评级色（S3）由 UI 挂 `.bzrv-rating-tone--again|hard|good|easy` class，
+ *   颜色在 styles.css 用语义 token 给（明暗/强调色档自动跟随），不再内联注入。 */
 
 export interface ReviewStats {
   /** 总复习次数（按评级记录去重同日） */

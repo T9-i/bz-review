@@ -111,9 +111,10 @@
    普通标签页；锚点 data-bzrv 由 panel-view.ts 打在 leaf 容器上，onClose 摘掉，
    免得这个标签页以后开别的视图也被误伤。选择器含 [data-bzrv]，构建期不再套作用域。 */
 .workspace-leaf-content[data-bzrv] .view-header { display: none; }
-/* 手机端 Obsidian 会给 view-content 补一段给隐藏标题栏让位的 margin，这里只留刘海安全区 */
+/* 手机端 Obsidian 会给 view-content 补一段给隐藏标题栏让位的 margin，这里只留刘海安全区
+   （S7：变量优先 + env 兜底双写，宿主没给变量时也能避让） */
 body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
-  margin-top: var(--safe-area-inset-top, 0px);
+  margin-top: max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top, 0px));
 }
 
 /* ==================== bz-reader 嵌入态（reviewApi.embedInto） ====================
@@ -245,7 +246,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-sq-list .bzrv-empty-title { font-size: var(--bzrv-font-meta); }
 
 /* ==================== 底部信息行（归档/统计的非按钮落位，整行可点无引导小字） ==================== */
-.bzrv-q-footer { display: flex; align-items: center; gap: 10px; padding: var(--bzrv-space-sm) 20px calc(var(--bzrv-space-md) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); border-top: 1px solid var(--bzrv-border); flex-shrink: 0; }
+.bzrv-q-footer { display: flex; align-items: center; gap: 10px; padding: var(--bzrv-space-sm) 20px calc(var(--bzrv-space-md) + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); border-top: 1px solid var(--bzrv-border); flex-shrink: 0; }
 .bzrv-q-fitem { display: inline-flex; align-items: center; gap: 5px; font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); cursor: pointer; user-select: none; }
 .bzrv-q-fitem .bzrv-q-ic { width: 12px; height: 12px; }
 .bzrv-q-fitem .lbl b { color: var(--bzrv-text-2); font-weight: 600; }@media (hover: hover) {
@@ -381,14 +382,15 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-q-footer { padding: var(--bzrv-space-sm) var(--bzrv-page-x) var(--bzrv-space-sm); }
   .bzrv-sprint-head { padding: var(--bzrv-space-md) var(--bzrv-page-x) 8px; }
   .bzrv-sprint-body { padding: var(--bzrv-space-xs) var(--bzrv-page-x) var(--bzrv-space-md); flex-direction: column; }
-  .bzrv-sprint-queue { width: auto; max-height: 140px; }
+  /* 高度档由下面第二段 768 块统一给（170px），这里只改宽（S6：原 140px 是死值） */
+  .bzrv-sprint-queue { width: auto; }
   .bzrv-sprint-qcard { padding: var(--bzrv-space-md) var(--bzrv-page-x); }
 }
 
 /* ==================== 普通复习悬浮迷你评级条（item 4，屏幕底部） ==================== */
 /* `width: max-content` 不能省：fixed + left:50% 时可用宽度只有视口的一半，
    条子按 512px 收缩，里面那句「剩 3 条 · 约 3 分钟」被挤成省略号（实测只给 126px）。 */
-.bzrv-review-bar { position: fixed; left: 50%; bottom: max(22px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); transform: translateX(-50%); width: max-content; display: flex; align-items: center; gap: 10px; padding: var(--bzrv-space-sm) var(--bzrv-space-md); background: var(--bzrv-surface-2); border: 1px solid var(--bzrv-border); border-radius: var(--bzrv-radius-md); box-shadow: var(--bzrv-shadow-lg); max-width: min(94vw, 640px); }
+.bzrv-review-bar { position: fixed; left: 50%; bottom: max(22px, var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); width: max-content; display: flex; align-items: center; gap: 10px; padding: var(--bzrv-space-sm) var(--bzrv-space-md); background: var(--bzrv-surface-2); border: 1px solid var(--bzrv-border); border-radius: var(--bzrv-radius-md); box-shadow: var(--bzrv-shadow-lg); max-width: min(94vw, 640px); }
 /* R8 键盘化：容器 tabindex=-1 为程序化 focus 落点，不显示焦点框（按钮各自有 hover/focus 表达） */
 .bzrv-review-bar:focus { outline: none; }
 /* 160px 装不下「极限 (1/4) · 剩 3 条 · 约 3 分钟」（实测要约 176px），
@@ -424,8 +426,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
    kv-inline/top-row），静态样式挂在 .bzrv-stats-body（2026-11-15 起统计是面板内置页，
    弹窗壳退役；构建后再由 css-scope 统一收进 [data-bzrv] 子树，
    cinema 同名裸类规则 scoped 在 .bzrv-cinema--midnight，两侧互不误伤）；cinema 侧零改动，
-   不抽公共组件（拍板：先重刷，抽公共件另议）。评级色 RATING_COLORS 为数据驱动动态色，
-   保留行内 background/color。cinema 硬编码值按 --bzrv-* 档对档（ink/line/chip/gold →
+   不抽公共组件（拍板：先重刷，抽公共件另议）。评级色已不再由 RATING_COLORS 行内注入，
+   改走下面的 `.bzrv-rating-tone` 变量层（S3，2026-12-04）。cinema 硬编码值按 --bzrv-* 档对档（ink/line/chip/gold →
    text- / border / surface / warning）。 */
 /* 上面那行原来把 `text-*` 和 `border` 用斜杠连写，其中的「星号紧跟斜杠」提前
    闭合了注释，紧跟着的 `.stat-cards { display:grid }` 被当成垃圾 token 整条丢弃
@@ -500,9 +502,24 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-stats-empty { padding: 18px 0; text-align: center; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); letter-spacing: .1em; display: flex; align-items: center; justify-content: center; gap: var(--bzrv-space-xs); }
 .bzrv-stats-empty-ic { width: 16px; height: 16px; color: var(--bzrv-accent); }
 .bzrv-stats-hint { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); text-align: center; padding-top: 8px; }
-/* 条浪默认色走强调色，评级分布等数据驱动色仍行内覆盖；空态图标统一 lucide */
+/* 条浪默认色走强调色；空态图标统一 lucide。
+   S3（2026-12-04）：评级分布等数据驱动色已从行内覆盖改成下面那条 `.bzrv-rating-tone`
+   变量层（唯一出处），这里不再保留「仍行内覆盖」的旧说法。 */
 .bzrv-stats-body .bar-fill { background: var(--bzrv-accent); }
 .bzrv-stats-body .soft-fill { background: var(--bzrv-accent-soft); }
+/* S3（2026-12-04）：评级色改 class 打标，单一变量 + 三个消费点。
+   B 组把内联 hex（#7bed9f/#ff4757 等，对白底对比度不够）换成
+   `.bzrv-rating-tone` 基类 + `--again|hard|good|easy` 修饰类，未评级元素只挂基类走 accent；
+   easy 用 --bzrv-info 与 good/success 区分。只作用于打标元素，
+   .bzrv-review-bar-btn 自己的 is-* 按钮配色不受影响。 */
+.bzrv-rating-tone { --bzrv-rating-tone: var(--bzrv-accent); }
+.bzrv-rating-tone--again { --bzrv-rating-tone: var(--bzrv-danger); }
+.bzrv-rating-tone--hard { --bzrv-rating-tone: var(--bzrv-warning); }
+.bzrv-rating-tone--good { --bzrv-rating-tone: var(--bzrv-success); }
+.bzrv-rating-tone--easy { --bzrv-rating-tone: var(--bzrv-info); }
+.bzrv-stats-body .soft-fill.bzrv-rating-tone { background: var(--bzrv-rating-tone); }
+.bzrv-review-history-dot.bzrv-rating-tone { background: var(--bzrv-rating-tone); }
+.bzrv-review-history-rating.bzrv-rating-tone { color: var(--bzrv-rating-tone); }
 
 /* ── 统计加厚层（2026-11-20）：小标题 / 迷你柱列 / 年热力 / 徽章 / 不可点排行 ──
    柱高与徽章进度是数据驱动，保留行内 height/width（与 bar-fill 同一套做法）；
@@ -551,7 +568,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-stats-body .rank-row .rv { flex: none; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); font-variant-numeric: tabular-nums; }
 
 /* ==================== 复习历史时间线（issue 270：时间轴竖线式内联收编） ====================
-   圆点/评级字色为 RATING_COLORS 数据驱动动态色，保留行内 background/color。 */
+   圆点/评级字色走 `.bzrv-rating-tone` 的 --bzrv-rating-tone 变量（S3，2026-12-04），
+   不再由 RATING_COLORS 行内注入。 */
 .bzrv-review-history-status { padding: 16px 18px 10px; }
 .bzrv-review-history-name { font-size: 15px; font-weight: 600; color: var(--bzrv-text-1); }
 .bzrv-review-history-sub { font-size: 12px; color: var(--bzrv-text-2); margin-top: 2px; }
@@ -768,7 +786,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
      :root 的 --bzrv-chrome-bottom 由 core/ui/bottom-gap 按「视口高 − 导航顶边」
      实测（不读条子自身底边，避免自我反馈），这里只加 8px 呼吸；
      无导航栏/桌面状态栏时回退安全区，不再写死 56px。 */
-  .bzrv-review-bar { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(var(--bzrv-chrome-bottom, var(--safe-area-inset-bottom, 0px)) + 8px); }
+  .bzrv-review-bar { flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; width: min(94vw, 560px); max-width: none; bottom: calc(var(--bzrv-chrome-bottom, max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))) + 8px); }
   .bzrv-review-bar-info { font-size: var(--bzrv-font-meta); max-width: 100%; flex: 1 0 100%; text-align: center; }
   .bzrv-review-bar-act { flex: 1 1 100%; justify-content: center; gap: 8px; flex-wrap: wrap; }
   .bzrv-review-bar-btn { font-size: var(--bzrv-font-label); padding: 10px 12px; min-height: var(--bzrv-touch-min); }
@@ -777,7 +795,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
      页体只留 8px 呼吸；不在每页各写 56/92 的写死值。 */
   .bzrv-panel-frame { padding-bottom: var(--bzrv-bottom-gap, 0px); }
   .bzrv-page-body { padding-bottom: var(--bzrv-space-sm); }
-  .bzrv-page-body > .bzrv-settings-content.bzs-set-page { padding-bottom: 0; }
+  /* 2026-12-04（S6）：设置页底距的唯一来源在 settings-page.css 的 768 块（24px，
+     后加载覆盖这里原先的 0），本文件不再重复写这条，免得两处打架。 */
 
   /* ---- 数据内置页 / 复习历史弹窗（底行两条入口的落点，rem 小字同档抬升） ---- */
   .bzrv-stats-body .stat-cards { grid-template-columns: repeat(2, 1fr); gap: 8px; padding: 12px var(--bzrv-page-x) 0; }
@@ -912,14 +931,19 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-meta b { color: var(--bzrv-text-2); font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bzrv-cs-notice { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 10; background: var(--bzrv-text-1); color: var(--bzrv-surface-2); border-radius: 999px; padding: 6px 14px; font-size: var(--bzrv-font-caption); box-shadow: var(--bzrv-shadow-lg, 0 4px 18px rgba(30, 30, 40, .12)); animation: bzrvCsEnter .18s ease-out; white-space: nowrap; }
 
-/* 窄窗口（含 Obsidian 侧栏挤占后的窄标签页）：工作栏收成顶部一条，卡片占满舞台 */
+/* 窄窗口（含 Obsidian 侧栏挤占后的窄标签页）：工作栏收成顶部一条，卡片占满舞台。
+   2026-12-04（P1）：横排后标题不许再被压成竖排；图例放不下就整行换到下一行，
+   「本轮队列」标题随队列列表一起收起（列表在下面已 display:none）。 */
 @media (max-width: 1100px) {
   .bzrv-cs-grid { grid-template-columns: minmax(0, 1fr); }
   .bzrv-cs-stage { padding: 18px 20px; }
   .bzrv-cs-card { padding: 18px 20px; }
-  .bzrv-cs-side { border-left: none; border-top: 1px solid var(--bzrv-border); padding: 12px 20px; flex-direction: row; align-items: center; gap: 14px; overflow-x: auto; }
-  .bzrv-cs-dist { flex: 1; min-width: 120px; }
-  .bzrv-cs-legend { margin-bottom: 0; flex: none; }
+  .bzrv-cs-side { border-left: none; border-top: 1px solid var(--bzrv-border); padding: 12px 20px; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px 14px; overflow: visible; }
+  .bzrv-cs-side > .bzrv-cs-sec-t:first-child { flex: none; white-space: nowrap; }
+  .bzrv-cs-side > .bzrv-cs-sec-t ~ .bzrv-cs-sec-t { display: none; }
+  .bzrv-cs-dist { flex: 1 1 160px; min-width: 96px; }
+  /* 图例：放得下与分布条同行，放不下（含 7 类时）整块落到下一行并自行换行，绝不溢出 */
+  .bzrv-cs-legend { flex: 0 1 auto; min-width: 0; margin-bottom: 0; }
   .bzrv-cs-qlist, .bzrv-cs-meta { display: none; }
 }
 @media (max-width: 768px) {
@@ -957,7 +981,15 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
    颜色只消费 --bzrv-* token；选择器全部挂在 .bzrv-cs-* 之下，不碰全局元素。 */
 .bzrv-cs-cloze { display: block; margin: 0; font-size: var(--bzrv-font-label); line-height: 2.2; color: var(--bzrv-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
 .bzrv-cs-cloze-hint { margin: 0; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
-.bzrv-cs-slot { display: inline-block; box-sizing: border-box; height: auto; min-width: 4ch; max-width: 20ch; margin: 0 1px; padding: 1px 4px; border: none; border-bottom: 1px solid var(--bzrv-text-3); border-radius: 0; background: var(--bzrv-surface-2); box-shadow: none; color: var(--bzrv-text-1); font-family: inherit; font-size: 16px; line-height: 1.5; text-align: center; vertical-align: baseline; }
+/* P22（2026-12-04）：宽度按空位答案的**显示宽度**分四档（card-session.ts 调
+   card-prompt 的 clozeSlotWidthOf 算：全角 ×2 + 半角 ×1，6~20ch，再落档）：
+   ≤6ch s / ≤9ch m / ≤13ch l / 其余 xl；autoWidth 关时整卡统一取最长空那档。
+   默认 8ch 兜底，min/max ch 继续防「短答案点不中、长答案撑破行」。 */
+.bzrv-cs-slot { display: inline-block; box-sizing: border-box; width: 8ch; height: auto; min-width: 4ch; max-width: 20ch; margin: 0 1px; padding: 1px 4px; border: none; border-bottom: 1px solid var(--bzrv-text-3); border-radius: 0; background: var(--bzrv-surface-2); box-shadow: none; color: var(--bzrv-text-1); font-family: inherit; font-size: 16px; line-height: 1.5; text-align: center; vertical-align: baseline; }
+.bzrv-cs-slot--s { width: 6ch; }
+.bzrv-cs-slot--m { width: 9ch; }
+.bzrv-cs-slot--l { width: 13ch; }
+.bzrv-cs-slot--xl { width: 18ch; }
 .bzrv-cs-slot:focus { outline: none; border-bottom-color: var(--bzrv-accent); background: var(--bzrv-surface-1); box-shadow: none; }
 .bzrv-cs-slot.is-ok, .bzrv-cs-slot.is-ok:focus { border-bottom-color: var(--bzrv-success); color: var(--bzrv-success); }
 .bzrv-cs-slot.is-bad, .bzrv-cs-slot.is-bad:focus { border-bottom-color: var(--bzrv-danger); color: var(--bzrv-danger); }
@@ -1180,8 +1212,11 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 /* 已完成内置页（2026-11-15）：一条一行，名字占满、动作贴右 */
 .bzrv-arch-list { display: flex; flex-direction: column; gap: 6px; padding: var(--bzrv-space-md) var(--bzrv-space-lg); }
 .bzrv-arch-list.is-empty { flex: 1; min-height: 100%; justify-content: center; padding-bottom: 64px; }
+/* P14（2026-12-04）：行内新增「完成于 · 复习 N 次 · 牌组」元信息。允许换行兜底：
+   名字仍是 flex:1 + min-width:0 + 省略号，窄屏（390）元信息换到下一行整行显示。 */
 .bzrv-arch-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--bzrv-space-sm);
   padding: 8px 10px;
@@ -1190,6 +1225,14 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   border: 1px solid var(--bzrv-border);
 }
 .bzrv-arch-name { flex: 1; min-width: 0; font-size: var(--bzrv-font-label); color: var(--bzrv-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bzrv-arch-meta { flex: none; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); white-space: nowrap; }
+@media (max-width: 768px) {
+  /* 手机：名字独占第一行，标签 + 按钮第二行（按钮靠右），元信息 order 后置并整行换到第三行（不挤压名字） */
+  .bzrv-arch-name { order: 1; flex: 1 1 100%; }
+  .bzrv-arch-row > .bzrv-q-tag { order: 2; }
+  .bzrv-arch-row > button { order: 3; margin-left: auto; }
+  .bzrv-arch-meta { order: 9; flex: 1 1 100%; white-space: normal; }
+}
 
 /* ==================== 已移出内置页（2026-11-19） ====================
    形制对齐 bz-reader 的「笔记」页：左缘一条强调色竖线、引文、出处行、右下动作。
@@ -1263,7 +1306,6 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-mgr-bar select.bzrv-input { flex: none; max-width: 150px; }
 .bzrv-mgr-hint { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
 .bzrv-mgr-list { display: flex; flex-direction: column; gap: 6px; }
-.bzrv-mgr-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--bzrv-border); border-radius: var(--bzrv-radius-sm); background: var(--bzrv-surface-2); }
 .bzrv-mgr-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .bzrv-mgr-name { font-size: var(--bzrv-font-label); color: var(--bzrv-text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bzrv-mgr-kind, .bzrv-mgr-where { flex: none; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
@@ -1754,6 +1796,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-fc-track { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 .bzrv-fc-bar { display: block; height: 12px; border-radius: var(--bzrv-radius-xs); background: var(--bzrv-accent); }
 .bzrv-fc-num { flex: none; width: 22px; text-align: right; font-weight: var(--bzrv-weight-semibold); color: var(--bzrv-text-1); }
+/* P9（2026-12-04，B 组报的接口）：峰值那天在条右侧挂一个「最忙」角标 */
+.bzrv-fc-tag { flex: none; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-2); white-space: nowrap; }
 
 /* ==================== 头行「更多」下拉菜单（2026-12-02 二改） ====================
    顶栏四颗图标（创建 / 筛选 / 更多 / 设置）已覆盖常用入口，菜单只留顶栏没有的：
@@ -2938,14 +2982,24 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 .bzrv-mgr-grp-icon .bzrv-mgr-ic { width: 16px; height: 16px; }
 .bzrv-mgr-grp-main { flex: 1; min-width: 0; }
+/* P25（2026-12-04）：牌组名给足弹性。占比条已挪到 sub 行，但名字行仍会被右侧
+   计数 + 箭头挤成尾部省略（同名前缀的牌组分不清）。这里让名字吃满剩余宽并允许
+   两行 clamp——中文牌组名常是「大气现象图鉴 · 第 3 章」这种长串，两行比省略号可读；
+   计数列给固定窄宽，名字宽度不再随「12 待复习」的数字位数抖动。 */
 .bzrv-mgr-grp-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .bzrv-mgr-grp-name b {
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
   color: var(--bzrv-text-1);
   font-size: 12.5px;
+  line-height: 1.35;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .bzrv-mgr-grp-sub { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 3px; font-size: 10.5px; color: var(--bzrv-text-2); font-variant-numeric: tabular-nums; }
 .bzrv-mgr-grp-sub .is-danger { color: var(--bzrv-danger); }
@@ -2963,7 +3017,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-mgr-grp-bar .is-overdue { background: var(--bzrv-danger); }
 .bzrv-mgr-grp-bar .is-today { background: var(--bzrv-accent); }
 .bzrv-mgr-grp-right { display: flex; align-items: center; gap: 9px; flex: none; }
-.bzrv-mgr-grp-num { text-align: right; line-height: 1.3; }
+.bzrv-mgr-grp-num { flex: none; min-width: 40px; text-align: right; line-height: 1.3; }
 .bzrv-mgr-grp-num b { display: block; font-size: 12.5px; font-weight: 650; color: var(--bzrv-text-1); font-variant-numeric: tabular-nums; }
 .bzrv-mgr-grp-num span { font-size: 10px; color: var(--bzrv-text-2); }
 .bzrv-mgr-grp-chev { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; color: var(--bzrv-text-3); }
@@ -2977,7 +3031,9 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   align-items: center;
   gap: 8px;
   padding: 8px 8px;
+  border: 1px solid var(--bzrv-border);
   border-radius: 8px;
+  background: var(--bzrv-surface-2);
   cursor: pointer;
   transition: background var(--bzrv-dur-fast) var(--bzrv-ease-out);
 }
@@ -3356,7 +3412,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
     left: 12px;
     right: 12px;
     top: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    /* S7（报告外同型补齐）：安全区变量优先 + env 兜底双写 */
+    bottom: calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
     width: auto;
     max-height: min(78vh, 640px);
     overflow-y: auto;
@@ -3414,7 +3471,9 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-mgd-head { padding: 15px 18px 0; position: relative; flex: none; }
 .bzrv-mgd-kick { font-size: 9.5px; color: var(--bzrv-accent); letter-spacing: .05em; }
 .bzrv-mgd-title { font-size: 16px; font-weight: 650; letter-spacing: -.01em; margin: 3px 0 0; padding-right: 30px; color: var(--bzrv-text-1); }
-.bzrv-mgd-sub { font-size: 10.5px; color: var(--bzrv-text-3); margin: 3px 0 0; line-height: 1.5; }
+/* 2026-12-04（S6）：同一选择器原先在下面重复定义一次（字号 10.5→9.5、上距 3→4），
+   后写覆盖前写；合并成一条，取实际生效值，避免维护时改错地方。 */
+.bzrv-mgd-sub { font-size: 9.5px; color: var(--bzrv-text-3); line-height: 1.5; margin: 4px 0 0; }
 .bzrv-mgd-x {
   position: absolute; top: 10px; right: 10px; width: 26px; height: 26px;
   border: 0; border-radius: 6px; background: none; color: var(--bzrv-text-3);
@@ -3455,7 +3514,6 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-mgd-field { margin-top: 12px; }
 .bzrv-mgd-field:first-child { margin-top: 0; }
 .bzrv-mgd-field > label { display: block; font-size: 10.5px; color: var(--bzrv-text-2); margin-bottom: 8px; }
-.bzrv-mgd-sub { font-size: 9.5px; color: var(--bzrv-text-3); line-height: 1.5; margin-top: 4px; }
 .bzrv-mgd-input, .bzrv-mgd-area {
   width: 100%; border: 1px solid var(--bzrv-border-strong); background: var(--bzrv-surface-1); color: var(--bzrv-text-1);
   border-radius: 7px; padding: 7px 9px; font-size: 12px; outline: none; box-sizing: border-box;
@@ -3698,7 +3756,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-mgr-sp { display: none; }
   .bzrv-mgr-sort-note { margin-left: auto; }
   .bzrv-mgr-stats { gap: 8px; margin: 4px 0; }
-  .bzrv-mgr-stat { flex: 0 0 calc(33.333% - 6px); min-width: 0; padding: 10px 12px; border-radius: 10px; }
+  /* 2026-12-04（P18）：5 张统计卡原来 3+2，第二行右侧空一大块。
+     前三张仍 3 列（flex-grow 填满行宽），后两张各取半宽撑满第二行。 */
+  .bzrv-mgr-stat { flex: 1 1 calc(33.333% - 6px); min-width: 0; padding: 10px 12px; border-radius: 10px; }
+  .bzrv-mgr-stat:nth-child(n + 4) { flex-basis: calc(50% - 4px); }
   .bzrv-mgr-stat b { font-size: var(--bzrv-font-title); }
   .bzrv-mgr-stat span, .bzrv-mgr-stat i { font-size: var(--bzrv-font-caption); }
   .bzrv-mgr-toolbar { gap: 8px; }

@@ -7,6 +7,13 @@
 export interface EscLayer {
   isVisible: () => boolean;
   close: () => void;
+  /**
+   * 层优先级：数值越大越先收到 ESC。同优先级保持注册先后（后注册先处理）。
+   *
+   * 默认 0——弹窗 / 下拉 / 浮层用默认值；面板这类「兜底层」传负值（如 -1000），
+   * 保证无论注册早晚，ESC 都先让弹窗 / 会话 / 筛选区收掉，最后才关面板（P8）。
+   */
+  priority?: number;
 }
 
 export interface EscHandle {
@@ -14,7 +21,8 @@ export interface EscHandle {
 }
 
 export const escManager = (() => {
-  const layers: (EscLayer & { id: string })[] = [];
+  /** 按 priority 升序排列：遍历时从末尾往前找，天然「高优先级优先、同优先级后注册优先」 */
+  const layers: (EscLayer & { id: string; priority: number })[] = [];
   /** 软关旗标（N1）：destroy() 置位、arm() 复位——keydown 首行判旗直返。
    *  Obsidian 禁用→再启用不会重新求值模块（IIFE 单例常驻），摘监听/清层都不可逆，
    *  软关后 layers 保留（重启用后 isVisible 判活自愈），ESC 处理可随 arm() 恢复。 */
@@ -53,10 +61,18 @@ export const escManager = (() => {
         if (layers[i].id === id && !layers[i].isVisible()) layers.splice(i, 1);
       }
       const rec = Object.assign({ id }, layer);
-      layers.push(rec);
+      const priority = Number.isFinite(Number(rec.priority)) ? Number(rec.priority) : 0;
+      const entry = { ...rec, priority };
+      /* 插入排序：按 priority 升序落位，同优先级保持注册顺序（后注册排在更后面，
+         遍历从末尾开始 → 后注册者先收到 ESC，与旧的「后注册先关」完全一致）。
+         P8：面板层用负优先级垫底，弹窗 / 下拉 / 卡片会话 / 筛选区各按层级排队，
+         不再依赖「面板一定第一个注册」这个脆弱前提。 */
+      let at = layers.length;
+      while (at > 0 && layers[at - 1].priority > priority) at -= 1;
+      layers.splice(at, 0, entry);
       return {
         unregister: () => {
-          const i = layers.indexOf(rec);
+          const i = layers.indexOf(entry);
           if (i !== -1) layers.splice(i, 1);
         },
       };

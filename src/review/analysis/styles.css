@@ -1,7 +1,15 @@
 /* ==================== 记忆分析特刊（analysis/ 全屏逐幕层） ====================
    视觉语言：夜账守火——深青底、细线、磷光青强调；数字 tabular-nums，无衬线。
    颜色只走 --ra-* 变量层（明暗两套），幕内不写死颜色；滚动条不自造（ADR-0122，
-   滚动口只 overflow-y:auto，样式交给 core 通杀）。 */
+   滚动口只 overflow-y:auto，样式交给 core 通杀）。
+
+   S5（2026-12-04）局部色板例外说明：这里保留 --ra-* 不并入全局 --bzrv-*——
+   ① --ra-ink/jade/amber/ember/indigo 是 RGB 三元组，全层几十处 rgba() 靠它做
+      透明度合成（换成 hex token 要逐处重写成 color-mix，收益低、回归面大）；
+   ② 四向矿层/评级色是 4 类数据可视化色，与全局 success/warning/danger/info
+      不是一一对应，硬映射会改掉暗色下的对比关系；
+   ③ 本层是独立的「夜账守火」影片视觉（纸/墨都比面板 chrome 更深），刻意与插件
+      常规界面区分。其余五套局部色板已统一到 --bzrv-*。 */
 .bzrv-ra {
   --ra-paper: #eef1f4;
   --ra-ink-rgb: 34, 44, 56;
@@ -309,21 +317,46 @@
   .ra-lamp[data-on]:hover { background: rgb(var(--ra-jade-rgb)); } }
 /* 软横屏（旋转态）：导航点换到左缘（真机横握的拇指侧，观影分析同款） */
 .bzrv-ra-box.is-rot90 .ra-lampcol { right: auto; left: .9em; align-items: flex-start; }
-.ra-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 22; display: flex; align-items: center; gap: 1em;
-  padding: .9em 3.4em 1em; font-size: .8em; letter-spacing: .08em; color: rgba(var(--ra-ink-rgb), .62);
-  background: linear-gradient(to top, var(--ra-paper) 42%, transparent); pointer-events: auto; }
-.ra-bar-i { font-weight: 800; color: rgb(var(--ra-ink-rgb)); }
-.ra-bar-n { min-width: 4em; }
-.ra-bar-line { flex: 1; height: 2px; border-radius: 1px; background: rgba(var(--ra-ink-rgb), .14); overflow: hidden; }
-.ra-bar-line i { display: block; height: 100%; background: rgb(var(--ra-jade-rgb)); transform: scaleX(0); transform-origin: left center; }
-.ra-pb { border: 1px solid rgba(var(--ra-ink-rgb), .3); border-radius: 2em; background: color-mix(in srgb, var(--ra-paper) 74%, transparent);
-  color: rgb(var(--ra-ink-rgb)); padding: .28em 1.1em; cursor: pointer; letter-spacing: .1em; }
-@media (hover: hover) { .ra-pb:hover { border-color: rgba(var(--ra-ink-rgb), .6); } }
-.ra-pb.is-on { border-color: rgb(var(--ra-jade-rgb)); color: rgb(var(--ra-jade-rgb)); }
+/* 2026-12-04（S1 死 CSS 清理）：`.ra-bar / .ra-bar-* / .ra-pb` 在 src 下没有任何 TS 引用
+   （引擎从未渲染这条底栏），已删除。`.ra-tip` 保留——kits.ts 的 tip() 仍被 motions.ts
+   的画布/坐标轴/评级悬停调用，不是死代码。 */
 .ra-tip { position: absolute; z-index: 30; transform: translate(-50%, calc(-100% - 12px)); padding: .4em .8em;
   border-radius: .3em; border: 1px solid rgba(var(--ra-ink-rgb), .28); background: color-mix(in srgb, var(--ra-paper) 92%, rgb(var(--ra-ink-rgb)));
   color: rgb(var(--ra-ink-rgb)); font-size: .78em; line-height: 1.4; white-space: nowrap; max-width: 24em;
   overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity .12s ease; }
+
+/* ── S1（2026-12-04）：数据点说明条 ──────────────────────────────
+   替代原来的 [data-tip] 悬停气泡：触屏没有 hover，9 处数据点等于没有说明。
+   现在 analysis/index.ts 把点按/聚焦到的 data-hint 文本写进本容器（aria-live），
+   触屏与键盘都能读。挂在 .bzrv-ra-box 直接子节点（.ra-fixed 之后、滚动口之前），
+   绝对定位在层框底部 .ra-sc 的下内边距里，不压数据；pointer-events:none 不挡点击。 */
+.ra-hintbar {
+  position: absolute;
+  left: 4.4em;
+  right: 4.4em;
+  bottom: 1em;
+  z-index: 26;
+  padding: .45em 1.1em;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--ra-ink-rgb), .2);
+  background: color-mix(in srgb, var(--ra-paper) 88%, transparent);
+  color: rgb(var(--ra-ink-rgb));
+  font-size: max(.78em, 11px);
+  line-height: 1.5;
+  letter-spacing: .03em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.ra-hintbar:empty { display: none; }
+/* 数据点由 index.ts 补了 tabindex/role=button（S1 键盘可达），给键盘焦点一个可见环 */
+.bzrv-ra [data-hint]:focus-visible { outline: 2px solid rgb(var(--ra-jade-rgb)); outline-offset: 2px; }
+/* 手机：内收改百分比、字号抬到 12px 档（不被 em 缩放压得太小），单行省略保可读 */
+@media (max-width: 768px) {
+  .ra-hintbar { left: 6%; right: 6%; bottom: .9em; font-size: max(.82em, 12px); }
+}
 
 /* 软横屏提示条：挂在层框外，不跟着旋转（放里面会一起转 90°，等于没提示） */
 .bzrv-ra-hint {

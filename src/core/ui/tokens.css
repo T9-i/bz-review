@@ -146,8 +146,10 @@
   --bzrv-on-accent: #ffffff;
 
   /* 设置页 4 档圆点 swatch 的色值（亮色；暗色在 .theme-dark 覆盖）。
-     auto 跟随 Obsidian 主色，读不到回退铜金亮色。 */
-  --bzrv-accent-dot-auto: var(--interactive-accent, #9a7434);
+     auto（跟随 Obsidian）不画固定色：宿主 --interactive-accent 在插件样式表里恒读不到，
+     以前回退铜金，真机上「跟随」点永远是铜色、和铜色档分不开（体检 P17）。改用中性灰
+     表达「不是固定色」；:root 拿不到 .theme-* 里的 --bzrv-text-3，故写亮色档回退值。 */
+  --bzrv-accent-dot-auto: var(--bzrv-text-3, #9a9aa5);
   --bzrv-accent-dot-copper: #9a7434;
   --bzrv-accent-dot-indigo: #3f5b8f;
   --bzrv-accent-dot-moss: #4c6b52;
@@ -256,8 +258,8 @@ body.theme-light [data-bzrv] {
   --bzrv-brand-soft: var(--bzrv-accent-soft);
   --bzrv-on-brand: var(--bzrv-on-accent);
 
-  /* 设置页圆点暗色档 */
-  --bzrv-accent-dot-auto: var(--interactive-accent, #c8a464);
+  /* 设置页圆点暗色档：auto 同亮色用中性灰（原因见 :root 处 P17 注释） */
+  --bzrv-accent-dot-auto: var(--bzrv-text-3);
   --bzrv-accent-dot-copper: #c8a464;
   --bzrv-accent-dot-indigo: #8aa7d6;
   --bzrv-accent-dot-moss: #93b79a;

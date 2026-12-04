@@ -23,7 +23,7 @@ import { markOwned } from '../core/scope';
 import { trapPanelFocus } from '../core/ui/focus-trap';
 import { topifyZ } from '../core/z-order';
 import { emitDomainEvent } from '../core/domain-bus';
-import { aiReadyOrGuide } from './ai-guide';
+import { aiReadyOrGuide, isAiReady } from './ai-guide';
 import { openPathPicker } from '../core/path-picker';
 import { mountIcons, uiSuggest } from '../core/ui';
 import { ensureQuiz, quizUI } from './quiz-core';
@@ -65,7 +65,9 @@ const DEFAULT_BATCH = 20;
 const ENSURE_BATCH = 10;
 
 /* AI 就绪检查 2026-11-19 收敛到 ./ai-guide：做题练习 / 重新生成 / 其它 AI 入口
-   共用同一句文案与同一个「去设置 AI」出口，不再各写一份。 */
+   共用同一句文案与同一个「去设置 AI」出口，不再各写一份。
+   2026-12-04（P20 复核）：本文件原来还留着一份只判断不弹框的 aiReady()，
+   复制了 ai-guide 的 getAIProvider 探测；现在统一调 ai-guide 的 isAiReady()。 */
 
 class QuizPracticePanel {
   private app: App;
@@ -163,13 +165,14 @@ class QuizPracticePanel {
   private async renderSetup(): Promise<void> {
     // E5：重建前记录面板内焦点控件（innerHTML 重建会丢焦点），渲染后还原到同位控件
     const focusKey = this.captureFocusKey();
-    const count = await this.probeBankCount();
+    const [count, ready] = await Promise.all([this.probeBankCount(), isAiReady()]);
     setMarkup(this.content, quizPracticeSetupHtml({
       scope: this.state.scope,
       batch: this.state.batch,
       folders: this.state.folders,
       notePath: this.state.notePath,
       bankCount: count,
+      aiReady: ready,
     }));
     mountIcons(this.content);
     this.bindSetup();

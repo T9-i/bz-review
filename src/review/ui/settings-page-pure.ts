@@ -84,6 +84,9 @@ export interface SummarySource {
   reviewRThreshold?: number;
   reviewWatchedFolders?: string[];
   aiProvider?: string;
+  /** 当前服务商的显示名（P16：组头摘要显示 DeepSeek 而不是落盘 id deepseek；
+   *  由页面层从 provider 注册表取，pure 模块不 import obsidian / 注册表） */
+  aiProviderLabel?: string;
 }
 
 /** 强调色档位的短名（摘要用；与界面组的分段按钮同一套词） */
@@ -145,7 +148,8 @@ export function groupSummary(name: string, s: SummarySource): string {
       return t('settings.fold.sum.folders', { n: String(n) });
     }
     case 'AI':
-      return s.aiProvider ? String(s.aiProvider) : t('settings.fold.sum.unset');
+      /* P16：摘要用 provider 的显示名；页面没传显示名时退回 id（老调用/测试兼容） */
+      return s.aiProviderLabel || (s.aiProvider ? String(s.aiProvider) : t('settings.fold.sum.unset'));
     default:
       return '';
   }

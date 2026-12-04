@@ -178,7 +178,8 @@
 @media (max-width: 768px) {
   .bzrv-overlay-popup.bzrv-sup-modal {
     top: auto;
-    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    /* S7（2026-12-04）：安全区变量优先 + env 兜底双写 */
+    bottom: calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
     left: 12px;
     right: 12px;
     transform: none;

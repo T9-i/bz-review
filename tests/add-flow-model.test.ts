@@ -138,7 +138,9 @@ describe('入库结果话术', () => {
   });
 
   it('混合结果一条话说清', () => {
-    expect(addSummaryText({ added: 2, exists: 1, notFound: 1 })).toBe('已加入 2 条，1 条本来就在计划里，1 条找不到');
+    /* 2026-12-04（C18）：分隔符统一走 add-flow-model 的 listSep（中文顿号），
+       不再在每个文件里内联「，」/「, 」——断言同步为顿号。 */
+    expect(addSummaryText({ added: 2, exists: 1, notFound: 1 })).toBe('已加入 2 条、1 条本来就在计划里、1 条找不到');
   });
 
   it('超额单独说，不混进「找不到」', () => {

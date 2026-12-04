@@ -27,10 +27,11 @@
 }
 .bzs-chgn-mini-stat svg{width:14px;height:14px;flex:none;color:var(--chg-accent)}
 .bzs-chgn-mini-stat.reward svg{color:#d62f6c}
-.bzs-chgn-mini-stat.sponsor svg{color:#a9763f}
+/* S4（2026-12-04）：赞助/路线图原写死铜色 #a9763f，切黛蓝/苔青后不跟随；改强调色 token */
+.bzs-chgn-mini-stat.sponsor svg{color:var(--bzrv-accent)}
 .bzs-chgn-mini-stat b{font-family:var(--chg-mono);font-size:13px;font-weight:700;color:var(--chg-accent)}
 .bzs-chgn-mini-stat.reward b{color:#d62f6c}
-.bzs-chgn-mini-stat.sponsor b{color:#a9763f}
+.bzs-chgn-mini-stat.sponsor b{color:var(--bzrv-accent)}
 .bzs-chgn-mini-chev{font-style:normal;font-size:12px;line-height:1;color:var(--chg-ink-3);margin-left:1px}
 .bzs-chgn-mini-stat:hover{background:var(--chg-accent-soft);border-color:color-mix(in srgb,var(--chg-accent) 40%,transparent)}
 .bzs-chgn-mini-stat:hover .bzs-chgn-mini-chev{color:var(--chg-accent)}
@@ -41,7 +42,7 @@
 .bzs-chgn-toolbtn:hover{background:var(--chg-accent-soft);border-color:color-mix(in srgb,var(--chg-accent) 35%,transparent)}
 .bzs-chgn-toolbtn.on{background:var(--chg-accent-soft);border-color:color-mix(in srgb,var(--chg-accent) 45%,transparent);color:var(--chg-accent)}
 .bzs-chgn-toolbtn svg{width:15px;height:15px}
-.bzs-chgn-rm-roadmap svg{color:#a9763f}
+.bzs-chgn-rm-roadmap svg{color:var(--bzrv-accent)}
 .bzs-chgn-rm-feature svg{color:#2f9e6e}
 .bzs-chgn-rm-bug svg{color:#d64545}
 .bzs-chgn-tooln{font-family:var(--chg-mono);font-size:9px;font-weight:700;line-height:1;padding:1px 5px;border-radius:999px;background:color-mix(in srgb,var(--chg-ink-3) 14%,transparent);color:var(--chg-ink-3)}

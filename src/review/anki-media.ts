@@ -126,10 +126,16 @@ export interface AnkiMediaPlan {
 
 /**
  * 按文件名配对，产出落盘计划。纯函数：不读盘、不写盘、不碰 DOM。
+ *
+ * C17：配对时校验扩展名类型——图片引用只接受图片文件、音频引用只接受音频文件。
+ * 用户补选时误选同名的非媒体文件（比如 `x.png` 的引用配上了同名 `.txt`）不会
+ * 再被写进库并指给卡片；认不出类型的引用（无扩展名等）保持旧的按名配对行为。
  */
 export function planAnkiMedia(input: AnkiMediaPlanInput): AnkiMediaPlan {
   const dir = String(input.dir ?? '').replace(/\/+$/, '');
   const taken = new Set(input.occupied.map((p) => String(p).toLowerCase()));
+  const kindOf = (name: string): 'image' | 'audio' | null =>
+    isImageName(name) ? 'image' : isAudioName(name) ? 'audio' : null;
   const byLower = new Map<string, number[]>();
   input.selectedNames.forEach((n, i) => {
     const key = mediaBaseName(n).toLowerCase();
@@ -171,13 +177,18 @@ export function planAnkiMedia(input: AnkiMediaPlanInput): AnkiMediaPlan {
     const name = mediaBaseName(ref);
     const key = name.toLowerCase();
     const candidates = byLower.get(key) ?? [];
-    if (!candidates.length) {
+    /* C17：按引用类型过滤候选文件（图片↔图片、音频↔音频）；认不出引用类型时不过滤 */
+    const refKind = kindOf(name);
+    const pool = refKind
+      ? candidates.filter((i) => kindOf(input.selectedNames[i] ?? '') === refKind)
+      : candidates;
+    if (!pool.length) {
       missing.push(name);
       continue;
     }
     /* 同名文件可能有好几个（不同目录选来的）：按引用顺序轮转，前几个引用各用一份 */
     const pos = cursor.get(key) ?? 0;
-    const target = allocate(candidates[pos % candidates.length]);
+    const target = allocate(pool[pos % pool.length]);
     cursor.set(key, pos + 1);
     matched.set(name, target);
   }

@@ -125,6 +125,24 @@ export class ReviewGateRejected extends Error {
   }
 }
 
+/**
+ * P2：批量出题失败的人话原因（网络 / 超时 / 返回不是 JSON / 其它）。
+ *
+ * 原来的 ensureBatch catch 把错误吞成 `{}`，冲刺页只能写「AI 没配好或笔记太短」——
+ * 断网、空闲超时、模型返回的不是 JSON 全都看不出来。这里按错误类型/文案归一，
+ * 认不出的直接把原文透出去（`API 401` 这类服务端文案本身就是给人看的）。
+ */
+function batchFailReasonOf(e: unknown): string {
+  const msg = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
+  if (e instanceof Error && e.name === 'TimeoutError') return t('quiz.fail.timeout');
+  if (/timeout|timed out|超时/i.test(msg)) return t('quiz.fail.timeout');
+  if (/network|failed to fetch|fetch failed|networkerror|ENOTFOUND|ECONN|ETIMEDOUT|\bCORS\b|网络/i.test(msg)) {
+    return t('quiz.fail.network');
+  }
+  if (/JSON|noJson|parse|解析/i.test(msg)) return t('quiz.fail.json');
+  return msg || t('ai.error.unknown');
+}
+
 export const reviewApp = {
   checkInterval: null as number | null,
   dataManager: null as ReviewDataManager | null,
@@ -577,8 +595,10 @@ export const reviewApp = {
       return;
     }
     const { uiManager } = await import('./index');
-    if (uiManager?.inSprint) {
-      notice(t('app.roundInProgress'));
+    /* C6：划线卡会话也算「会话进行中」——不拦的话会走到 startCardRound 静默销毁
+       正在答的会话（含已填未交卷的答案）。 */
+    if (uiManager?.inSprint || uiManager?.inCardSession) {
+      notice(uiManager.inCardSession ? t('app.cardRoundInProgress') : t('app.sprintInProgress'));
       return;
     }
     const app = getApp();
@@ -609,8 +629,10 @@ export const reviewApp = {
    */
   async startRoundSprint(opts: { force?: boolean } = {}): Promise<void> {
     const { uiManager } = await import('./index');
-    if (uiManager?.inSprint) {
-      notice(t('app.sprintInProgress'));
+    /* C6：卡片会话进行中也拦——原来只判 sprint，用户刚做完卡片自动接笔记那一段
+       被并发点「开始本轮」会静默销毁正在答的卡片会话。 */
+    if (uiManager?.inSprint || uiManager?.inCardSession) {
+      notice(uiManager.inCardSession ? t('app.cardRoundInProgress') : t('app.sprintInProgress'));
       return;
     }
     /* 暂停着还点「开始本轮」= 接着上一轮走。重开一轮会把断点白扔掉，用户看到的是
@@ -769,13 +791,20 @@ export const reviewApp = {
     // （进 session 即出界面 + loading，不在进 session 前同步干等 AI）
     let batchStarted = false;
     let batchMap: Record<string, QuizQuestion[]> | null = null;
+    /** 批量整体失败（不是「某篇没出题」）：只有这种情况才降级逐篇重生成 */
+    let batchFailed = false;
     const ensureBatch = async (): Promise<void> => {
       if (batchStarted) return;
       batchStarted = true;
       try {
         batchMap = await this.batchGenerateQuestions(items);
-      } catch {
+      } catch (e: unknown) {
+        batchFailed = true;
         batchMap = {};
+        /* P2：不再吞错——把真实原因（网络 / 超时 / 返回不是 JSON）说给用户听；
+           fetchQuestions 随后会降级逐篇生成，不会整轮 0 篇。 */
+        console.warn('[bz-review] batchGenerateQuestions failed:', e);
+        notice(t('app.batchQuizFailed', { reason: batchFailReasonOf(e) }), 'warning');
       }
     };
     await uiManager.startSprint({
@@ -796,6 +825,12 @@ export const reviewApp = {
           const mapped = batchMap?.[item.filePath];
           if (mapped && mapped.length) {
             return mapped;
+          }
+          /* P2：批量整体失败 → 降级单篇重新生成（原来直接 return null，整轮 0 篇）。
+             批量成功但这一篇本身没出题（笔记太短等）就不再多打一次模型，照旧跳过。 */
+          if (batchFailed) {
+            const fresh = await this.regenerateQuestions(item.filePath);
+            return fresh.length ? fresh : null;
           }
           return null; // 本篇生成失败/空 → 跳过（runNext 已有空题跳过语义）
         }

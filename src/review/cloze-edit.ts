@@ -213,13 +213,25 @@ export function addSpan(
 
   const pieces = rawPieces.flatMap((piece) => splitByLine(p, piece.start, piece.end));
   if (!pieces.length) {
-    return { action: 'removed', spans: removeRangeFromSpans(list, s, e), count: hits.length || 1 };
-  }
-  if (pieces.some((piece) => piece.end - piece.start > MAX_SPAN)) {
-    return { action: 'rejected', spans: list, reason: 'tooLong' };
+    /* 体检 C11：选区只盖住已有空位的一部分时，原来按区间切开会把空位从中间
+       切成两个半截词的空（复习时两边都只能答一半）。这里整段命中即整段还原。 */
+    return { action: 'removed', spans: list.filter((b) => !hits.includes(b)), count: hits.length || 1 };
   }
 
-  const next = mergeAdjacentSpans(p, [...list, ...pieces]);
+  /* 体检 C2：新增空位只在彼此之间合并，不与已有空位合并——混合选区（旧空位 +
+     新补空位）首尾相接时，原来会把旧答案和新挖的字拼成一个长答案，复习时
+     那个空不可能答对。点词挖空（没命中已有空位）仍保留「相邻两词并成一个空」的
+     交互，所以只在 hits 命中时切断合并。 */
+  const added = mergeAdjacentSpans(p, pieces);
+  const next = hits.length
+    ? normalizeSpans(p, [...list, ...added])
+    : mergeAdjacentSpans(p, [...list, ...added]);
+  /* 体检 C12：MAX_SPAN 要在合并之后验——两个各自不超长的片段合并后可能远超
+     30 字（旧空位 29 字 + 新挖 30 字），原来只查合并前，硬规则被绕过。
+     只查覆盖本次选区的空位：历史数据里本来就超长的空位不该挡住别处的编辑。 */
+  if (next.some((sp) => sp.start < e && sp.end > s && sp.end - sp.start > MAX_SPAN)) {
+    return { action: 'rejected', spans: list, reason: 'tooLong' };
+  }
   if (visibleLength(p, next) < MIN_VISIBLE) {
     return { action: 'rejected', spans: list, reason: 'visible' };
   }

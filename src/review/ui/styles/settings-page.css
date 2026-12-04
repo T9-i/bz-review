@@ -34,33 +34,25 @@
   overflow: visible;
 }
 
-body.theme-dark .bzrv-settings-content.bzs-set-page {
-  --bzsp-bg: #1b1b21;
-  --bzsp-bg-2: #23232b;
-  --bzsp-sunken: #191920;
-  --bzsp-surface: #23232b;
-  --bzsp-line: rgba(255, 255, 255, .11);
-  --bzsp-line-2: rgba(255, 255, 255, .19);
-  --bzsp-t1: #ececf0;
-  --bzsp-t2: #a2a2ad;
-  --bzsp-t3: #71717d;
-  /* 交互色必须跟着插件的强调色档位走（body[data-bzaccent]），不是宿主主题色；
-     这一层以前单开了一条宿主 accent 的线，导致换色后整页不动。 */
-  --bzsp-accent: var(--bzrv-accent, #c8a464);
+/* S5（2026-12-04）：颜色统一消费全局 --bzrv-* token。本页原先单开 --bzsp 明暗两套
+   色值（暗底 #1b1b21 / 米白 #faf8f2），与插件其余页面互不一致；现在只做语义映射，
+   明暗跟随 tokens.css，不再逐主题抄两份。保留的例外只有 --bzsp-sheen（白色高光叠层，
+   全局无对应 token）与字体族 --bzsp-ui/--bzsp-serif（版式字体，不是色板）。 */
+.bzrv-settings-content.bzs-set-page {
+  --bzsp-bg: var(--bzrv-surface-1);
+  --bzsp-bg-2: var(--bzrv-surface-2);
+  --bzsp-sunken: var(--bzrv-surface-0);
+  --bzsp-surface: var(--bzrv-surface-2);
+  --bzsp-line: var(--bzrv-border);
+  --bzsp-line-2: var(--bzrv-border-strong);
+  --bzsp-t1: var(--bzrv-text-1);
+  --bzsp-t2: var(--bzrv-text-2);
+  --bzsp-t3: var(--bzrv-text-3);
+  --bzsp-accent: var(--bzrv-accent);
   --bzsp-sheen: rgba(255, 255, 255, .04);
 }
-
 body.theme-light .bzrv-settings-content.bzs-set-page {
-  --bzsp-bg: #faf8f2;
-  --bzsp-bg-2: #fff;
-  --bzsp-sunken: #f3f1ea;
-  --bzsp-surface: #fff;
-  --bzsp-line: rgba(23, 21, 18, .11);
-  --bzsp-line-2: rgba(23, 21, 18, .2);
-  --bzsp-t1: #16140f;
-  --bzsp-t2: #5c564b;
-  --bzsp-t3: #918a79;
-  --bzsp-accent: var(--bzrv-accent, #9a7434);
+  /* 亮色高光：全局无对应 token，例外保留 */
   --bzsp-sheen: rgba(255, 255, 255, .7);
 }
 
@@ -240,9 +232,10 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   }
 }
 
-/* 窄屏兜底：容器查询之外，视口窄时也不让整页贴边（手机 / 分栏） */
+/* 窄屏兜底：容器查询之外，视口窄时也不让整页贴边（手机 / 分栏）
+   S7（报告外同型补齐）：安全区变量优先 + env 兜底双写 */
 @media (max-width: 820px) {
-  .bzrv-settings-content.bzs-set-page { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+  .bzrv-settings-content.bzs-set-page { padding-bottom: calc(140px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
 }
 
 @media (max-width: 520px) {

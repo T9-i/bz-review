@@ -28,6 +28,13 @@ export function cardTitleOf(card: ReviewCard): string {
   const mode = card?.mode;
   const q = card.qa?.q ?? '';
   if (q.trim()) return shortTitle(q);
+  /* 挖空卡：直接读卡上的挖空句，把 {{n}} 换成 ___ 当标题。
+     老卡的 displayTitle 是 2026-12-04 之前写的（空位被整个删掉，列表里只剩
+     顿号，体检 P3），内容就在卡上，不必等重新生成——每次加载现算一遍。 */
+  const clozeText = String(card?.cloze?.text ?? '');
+  if (mode === 'cloze' && clozeText.trim()) {
+    return shortTitle(clozeText.replace(/\{\{\d+\}\}/g, '___'));
+  }
   const explicit = shortTitle(card?.displayTitle ?? '');
   if (explicit) return explicit;
   const book = String(card?.bookTitle ?? '').trim();

@@ -2190,30 +2190,10 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
 }
 .bzrv-fab:active { transform: scale(0.96); }
 
-/* ── 工具提示 [data-tip]（纯 CSS hover） ── */
-[data-tip] { position: relative; }
-[data-tip]::after {
-  content: attr(data-tip);
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--bzrv-surface-4);
-  border: 1px solid var(--bzrv-border);
-  box-shadow: var(--bzrv-shadow-sm);
-  color: var(--bzrv-text-1);
-  font-size: var(--bzrv-font-caption);
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--bzrv-dur-fast) ease;
-  z-index: 80;
-}@media (hover: hover) {
-
-[data-tip]:hover::after { opacity: 1; }
-}
+/* 2026-12-04（S1）：原来这里用 [data-tip] + ::after 做纯 CSS 悬停气泡——
+   绕开了「禁止悬停气泡属性」的禁令，而且 @media (hover:hover) 下触屏永远看不到。
+   已整体删除；说明改由 analysis 的点击/聚焦委托写进可见的 .ra-hintbar（aria-live）。
+   禁止再引入 data-tip：scripts/check-tooltip-attrs.mjs 会拦。 */
 
 /* ── 多选下拉 .bzrv-multiselect ── */
 .bzrv-multiselect {

@@ -9,6 +9,8 @@
  */
 import { parseBackup } from './backup';
 import { parseReviewFile } from './store-format';
+import { formatUtcStampLocal } from './format-date';
+import { t } from '../i18n/strings';
 
 export type RestoreSource = 'snapshot' | 'backup';
 
@@ -39,12 +41,15 @@ export function sourceOf(name: string): RestoreSource | null {
   return null;
 }
 
-/** 把时间戳显示成人话（UTC，与命名口径一致，避免换时区多出一份「同一天」） */
-export function formatRestoreTime(stamp: string): string {
-  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(stamp);
-  if (!m) return stamp;
-  const [, y, mo, d, h, mi, s] = m;
-  return `${y}-${mo}-${d} ${h}:${mi}:${s} UTC`;
+/**
+ * 把时间戳显示成人话。
+ *
+ * P10：文件名里的戳是 UTC，但界面以前直接标 UTC——国内凌晨备份会显示成前一天，
+ * 用户容易认错。现在显示**本地**时间并标「本地」；UTC 只保留在文件名 / 导出文本里。
+ * `now` 可注入（跨年补年份依赖它），测试用固定值保证与机器时区/日期无关。
+ */
+export function formatRestoreTime(stamp: string, now: Date = new Date()): string {
+  return formatUtcStampLocal(stamp, now);
 }
 
 /** 清单按时间倒序（新的在前）；同一秒快照在前 */
@@ -71,9 +76,10 @@ export function countRestoreRaw(raw: string): number | null {
   return p.ok ? p.items.length : null;
 }
 
-/** 一条恢复点的人话描述（弹窗每行主文案） */
-export function describeRestorePoint(p: RestorePoint): string {
-  const kind = p.source === 'snapshot' ? '自动快照' : '手动备份';
-  const count = p.count === null ? '条数未知' : `${p.count} 条`;
-  return `${formatRestoreTime(p.stamp)} · ${kind} · ${count}`;
+/** 一条恢复点的人话描述（弹窗每行主文案）。
+ *  S2：来源 / 条数 / 本地标记都走 t()，英文界面不再漏中文；P10：时间已经是本地口径。 */
+export function describeRestorePoint(p: RestorePoint, now: Date = new Date()): string {
+  const kind = p.source === 'snapshot' ? t('backup.kindSnapshot') : t('backup.kindManual');
+  const count = p.count === null ? t('backup.countUnknown') : t('backup.countItems', { n: p.count });
+  return `${t('backup.localTime', { time: formatRestoreTime(p.stamp, now) })} · ${kind} · ${count}`;
 }

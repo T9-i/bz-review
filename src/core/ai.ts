@@ -807,6 +807,27 @@ function timeoutError(idleMs: number = AI_IDLE_TIMEOUT_MS): Error {
 }
 
 /**
+ * 流式请求失败后能不能换 requestUrl 非流式通道兜底重发（C15）。
+ *
+ * 只有「请求根本没拿到可用响应」的失败才值得重发：fetch 网络层报错
+ * （Electron/Chromium 抛 TypeError: Failed to fetch / NetworkError）、CORS、
+ * 空闲超时（TimeoutError）。服务端已经明确回话的——HTTP 4xx/5xx（密钥错、
+ * 429 限流、审核拒绝）与 SSE 内联错误——重发只会把同一条失败请求发两遍，
+ * 两个错误信息还会被拼成一句难读的长文案，一律原样抛出。
+ */
+function isRetriableStreamError(e: unknown): boolean {
+  if (!(e instanceof Error)) return false;
+  if (e.name === 'TimeoutError') return true;
+  if (e.name === 'AbortError') return false;
+  /* HTTP 状态码错误（`API 401` / `API 500`）与内联错误：服务端已回话，不重发 */
+  if (/^API \d{3}/.test(e.message.trim())) return false;
+  if (e instanceof TypeError) return true; // fetch 网络层 / CORS 失败
+  return /failed to fetch|network ?error|load failed|fetch failed|\bcors\b|econnrefused|econnreset|enotfound|etimedout|err_(internet|network|connection)/i.test(
+    e.message,
+  );
+}
+
+/**
  * 本次请求的空闲超时：带图请求放宽到 180s。
  * 图片走 base64 塞在请求体里，可达数 MB——上行慢时「建连不回包」的等待远超 60s，
  * 用默认阈值会把正常上传误判成超时（它还算 TimeoutError，会再走一次 requestUrl 重发，等于白传两遍）。
@@ -1244,6 +1265,9 @@ export class AIService {
       return content;
     } catch (streamError: unknown) {
       if (signal?.aborted) throw streamError; // 用户取消：不再走 requestUrl 兜底
+      /* C15：只有网络 / 超时类失败才换通道重发；4xx/5xx、密钥错、审核拒绝、
+         SSE 内联错误属于服务端已明确回话，重发等于把同一条失败请求发两遍。 */
+      if (!isRetriableStreamError(streamError)) throw streamError;
       // fetch 失败（CORS/网络）→ requestUrl 非流式兜底
       try {
         const content = await chatNonStream(provider, body, signal);

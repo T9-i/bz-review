@@ -4,10 +4,10 @@
    版式照 bz 插件的更新日志小窗：桌面 214px 版本时间轴 + 右侧单版正文，
    手机不设版本栏、整篇文档流。两端是同一份 DOM，靠这里的媒体查询切换。
 
-   作用域：弹窗挂在 body 上（uiModal），**不在 .bzs-shell 里**，所以颜色
-   不能吃壳层的 --t1 / --copper 那套（只定义在 .bzs-shell 内）。这里在
-   .bzs-chgn 上立一组 --chg-* 局部令牌，直接读宿主的主题变量——换主题、
-   切明暗都跟着走，也不会污染宿主。
+   作用域：弹窗挂在 body 上（uiModal），**不在 .bzs-shell 里**。这里在
+   .bzs-chgn 上立一组 --chg-* 局部令牌，但色值统一映射到插件全局 --bzrv-*
+   token（S5，2026-12-04：以前直接读宿主主题变量，自定义主题下弹窗会和
+   插件内其它页面两套色）。只保留 --chg-mono 字体栈，它不是色板。
 
    选择器一律以 .bzs- 开头：构建时壳层样式会被加 .bzs-shell 前缀，只有
    .bzs- 开头的选择器会原样保留（见 esbuild.config.mjs 的 scopeShellStyles）。
@@ -30,16 +30,16 @@
 /* 局部令牌 + 基础字体（弹窗不在 .bzs-shell 里，这一层自己给） */
 .bzs-chgn,
 .bzs-chgn-m {
-  /* 与支持作者弹窗同一口径：直接吃全局 --bzrv-accent（档位属性在 body 上，弹窗继承），
-     --bzs-accent 只作旧路径兜底——两个弹窗挨着打开时不能一个铜一个紫。 */
-  --chg-accent: var(--bzrv-accent, var(--bzs-accent, #9a7434));
+  /* S5（2026-12-04）：局部色板只做语义映射，色值统一吃全局 --bzrv-* token，
+     明暗跟随 tokens.css；--chg-mono 是等宽字体栈，不属色板，保留。 */
+  --chg-accent: var(--bzrv-accent);
   --chg-accent-soft: color-mix(in srgb, var(--chg-accent) 12%, transparent);
-  --chg-panel: var(--background-primary, #ffffff);
-  --chg-ink: var(--text-normal, #1f1f23);
-  --chg-ink-2: var(--text-muted, #5a5a63);
-  --chg-ink-3: var(--text-faint, #93939c);
-  --chg-line: var(--background-modifier-border, rgba(0, 0, 0, 0.1));
-  --chg-line-soft: color-mix(in srgb, var(--background-modifier-border, rgba(0, 0, 0, 0.1)) 55%, transparent);
+  --chg-panel: var(--bzrv-surface-3);
+  --chg-ink: var(--bzrv-text-1);
+  --chg-ink-2: var(--bzrv-text-2);
+  --chg-ink-3: var(--bzrv-text-3);
+  --chg-line: var(--bzrv-border);
+  --chg-line-soft: color-mix(in srgb, var(--bzrv-border) 55%, transparent);
   --chg-mono: "Cascadia Code", Consolas, monospace;
 
   font-family: var(--font-interface);
@@ -657,7 +657,6 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    font-size: 14px;
     font-weight: 600;
     color: var(--chg-ink);
   }
@@ -684,7 +683,8 @@
     overflow-y: auto;
     /* 底距让给右下角浮条：条高 54 + 离底(20+max(16,安全区)) + 余量 8。
        旧值 96 按「条高52+离地36」估的，漏了安全区，iOS 上最后一段被浮条压住。 */
-    padding: 18px 22px calc(82px + max(16px, env(safe-area-inset-bottom, 0px)));
+    /* S7：安全区变量优先 + env 兜底双写 */
+    padding: 18px 22px calc(82px + max(16px, var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
     scrollbar-width: none;
   }
 
@@ -707,7 +707,6 @@
 
   .bzs-chgn-mver {
     font-family: var(--chg-mono);
-    font-size: 19px;
     font-weight: 700;
     line-height: 1.2;
     letter-spacing: -0.01em;
@@ -717,7 +716,6 @@
   .bzs-chgn-mcur {
     padding: 3px 8px;
     border-radius: 999px;
-    font-size: 11px;
     line-height: 1;
     color: var(--chg-accent);
     background: var(--chg-accent-soft);
@@ -726,7 +724,6 @@
   .bzs-chgn-mdate {
     margin-left: auto;
     font-family: var(--chg-mono);
-    font-size: 12px;
     color: var(--chg-ink-3);
   }
 
@@ -740,7 +737,6 @@
     gap: 7px;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--chg-line);
-    font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.04em;
     color: var(--chg-ink-2);
@@ -756,7 +752,6 @@
   .bzs-chgn-mcnt {
     margin-left: auto;
     font-family: var(--chg-mono);
-    font-size: 11px;
     letter-spacing: 0.04em;
     color: var(--chg-ink-3);
   }
@@ -776,7 +771,6 @@
     flex: none;
     width: 70px;
     padding-top: 1px;
-    font-size: 13px;
     line-height: 1.5;
     color: var(--chg-ink-2);
     /* 「Reader 联动」等长标签折成两行，不再截成「Reader 联…」；列宽不动 */
@@ -787,7 +781,6 @@
   .bzs-chgn-mtxt {
     flex: 1;
     min-width: 0;
-    font-size: 14px;
     line-height: 1.65;
     color: var(--chg-ink);
   }
@@ -799,7 +792,7 @@
   .bzs-chgn-mtools {
     position: absolute;
     right: 16px;
-    bottom: calc(20px + max(16px, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(20px + max(16px, var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
     z-index: 5;
     display: flex;
     align-items: center;
@@ -839,7 +832,6 @@
     height: 40px;
     gap: 7px;
     padding: 0 14px;
-    font-size: 12.5px;
     border-radius: 10px;
   }
 
@@ -851,7 +843,9 @@
     height: 16px;
   }
 
-  /* 手机档字号：标题 16 / 版本 21 / 正文 15 / 元信息 12–13 */
+  /* 手机档字号：标题 16 / 版本 21 / 正文 15 / 元信息 12–13。
+     S6（2026-12-04）：字号只在这里定——上面各条规则里原来的 px 字号已被本段覆盖，
+     属于死声明，已删；以后加字号改这里，别在上面再写一份。 */
   .bzs-chgn-mtitle { font-size: var(--bzrv-font-body); }
   .bzs-chgn-mver { font-size: var(--bzrv-font-title); }
   .bzs-chgn-mcur,

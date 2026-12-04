@@ -18,9 +18,9 @@ import { dateKey } from '../stats';
 import { maturityLevel } from '../render';
 import { t } from '../../i18n/strings';
 
-/** 评级四档键序（忘了→简单；ratingDist/lastDiffDist 统一按此序出幕） */
+/** 评级四档键序（忘了→简单；ratingDist/lastDiffDist 统一按此序出幕）。
+ *  评级中文名一律走 i18n ratingName()，这里不再留第二套中文常量（S10）。 */
 export const RA_RATING_ORDER = ['again', 'hard', 'good', 'easy'] as const;
-export const RA_RATING_NAMES: Record<string, string> = { again: '忘了', hard: '困难', good: '一般', easy: '简单' };
 
 /** 单条在册笔记的「忆炭」（一条炭火 = 一份记忆的当前状态） */
 export interface RaEmber {

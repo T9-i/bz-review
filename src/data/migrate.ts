@@ -8,10 +8,9 @@
  * 绝不会把 bz 那边已经攒了几个月的数据改坏。
  */
 import type { App } from 'obsidian';
-import { jsonFileStore, storageFile } from '../core/storage';
+import { jsonFileStore, normalizeStorageDir, storageFile } from '../core/storage';
 import { parseBzReviewJson } from './migrate-parse';
 import { FREE_ITEM_LIMIT } from './entitlement';
-import { DEFAULT_REVIEW_DIR } from '../core/storage-dir';
 
 /** 复习域自己产出的数据文件（换数据目录时要跟着走） */
 export const REVIEW_DATA_FILES = ['review.json', 'review-quiz.json', 'review-fit.json'] as const;
@@ -152,7 +151,9 @@ export interface MigrateResult {
 }
 
 export async function migrateFromBz(app: App, settings: BzSettings): Promise<MigrateResult> {
-  const dstPath = storageFile('review.json', (settings.storagePath || DEFAULT_REVIEW_DIR).trim());
+  /* 目标路径与插件读盘同口径：storagePath 误配成 x/review.json 时归一成 x，
+     否则会写成 x/review.json/review.json 而读盘看的是 x/review.json（C16）。 */
+  const dstPath = storageFile('review.json', normalizeStorageDir(settings.storagePath));
 
   const exists = async (p: string): Promise<boolean> => {
     try {

@@ -24,6 +24,7 @@ import { copyReviewGroupId } from './group-bridge';
 import { aboutBarHtml, foldHeadHtml, GROUP_ICONS, GROUP_IDS, groupSummary, orderGroups, pluginGroupHtml, type ReaderPluginState } from './settings-page-pure';
 import { setHtml } from './set-html';
 import { isChinesePurchase, t, type MsgKey } from '../../i18n';
+import { getProviderDescriptor, providerLabelOf } from '../../core/ai';
 import type { ReviewDataManager } from '../data';
 
 /** 分组名：schema 里的 name 是内部标识（GROUP_ORDER / 权重 / 锚点都按它走），
@@ -138,11 +139,16 @@ function readerPluginStateOf(s: ReaderInstallState): ReaderPluginState {
  */
 const FOLD_OPEN = new Set<string>();
 
-/** 组内可数的设置行（纯操作行不计，与 reader 的 rows 口径一致） */
+/** 组内可数的设置行。
+ *
+ * 纯操作行（如「添加监听文件夹」按钮行）与 reader 的 rows 口径一致，默认不计；
+ * 但如果一组里**只有**操作行（P15：「导入」组只剩一颗「从 Anki 导入」按钮），
+ * 再排除就会在组头显示「0 项」——组里明明有东西。这种退化情况把操作行也计入。
+ */
 function countRows(root: HTMLElement): number {
-  return [...root.querySelectorAll('.setting-item')].filter(
-    (el) => !el.classList.contains('bz-setting-action-row'),
-  ).length;
+  const items = [...root.querySelectorAll<HTMLElement>('.setting-item')];
+  const settings = items.filter((el) => !el.classList.contains('bz-setting-action-row'));
+  return settings.length > 0 ? settings.length : items.length;
 }
 
 /** 展开 / 收起一组；状态同步进 FOLD_OPEN，重绘后还在 */
@@ -217,9 +223,18 @@ export async function renderReviewSettingsPage(
   folds.className = 'bzs-set-folds';
   container.appendChild(folds);
 
-  /* 摘要：授权组读授权结论，其余组读设置快照（每次调用都读最新值） */
-  const summaryOf = (name: string): string =>
-    name === '授权' ? licenseTierText() : groupSummary(name, tryGetSettings());
+  /* 摘要：授权组读授权结论，其余组读设置快照（每次调用都读最新值）。
+     P16：AI 组摘要显示服务商的**显示名**（DeepSeek），不是落盘的 id（deepseek）。 */
+  const summaryOf = (name: string): string => {
+    if (name === '授权') return licenseTierText();
+    const settings = tryGetSettings();
+    if (!settings) return groupSummary(name, {});
+    if (name !== 'AI' || !settings.aiProvider) return groupSummary(name, settings);
+    return groupSummary(name, {
+      ...settings,
+      aiProviderLabel: providerLabelOf(getProviderDescriptor(settings.aiProvider)),
+    });
+  };
 
   const groups = Array.from(stage.children) as HTMLElement[];
   groups.forEach((g, i) => {
@@ -420,9 +435,7 @@ export async function renderReviewSettingsPage(
             const ok = await enableReaderPlugin(deps.app);
             await refreshPluginGroup();
             notice(
-              ok
-                ? 'bz reader 已启用，回到空态再点「从 bz reader 加入复习」即可'
-                : '没能自动启用：到第三方插件里把 bz reader 打开',
+              ok ? t('plugin.enableOk') : t('plugin.enableFailed'),
               ok ? 'success' : 'warning'
             );
           })();

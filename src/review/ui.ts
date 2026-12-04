@@ -68,6 +68,7 @@ import { STATS_TAB_STORAGE_KEY, statsTabOf, type StatsTab } from './stats-tabs';
 /** 管理页布局偏好（按库隔离）；只影响排列，不影响筛选与数据。 */
 const MGR_LAYOUT_STORAGE_KEY = 'bzrv.manager.layout';
 import { t } from '../i18n';
+import { formatLocalDayOf } from './format-date';
 import { applyFilter, collectFacets, describeFilter, isEmptyFilter, type ItemFilter } from './deck';
 import { removeNote as planRemoveNote, removeCard as planRemoveCard } from './plan-ops';
 import { bookSummariesOf } from './book-summary';
@@ -86,7 +87,7 @@ import { SprintSession } from './sprint';
 import type { SprintMode } from './sprint';
 import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
-import { cardModeOf, cardQuizRatioOf } from './card-ai';
+import { cardModeOf, cardQuizRatioOf, modeOfCard } from './card-ai';
 import { openCardEditor } from './card-edit';
 import { guardNativeMenuEscape, openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
 import { getCardQuiz } from './card-quiz-store';
@@ -237,6 +238,8 @@ export class UIManager {
   private cardSession: CardSession | null = null;
   /** 冲刺入口 in-flight 防抖（双击/并发触发只放行一次，防双开会话双倍 AI 调用） */
   private sprintStarting = false;
+  /** 卡片会话建立中的 in-flight 防抖（C7：多个 await 后才建会话，双击/命令并发会交错建两个） */
+  private cardRoundStarting = false;
   showArchived = false;
   /** 已移出条目缓存（每次 refreshPanel 一起读，页与底栏入口共用这一份） */
   private trashEntries: TrashEntry[] = [];
@@ -278,6 +281,10 @@ export class UIManager {
   private escHandle: { unregister: () => void } | null = null;
   /** 「更多」菜单的 ESC 层句柄（比主面板层后注册，ESC 时优先收菜单） */
   private moreEscHandle: { unregister: () => void } | null = null;
+  /** 筛选区的 ESC 层句柄（P8：筛选展开时 ESC 先收筛选区，不关面板） */
+  private filterEscHandle: { unregister: () => void } | null = null;
+  /** 卡片会话的 ESC 层句柄（P8：会话中 ESC 退出会话回队列，不关整个面板） */
+  private cardSessionEscHandle: { unregister: () => void } | null = null;
   /** 「更多」下拉菜单当前打开的那份节点（null = 全关）。重绘/切页/ESC/点外部统一收起。 */
   private moreMenuEl: HTMLElement | null = null;
   /** 点外部关闭的 document 监听只挂一次（面板单例，重绘不重复挂） */
@@ -316,6 +323,11 @@ export class UIManager {
 
   get inSprint(): boolean {
     return !!this.sprint;
+  }
+
+  /** 划线卡会话是否进行中（C6：「开始本轮」/ 单条冲刺的拦截口径，别把正在答的会话销毁） */
+  get inCardSession(): boolean {
+    return !!this.cardSession;
   }
 
   /** 当前是否挂在 Obsidian 视图里（原生页模式）：决定遮罩、拖拽缩放、焦点圈闭是否参与 */
@@ -478,17 +490,43 @@ export class UIManager {
 
   private registerEscLayer(): void {
     if (this.escHandle) return;
-    // U5/C7：层 id 统一 `bz-<域>` 约定（原 'review-main' 无前缀）
+    /* P8：ESC 按层级排队（escManager 的 priority，数值越大越先处理）——
+       弹窗 / 下拉（默认 0）→「更多」菜单（0）→ 卡片会话（-600）→ 筛选区（-700）
+       → 面板本身（-1000）。面板垫底，无论谁先注册，ESC 都先收最上层的东西。 */
     this.escHandle = escManager.register('bzrv-review-main', {
       isVisible: () => this.isShown,
       close: () => this.hideMain(),
+      priority: -1000,
     });
     /* 「更多」菜单层后注册 → 排在数组末尾 → ESC 从后往前先判它：菜单开着时只收菜单、
        不关面板。顺序反了会一次 ESC 直接关掉面板（2026-11-20 真机测出来的坑）。 */
     this.moreEscHandle = escManager.register('bzrv-review-more-menu', {
       isVisible: () => !!this.moreMenuEl && !this.moreMenuEl.hidden,
       close: () => this.closeMoreMenu(),
+      priority: 0,
     });
+    this.filterEscHandle = escManager.register('bzrv-review-filter', {
+      isVisible: () => this.isShown && this.filterOpen && !this.showArchived,
+      close: () => {
+        this.filterOpen = false;
+        void this.refreshPanel();
+      },
+      priority: -700,
+    });
+    this.cardSessionEscHandle = escManager.register('bzrv-review-card-session', {
+      isVisible: () => this.isShown && !!this.cardSession,
+      close: () => this.exitCardSession(),
+      priority: -600,
+    });
+  }
+
+  /** ESC 退出卡片会话：回队列（与 CardSession 自己的 ESC 同语义，不接下一批） */
+  private exitCardSession(): void {
+    const session = this.cardSession;
+    if (!session) return;
+    this.cardSession = null;
+    session.destroy();
+    void this.showQueue();
   }
 
   // ================= 显示/隐藏 =================
@@ -596,6 +634,14 @@ export class UIManager {
       this.moreEscHandle.unregister();
       this.moreEscHandle = null;
     }
+    if (this.filterEscHandle) {
+      this.filterEscHandle.unregister();
+      this.filterEscHandle = null;
+    }
+    if (this.cardSessionEscHandle) {
+      this.cardSessionEscHandle.unregister();
+      this.cardSessionEscHandle = null;
+    }
     if (this.moreOutsideBound) {
       document.removeEventListener('click', this.onDocClickCloseMore, true);
       this.moreOutsideBound = false;
@@ -668,10 +714,15 @@ export class UIManager {
     /* 筛选只作用于列表（批 4b）：数据一条没少，只是不显示。
        「开始本轮」仍按到期走——筛选是查看工具，不该悄悄改变复习范围。 */
     const visible = applyFilter(items, this.filter);
+    /* P24：筛选是否为空只认 deck.isEmptyFilter 一套口径（tag 已纳入）。 */
     const filtering = !isEmptyFilter(this.filter);
     // 牌组下拉取全量（不是筛过的结果），否则选完一个牌组，别的牌组就从下拉里消失了
     const facets = collectFacets(items);
-    setMarkup(container, this.queueViewHtml(visible, [...facets.decks, ...facets.tags], now));
+    /* P24：牌组下拉由 render 出（只放牌组），标签拆成独立下拉——标签是另一个筛选
+       维度（ItemFilter.tag），不再混进「全部牌组」。render.ts 不在本组作用域，
+       这里按同一套 [data-fld] 约定在 DOM 后补一个标签下拉。 */
+    setMarkup(container, this.queueViewHtml(visible, facets.decks, now));
+    if (this.filterOpen && !this.showArchived) this.appendTagFilter(container, facets.tags);
     /* 「开始本轮」节点复用：面板刚打开那一两秒里队列常被再刷一次（样式落盘 / 逾期检查 /
        外层动作回调）。如果这次重绘正好落在按下与松开之间，旧按钮已经被换成新节点，
        click 事件（要求 down/up 落在同一元素）就整个丢掉——用户看到的是一次点了没反应。
@@ -749,7 +800,7 @@ export class UIManager {
     });
     if (focusKey) restoreFocusKey(container, focusKey);
     this.bindQueueEvents(container, visible);
-    this.attachQueueAutoLists(container, visible, [...facets.decks, ...facets.tags], now);
+    this.attachQueueAutoLists(container, visible, facets.decks, now);
     // 动效：仅首屏编排（boot 消费即熄）；刷新渲染静默（E6 滚位/焦点还原不受扰动）
     if (this.motionBootPending) {
       this.motionBootPending = false;
@@ -763,6 +814,32 @@ export class UIManager {
     this.autoLists = [];
   }
 
+  /**
+   * P24：在筛选行末尾补一个「标签」下拉。
+   *
+   * 牌组下拉由 render.ts 出（只放牌组）；标签是另一个筛选维度（ItemFilter.tag），
+   * 这里按同一套 `[data-fld]` 约定追加，事件沿用 bindQueueEvents 的统一绑定。
+   */
+  private appendTagFilter(container: HTMLElement, tags: string[]): void {
+    const row = container.querySelector<HTMLElement>('.bzrv-q-filter-row');
+    if (!row || row.querySelector('[data-fld="tag"]') || !tags.length) return;
+    const select = createEl('select');
+    select.className = 'bzrv-input';
+    select.dataset.fld = 'tag';
+    const all = createEl('option');
+    all.value = '';
+    all.textContent = t('filter.allTags');
+    select.appendChild(all);
+    for (const tag of tags.slice(0, 40)) {
+      const opt = createEl('option');
+      opt.value = tag;
+      opt.textContent = tag;
+      if (this.filter.tag === tag) opt.selected = true;
+      select.appendChild(opt);
+    }
+    row.appendChild(select);
+  }
+
   /** 队列卡片续画用的上下文：和首屏 queueViewHtml 保持同一份筛选/选择口径 */
   private queueCtx(decks: string[], now: number): QueueViewCtx {
     return {
@@ -771,6 +848,7 @@ export class UIManager {
       rThreshold: this.rThreshold(),
       w: this.wSource(),
       trashCount: this.trashCount,
+      /* 描述统一由 deck.describeFilter 出（P24：tag 已纳入，不再外面补） */
       filterText: describeFilter(this.filter),
       selectMode: this.selectMode,
       selected: this.selected,
@@ -1644,7 +1722,7 @@ export class UIManager {
               return;
             }
             await this.refreshPanel();
-            notifyUndo(t('mgd.sch.saved', { date: new Date(iso).toLocaleDateString() }), () => {
+            notifyUndo(t('mgd.sch.saved', { date: formatLocalDayOf(iso) }), () => {
               void (async () => {
                 if (prev) await dm.setNextReview(it.filePath, prev);
                 else {
@@ -1706,6 +1784,26 @@ export class UIManager {
       name.className = 'bzrv-arch-name';
       name.textContent = it.name || it.filePath;
       row.appendChild(name);
+
+      /* P14：别只给个名字——完成时间、复习次数、牌组都摊出来，用户能判断这张卡值不值得捞回。
+         完成时间取最后一次评级时间（lastReviewed），没有就取历史最后一条。 */
+      const when = it.lastReviewed || it.reviewHistory?.[it.reviewHistory.length - 1]?.timestamp || '';
+      const bits: string[] = [];
+      if (when) {
+        /* P28：归档页日期原来走 toLocaleDateString(localeTag())，中文出「2026/12/4」，
+           和队列的「12月4日」不是一套；统一走 format-date（非有限值返回空串，不塞）。 */
+        const day = formatLocalDayOf(when);
+        if (day) bits.push(t('ui.archMetaDate', { date: day }));
+      }
+      if (it.totalReviews) bits.push(t('ui.archMetaReviews', { n: it.totalReviews }));
+      const deck = deckOf(it);
+      if (deck) bits.push(deck);
+      if (bits.length) {
+        const meta = createSpan();
+        meta.className = 'bzrv-arch-meta';
+        meta.textContent = bits.join(' · ');
+        row.appendChild(meta);
+      }
 
       if (it.card) {
         const tag = createSpan();
@@ -2146,6 +2244,7 @@ export class UIManager {
         el.addEventListener('change', () => {
           if (fld === 'kind') this.filter.kind = el.value as ItemFilter['kind'];
           else if (fld === 'deck') this.filter.deck = el.value;
+          else if (fld === 'tag') this.filter.tag = el.value;
           else if (fld === 'status') this.filter.status = el.value as ItemFilter['status'];
           this.selected.clear();
           void this.refreshPanel();
@@ -2302,6 +2401,19 @@ export class UIManager {
   async startCardRound(queue: ReviewItem[], onDone?: () => void): Promise<void> {
     const container = this.entriesContainer;
     if (!container || !queue.length) return;
+    /* C7：in-flight 防抖——本方法在多个 await 之后才建立会话，双击 / 命令并发
+       会交错建出两个 CardSession（双份键盘监听、后一个把前一个的 host 清空）。 */
+    if (this.cardRoundStarting) return;
+    this.cardRoundStarting = true;
+    try {
+      await this.buildCardRound(container, queue, onDone);
+    } finally {
+      this.cardRoundStarting = false;
+    }
+  }
+
+  /** startCardRound 的实际建会话流程（in-flight 旗标只在入口层管） */
+  private async buildCardRound(container: HTMLElement, queue: ReviewItem[], onDone?: () => void): Promise<void> {
     /* 「开卡前先看一眼」开关与二次确认已删除（2026-11-20 用户拍板）：点开卡片直接进会话。 */
     const prevSprint = this.sprint;
     this.sprint = null;
@@ -2326,9 +2438,11 @@ export class UIManager {
         await reviewApp.markReview(item.filePath, rating, { autoPending: true });
       },
       /* 抽认卡：卡上没有问句时（加入时没配 AI / 生成失败）现场补一次。
-         拿到合格问句就存进卡里，下次直接复用；拿不到返回 null，会话退回内置提示。 */
+         拿到合格问句就存进卡里，下次直接复用；拿不到返回 null，会话退回内置提示。
+         C5：判断用「这张卡的 mode」而不是全局默认方式——全局改成 cloze/quiz 后，
+         卡上 mode=flashcard 且没有 qa 的存量卡也要能补问句。 */
       ask: async (item) => {
-        if (cardModeOf() !== 'flashcard') return null;
+        if (modeOfCard(item.card) !== 'flashcard') return null;
         const card = item.card;
         if (!card) return null;
         const res = await generateFlashcard(card, () => createAI());
@@ -2377,6 +2491,8 @@ export class UIManager {
         await refreshCard(item);
       },
       onExit: (completed) => {
+        /* C7：只清自己那一份引用——旧会话的 onExit 晚到不能把新会话的引用置 null */
+        if (this.cardSession !== session) return;
         this.cardSession = null;
         void this.showQueue();
         /* 中途 ESC 退出不接下一批——用户明显是想停下 */

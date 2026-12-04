@@ -184,15 +184,21 @@ export function applyFilter(items: readonly ReviewItem[], filter: ItemFilter = {
   return kept.filter((i) => keys.has(i.filePath));
 }
 
-/** 筛选是否为空（决定要不要显示「清除」） */
+/** 筛选是否为空（决定要不要显示「清除」）
+ *  P24：tag 是独立筛选维度，必须一起算——否则「只按标签筛」时这里报「没有筛选」，
+ *  声明「筛选为空」的口径就和 applyFilter 的真实过滤行为分成了两套。 */
 export function isEmptyFilter(filter: ItemFilter = {}): boolean {
-  return !String(filter.query ?? '').trim() && (filter.kind ?? 'all') === 'all' && !String(filter.deck ?? '').trim() && (filter.status ?? 'all') === 'all';
+  return !String(filter.query ?? '').trim() && (filter.kind ?? 'all') === 'all' && !String(filter.deck ?? '').trim() && !String(filter.tag ?? '').trim() && (filter.status ?? 'all') === 'all';
 }
 
-/** 一条筛选的人话描述（状态条上显示「筛选中：某文件夹 · 只看划线」） */
+/** 一条筛选的人话描述（状态条上显示「筛选中：某文件夹 · #标签 · 只看划线」）
+ *  P24：tag 与 deck 并列，是筛选真相的一部分；ui.ts 不再在外面临时补。 */
 export function describeFilter(filter: ItemFilter = {}): string {
   const bits: string[] = [];
   if (filter.deck) bits.push(filter.deck);
+  /* 下拉候选项存「#标签」，旧调用也可能存裸名：展示统一补 # 前缀 */
+  const tag = String(filter.tag ?? '').trim().replace(/^#/, '');
+  if (tag) bits.push(`#${tag}`);
   if (filter.kind === 'note') bits.push(t('deck.onlyNotes'));
   if (filter.kind === 'card') bits.push(t('deck.onlyCards'));
   if (filter.status && filter.status !== 'all') {

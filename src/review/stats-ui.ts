@@ -9,8 +9,9 @@
  * 呈报#55（R11，2026-09-20 拍板）：统计弹窗按影院现行统计外观重刷——内容件对齐
  * cinema/analysis.ts 形制（stat-card 统计卡 / sec+sec-title+lucide 板块头 / bar-row·soft-row
  * 条形 / kv-inline 摘要 / top-row 排名行），样式 scoped 在 #bzrv-stats-popup（styles.css），
- * cinema 侧零改动、不抽公共组件（拍板：先重刷，抽公共件另议）。数据驱动的评级色
- * （RATING_COLORS）仍走内联。旧 pastel 彩卡/accent 色条/竖柱图/chip 形制退役。
+ * cinema 侧零改动、不抽公共组件（拍板：先重刷，抽公共件另议）。评级色不再内联 hex 也不内联
+ * token：统一给元素挂 `.bzrv-rating-tone` + `.bzrv-rating-tone--again|hard|good|easy`，
+ * 四档颜色由 styles.css 的语义 token 提供（明暗/强调色档自动跟随）。旧 pastel 彩卡/accent 色条/竖柱图/chip 形制退役。
  *
  * 签名保持：showStatsModal(app, dm) / showTimeline(app, dm, item) / closeStatsModal()（测试依赖）
  */
@@ -22,8 +23,9 @@ import { escManager } from '../core/esc-manager';
 import { escapeHtml, formatRelativeTime, stripTitleMarks } from '../core/utils';
 import { mountIcons } from '../core/ui';
 import type { ReviewDataManager, ReviewItem, FittedParams } from './data';
-import { computeStats, compareReviewLoad, historyOf, RATING_NAMES, RATING_COLORS } from './stats';
-import { computeRichStats, shortDate, type DayCount } from './stats-rich';
+import { computeStats, compareReviewLoad, historyOf } from './stats';
+import { computeRichStats, type DayCount } from './stats-rich';
+import { formatLocalDay } from './format-date';
 import { STATS_TABS, statsTabOf, type StatsTab } from './stats-tabs';
 import { DEFAULT_W, currentR as fsrsCurrentR } from './fsrs';
 import { stageNum } from './render';
@@ -68,28 +70,42 @@ function emptyHTML(): string {
   return `<div class="bzrv-stats-empty"><i data-lucide="inbox" class="bzrv-ic bzrv-stats-empty-ic"></i></div><div class="bzrv-stats-hint">${t('stats.empty')}</div>`;
 }
 
-/** 水平条形行（cinema bar-row 形制；默认走强调色 token，color 仅在数据驱动的评级色时内联） */
-function barRowHTML(entries: Array<{ label: string; value: number }>, color?: string): string {
+/** 评级四档（渲染 class 用；与 stats/stats-rich 的 rating key 同源） */
+const RATING_TONES = ['again', 'hard', 'good', 'easy'] as const;
+
+/** S3：评级色不再内联注入，用 class 打标（`.bzrv-rating-tone--*` 由 styles.css 给色）。
+ *  未知评级只挂基类，由基类兜一个中性色。 */
+function ratingToneClass(rating: string): string {
+  const known = (RATING_TONES as readonly string[]).includes(rating);
+  return known ? `bzrv-rating-tone bzrv-rating-tone--${rating}` : 'bzrv-rating-tone';
+}
+
+/** 水平条形行（cinema bar-row 形制；颜色走强调色 token / 语义 class，不内联颜色） */
+function barRowHTML(entries: Array<{ label: string; value: number }>): string {
   if (!entries.length) return emptyHTML();
   const max = Math.max(...entries.map((e) => e.value), 1);
   return entries.map((e) => `
     <div class="bar-row">
       <span class="bar-label">${esc(e.label)}</span>
-      <span class="bar-track"><span class="bar-fill" style="width:${Math.round((e.value / max) * 100)}%;${color ? `background:${color};` : ''}"></span></span>
+      <span class="bar-track"><span class="bar-fill" style="width:${Math.round((e.value / max) * 100)}%;"></span></span>
       <span class="bar-num">${e.value}</span>
     </div>`).join('');
 }
 
-/** 软条行（cinema soft-row 形制；圆角胶囊） */
-function softRowHTML(entries: Array<{ label: string; value: number }>, color: string): string {
+/** 软条行（cinema soft-row 形制；圆角胶囊）。tone = 评级 key，颜色走 class（S3），
+ *  宽度仍是唯一的内联量（视觉硬约束，跟数据走）。 */
+function softRowHTML(entries: Array<{ label: string; value: number; tone?: string }>): string {
   if (!entries.length) return emptyHTML();
   const max = Math.max(...entries.map((e) => e.value), 1);
-  return entries.map((e) => `
+  return entries.map((e) => {
+    const tone = e.tone ? ` ${ratingToneClass(e.tone)}` : '';
+    return `
     <div class="soft-row">
       <span class="bar-label">${esc(e.label)}</span>
-      <span class="soft-track"><span class="soft-fill" style="width:${Math.round((e.value / max) * 100)}%;background:${color};"></span></span>
+      <span class="soft-track"><span class="soft-fill${tone}" style="width:${Math.round((e.value / max) * 100)}%;"></span></span>
       <span class="bar-num">${e.value}</span>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 
 /** kv 摘要行（cinema kv-inline 形制；副信息用视觉隐藏文本承载，不挂 title 原生气泡） */
@@ -106,7 +122,7 @@ function statInlineHTML(items: Array<string | { text: string; title?: string }>)
 function rankListHTML(items: Array<{ name: string; sub: string; meta: string }>): string {
   if (!items.length) return emptyHTML();
   return items.map((it, i) => `
-    <div class="top-row${i < 3 ? ' is-top' : ''}" data-idx="${i}" role="button" tabindex="0"><span class="bzrv-sr-only">查看 ${escapeHtml(it.name)} 的复习历史</span>
+    <div class="top-row${i < 3 ? ' is-top' : ''}" data-idx="${i}" role="button" tabindex="0"><span class="bzrv-sr-only">${escapeHtml(t('stats.historySr', { name: it.name }))}</span>
       <span class="top-no">${i + 1}</span>
       <span class="top-name">${escapeHtml(it.name)}</span>
       ${it.sub ? `<span class="top-sub">${it.sub}</span>` : ''}
@@ -371,15 +387,15 @@ function buildStatsHTML(app: App, items: ReviewItem[], stats: ReturnType<typeof 
     );
   }
 
-  // 评级分布（soft-row 软条 + 评级色数据驱动）
+  // 评级分布（soft-row 软条 + 评级色 class，S3：不内联颜色）
   const ratingSum = Object.values(stats.ratingDist).reduce((a, b) => a + b, 0);
   const ratingBars = (['again', 'hard', 'good', 'easy'] as const).map((r) => ({
     label: ratingName(r),
     value: stats.ratingDist[r] || 0,
-    color: RATING_COLORS[r] || '#D6E4FF',
+    tone: r,
   }));
   const ratingHTML = sectionHTML(t('stats.ratingDist'), 'gauge',
-    ratingBars.map((e) => softRowHTML([e], e.color)).join('') +
+    ratingBars.map((e) => softRowHTML([e])).join('') +
     statInlineHTML([ratingSum ? t('stats.ratingSum', { n: ratingSum }) : t('stats.ratingEmpty')]));
 
   // 复习负载：未来 30 天迷你柱 + 逾期分档（14 天横条看不清「哪天砸下来」）
@@ -433,7 +449,7 @@ function buildStatsHTML(app: App, items: ReviewItem[], stats: ReturnType<typeof 
     t('stats.perActiveDay', { n: rich.perActiveDay.toFixed(1) }),
     {
       text: t('stats.peakDay', { value: rich.bestDay ? t('stats.timesN', { n: rich.bestDay.count }) : '-' }),
-      title: rich.bestDay ? t('stats.bestDay', { date: shortDate(rich.bestDay.date) }) : '',
+      title: rich.bestDay ? t('stats.bestDay', { date: formatLocalDay(rich.bestDay.date) }) : '',
     },
   ]));
 
@@ -504,6 +520,9 @@ function buildStatsHTML(app: App, items: ReviewItem[], stats: ReturnType<typeof 
       t('stats.noteN', { n: rich.kinds.note }),
       t('stats.cardN', { n: rich.kinds.card }),
     ]) +
+    /* P5：上行是「条数」，条形图是「复习次数」——两种单位同屏，必须把下行的口径写出来，
+       否则 5/14 挨着 19/36 只会让人以为数字打架。 */
+    `<div class="sub-h">${t('stats.reviewCounts')}</div>` +
     barRowHTML([
       { label: t('tag.kind.note'), value: rich.kinds.noteReviews },
       { label: t('tag.kind.highlight'), value: rich.kinds.cardReviews },
@@ -532,7 +551,9 @@ function buildAchievementsHTML(items: ReviewItem[], w?: number[]): string {
   const rich = computeRichStats(items, { w });
   const got = rich.badges.filter((b) => b.got).length;
   return `<div class="achv-head">${t('stats.achvHead', { got, total: rich.badges.length })}</div>` +
-    sectionHTML(t('stats.achvTitle'), 'trophy', badgesHTML(rich.badges));
+    sectionHTML(t('stats.achvTitle'), 'trophy', badgesHTML(rich.badges)) +
+    /* P4：三枚连续徽章统一按「历史最长」判，副标把口径写出来，免得用户拿当前连续去对。 */
+    `<div class="bzrv-stats-hint">${t('stats.achvStreakNote')}</div>`;
 }
 
 // ======================= 复习历史独立弹窗 =======================
@@ -598,13 +619,15 @@ export async function showTimeline(app: App, dm: ReviewDataManager, item: Review
   }
 
   // 时间轴竖线式（变体 D）：圆点 + 竖线连接 + 时间/评级/元数据（issue 270：静态样式收编
-  // src/review/styles.css .bzrv-review-history-*，圆点/评级字色为 RATING_COLORS 动态内联）
+  // src/review/styles.css .bzrv-review-history-*；S3：圆点/评级字色走 .bzrv-rating-tone--* class，不内联）
   const tl = createDiv();
   tl.className = 'bzrv-review-history-tl';
   const itemsHTML = history.map((h, i) => {
     const isLast = i === history.length - 1;
-    const ratingName = RATING_NAMES[h.rating] || h.rating;
-    const color = RATING_COLORS[h.rating] || '#888';
+    /* S2 扩面：评级别名也走 i18n ratingName()，别再用 stats.ts 的 RATING_NAMES 第二套中文
+       （英文界面读屏与肉眼都不该出现「忘了/困难」）。 */
+    const ratingLabel = ratingName(h.rating);
+    const tone = ratingToneClass(h.rating);
     // app.ts 落盘 R 已是 0-100（Math.round(R*100)），直接取整展示；
     // 老数据若存过 0-1 小数 → <=1 分支兼容放大
     const rText = h.R !== undefined ? `R=${h.R <= 1 ? Math.round(h.R * 100) : Math.round(h.R)}%` : '';
@@ -614,11 +637,11 @@ export async function showTimeline(app: App, dm: ReviewDataManager, item: Review
     return `
       <div class="bzrv-review-history-item${isLast ? ' is-last' : ''}">
         ${line}
-        <div class="bzrv-review-history-dot" style="background:${color};"></div>
+        <div class="bzrv-review-history-dot ${tone}"></div>
         <div class="bzrv-review-history-row">
           <span class="bzrv-review-history-time">${formatRelativeTime(new Date(h.timestamp))}</span>
-          <span class="bzrv-review-history-rating" style="color:${color};">${ratingName}</span>
-          <span class="bzrv-review-history-stage">阶段${h.stage}${meta ? ' · ' + meta : ''}</span>
+          <span class="bzrv-review-history-rating ${tone}">${ratingLabel}</span>
+          <span class="bzrv-review-history-stage">${t('stats.stageN', { n: h.stage })}${meta ? ' · ' + meta : ''}</span>
         </div>
       </div>`;
   }).join('');
