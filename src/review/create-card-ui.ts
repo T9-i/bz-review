@@ -18,7 +18,7 @@ import { allocZ } from '../core/z-order';
 import { t } from '../i18n';
 import { getReviewPlanApi, type ReviewAddSummary, type ReviewCardInput } from './reader-api';
 import { AUDIO_EXT, IMAGE_EXT } from './media-ext';
-import { regionAtPoint, regionAtViewport, type OcclRect } from './occl-layout';
+import { regionAtPoint, regionAtViewport, resizeOcclBox, type OcclHandle, type OcclRect } from './occl-layout';
 import { addHappened, addSummaryText } from './add-flow-model';
 import type { CardWizardSource } from './card-wizard';
 import type { ReviewCard } from './data';
@@ -63,10 +63,10 @@ interface Rect {
   h: number;
 }
 
-/** 色块四条边上的缩放把手；只做边，四角留给右上角的删除按钮 */
-type RegionHandle = 'n' | 's' | 'e' | 'w';
+/** 色块边上/角上的缩放把手：桌面端只留透明抓取区，触屏才画圆点 */
+type RegionHandle = OcclHandle;
 
-const REGION_HANDLES: readonly RegionHandle[] = ['n', 's', 'e', 'w'];
+const REGION_HANDLES: readonly RegionHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
 /** 一次拖动：整块移动，或从某条边缩放。起点和原始矩形固定，避免多次取整累积漂移 */
 interface RegionGesture {
@@ -127,6 +127,8 @@ export function openCreateCardPanel(
   /** 触屏上「滑动看图」和「拖动画框」会抢同一个手势：默认浏览，显式切画框才画 */
   const coarse = isCoarsePointer();
   let drawMode = !coarse;
+  /** 当前选中的色块下标：提示卡只编辑这一块；没有块时为 null */
+  let selectedIndex: number | null = state.regions.length ? 0 : null;
   /* ── 卡型段控件 ── */
   const modes = body.createDiv({ cls: 'bzrv-create-modes' });
   modes.setAttribute('role', 'tablist');
@@ -238,8 +240,9 @@ export function openCreateCardPanel(
   restoreOcclBtn.addEventListener('click', () => {
     if (!oldRegions.length) return;
     state.regions = oldRegions.map((r) => ({ ...r }));
+    selectedIndex = 0;
     paintRegions();
-    paintRegList();
+    syncHintPanel();
   });
   const modePick = occlTop.createDiv({ cls: 'bzrv-create-modepick' });
   modePick.setAttribute('role', 'group');
@@ -253,13 +256,31 @@ export function openCreateCardPanel(
   /* 桌面端没有「滑动看图/拖动画框」抢手势的问题，浏览/画框这组切换不该出现；
      触屏才需要它（2026-12-04 用户反馈「桌面端这些都不应该存在」）。 */
   if (!coarse) modePick.remove();
-  const hintEl = occlPane.createDiv({ cls: 'bzrv-create-hint' });
 
-  const canvas = occlPane.createDiv({ cls: 'bzrv-create-canvas' });
+  /* 画布 + 当前色块提示卡：桌面并排，手机上下排。原来的整列逐块列表改成一张
+     「当前选中色块」的提示卡，切块时只刷新这一张（2026-12-05 用户口径）。 */
+  const occlGrid = occlPane.createDiv({ cls: 'bzrv-create-occlgrid' });
+  const canvasCol = occlGrid.createDiv({ cls: 'bzrv-create-canvascol' });
+  const canvas = canvasCol.createDiv({ cls: 'bzrv-create-canvas' });
+  canvas.tabIndex = 0;
   const canvasImg = canvas.createEl('img', { cls: 'bzrv-create-canvas-img' });
   canvas.createDiv({ cls: 'bzrv-create-canvas-grid' });
   const regionLayer = canvas.createDiv({ cls: 'bzrv-create-regions' });
-  const regList = occlPane.createDiv({ cls: 'bzrv-create-reglist' });
+  const guideX = canvas.createDiv({ cls: 'bzrv-create-guide bzrv-create-guide-x' });
+  const guideY = canvas.createDiv({ cls: 'bzrv-create-guide bzrv-create-guide-y' });
+  const sizeChip = canvas.createDiv({ cls: 'bzrv-create-sizechip' });
+
+  const hintPanel = occlGrid.createDiv({ cls: 'bzrv-create-hintpanel' });
+  const hintHead = hintPanel.createDiv({ cls: 'bzrv-create-hinthead' });
+  hintHead.createSpan({ cls: 'bzrv-create-hinttitle', text: t('create.occl.hintTitle') });
+  const hintNo = hintHead.createSpan({ cls: 'bzrv-create-hintno' });
+  const hintInput = hintPanel.createEl('textarea', { cls: 'bzrv-create-hintarea' });
+  hintInput.rows = 3;
+  hintInput.placeholder = t('create.occl.hintSelect');
+  hintInput.disabled = true;
+  const hintDel = hintPanel.createEl('button', { cls: 'bzrv-create-hintdel', text: t('create.occl.hintDelete') });
+  hintDel.type = 'button';
+  hintDel.disabled = true;
 
   /** 画布可见窗口：滚动容器不是画布本身，默认块要按这个窗口算位置和大小 */
   function canvasRect(): DOMRect {
@@ -283,7 +304,6 @@ export function openCreateCardPanel(
     drawBtn.toggleClass('is-on', drawMode);
     browseBtn.setAttribute('aria-pressed', String(!drawMode));
     drawBtn.setAttribute('aria-pressed', String(drawMode));
-    hintEl.setText(t(drawMode ? (coarse ? 'create.occl.hintDrawTouch' : 'create.occl.hintDraw') : 'create.occl.hintBrowse'));
   }
 
   browseBtn.addEventListener('click', () => {
@@ -298,8 +318,84 @@ export function openCreateCardPanel(
     syncDrawMode();
   });
 
-  /** 图上的色块：拖动整块移动，拖四边缩放；右上 × 删掉；点一下把光标送到提示输入框 */
+  /** 当前选中的块；提示卡只编辑这一块 */
   let gesture: RegionGesture | null = null;
+  let hintBoundIndex: number | null = null;
+
+  const selectedRegion = (): OcclusionRegion | null =>
+    selectedIndex != null ? state.regions[selectedIndex] ?? null : null;
+
+  /**
+   * 切换块时即使提示输入框正有焦点，也要先 blur 再换值——否则用户刚打完字
+   * 去点另一个色块，输入框还停在旧块上，看起来像「提示没切换」（2026-12-05）。
+   */
+  function syncHintPanel(): void {
+    const region = selectedRegion();
+    const index = selectedIndex;
+    const changed = hintBoundIndex !== index;
+    hintBoundIndex = index;
+    if (changed && document.activeElement === hintInput) hintInput.blur();
+    hintInput.disabled = !region;
+    hintInput.placeholder = region ? t('create.occl.hintPlaceholder') : t('create.occl.hintSelect');
+    if (changed || document.activeElement !== hintInput) {
+      hintInput.value = region?.label ?? '';
+    }
+    hintNo.textContent = region && index != null ? String(index + 1) : '';
+    hintNo.toggleClass('is-hidden', !region);
+    hintDel.disabled = !region;
+  }
+
+  function selectRegion(index: number | null, repaint = true): void {
+    if (index != null && !state.regions[index]) index = null;
+    selectedIndex = index;
+    if (repaint) paintRegions();
+    syncHintPanel();
+  }
+
+  function deleteRegion(index: number): void {
+    if (!state.regions[index]) return;
+    state.regions.splice(index, 1);
+    selectedIndex = state.regions.length ? Math.min(index, state.regions.length - 1) : null;
+    paintRegions();
+    syncHintPanel();
+  }
+
+  hintInput.addEventListener('input', () => {
+    const region = selectedRegion();
+    if (!region) return;
+    region.label = hintInput.value;
+    paintRegions();
+  });
+  hintDel.addEventListener('click', () => {
+    if (selectedIndex != null) deleteRegion(selectedIndex);
+  });
+
+  /** 桌面拖拽时的十字参考线和尺寸浮签，给鼠标一个「矩形工具」的落点反馈 */
+  function showGuides(p: { x: number; y: number }): void {
+    if (coarse) return;
+    guideX.style.left = `${p.x}%`;
+    guideY.style.top = `${p.y}%`;
+    guideX.addClass('is-on');
+    guideY.addClass('is-on');
+  }
+
+  function hideGuides(): void {
+    guideX.removeClass('is-on');
+    guideY.removeClass('is-on');
+  }
+
+  function showSizeChipAt(x: number, y: number, w: number, h: number): void {
+    if (coarse) return;
+    const box = canvas.getBoundingClientRect();
+    sizeChip.textContent = `${Math.round((w / 100) * box.width)} × ${Math.round((h / 100) * box.height)}`;
+    sizeChip.style.left = `${Math.min(Math.max(0, (x / 100) * box.width - 4), Math.max(0, box.width - 86))}px`;
+    sizeChip.style.top = `${Math.min(Math.max(0, (y / 100) * box.height - 26), Math.max(0, box.height - 22))}px`;
+    sizeChip.addClass('is-on');
+  }
+
+  function hideSizeChip(): void {
+    sizeChip.removeClass('is-on');
+  }
 
   function paintRegions(): void {
     regionLayer.empty();
@@ -311,24 +407,16 @@ export function openCreateCardPanel(
       box.style.height = `${r.h}%`;
       box.setAttribute('role', 'button');
       box.tabIndex = 0;
+      box.toggleClass('is-selected', coarse && i === selectedIndex);
+      /* 桌面端不画边框和圆点；只留透明抓取区，鼠标到边/角变缩放光标 */
+      if (!coarse) box.addClass('is-mouse');
       box.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.regionLabel', { n: i + 1 }) });
       const num = box.createSpan({ cls: 'bzrv-create-region-no', text: String(i + 1) });
       num.setAttribute('aria-hidden', 'true');
       const label = r.label.trim();
       if (label) box.createSpan({ cls: 'bzrv-create-region-txt', text: label });
-      const del = box.createEl('button', { cls: 'bzrv-create-region-x', text: '×' });
-      del.type = 'button';
-      del.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.remove') });
-      del.addEventListener('pointerdown', (e) => e.stopPropagation());
-      del.addEventListener('click', (e) => {
-        e.stopPropagation();
-        state.regions.splice(i, 1);
-        paintRegions();
-        paintRegList();
-      });
-      /* 四边的缩放把手只给触屏：桌面端用鼠标画框/拖动就够精确，四个小圆点
-         反而挡住内容（2026-12-04 用户反馈「桌面端这些都不应该存在」）。 */
-      if (coarse) {
+      /* 触屏只在选中的块上显示八个圆点；桌面端八个抓取区透明存在 */
+      if (!coarse || i === selectedIndex) {
         for (const handle of REGION_HANDLES) {
           const grip = box.createSpan({ cls: `bzrv-create-region-handle is-${handle}` });
           grip.dataset.handle = handle;
@@ -339,38 +427,42 @@ export function openCreateCardPanel(
       box.addEventListener('pointermove', (e) => moveRegionGesture(e, box));
       box.addEventListener('pointerup', (e) => endRegionGesture(e, box));
       box.addEventListener('pointercancel', () => cancelRegionGesture(box));
+      box.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('.bzrv-create-region-handle')) return;
+        selectRegion(i);
+      });
       box.addEventListener('keydown', (e) => {
-        if ((e.target as HTMLElement).closest('.bzrv-create-region-x')) return;
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
-        focusRegionInput(i);
+        selectRegion(i);
+        hintInput.focus();
+        hintInput.select();
       });
       regionLayer.appendChild(box);
     });
-    if (!state.regions.length) {
-      regionLayer.createDiv({ cls: 'bzrv-create-regempty', text: t(coarse ? 'create.occl.empty' : 'create.occl.emptyMouse') });
-    }
   }
 
   function startRegionGesture(e: PointerEvent, index: number, box: HTMLElement): void {
     if (gesture) return;
     if (e.button !== undefined && e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest('.bzrv-create-region-x')) return;
     const region = state.regions[index];
     if (!region) return;
     const rawHandle = target.closest<HTMLElement>('[data-handle]')?.dataset.handle;
-    const handle = rawHandle === 'n' || rawHandle === 's' || rawHandle === 'e' || rawHandle === 'w'
-      ? rawHandle
+    const handle = rawHandle && (REGION_HANDLES as readonly string[]).includes(rawHandle)
+      ? rawHandle as RegionHandle
       : null;
     e.preventDefault();
     e.stopPropagation();
     const p = pctOf(e);
+    /* 先切提示卡但不重建 DOM：重建会把刚拿到的 pointer capture 一起丢掉 */
+    selectedIndex = index;
+    syncHintPanel();
     try {
       box.setPointerCapture(e.pointerId);
     } catch {
-      /* 指针已经失效时退化成一次点击，至少还能把光标送到输入框 */
-      focusRegionInput(index);
+      /* 指针已经失效时退化成一次点击 */
+      selectRegion(index);
       return;
     }
     gesture = {
@@ -401,34 +493,20 @@ export function openCreateCardPanel(
     const region = state.regions[gesture.index];
     if (!region) return;
     const o = gesture.origin;
-    /* 不设最小尺寸（2026-12-04 用户口径：色块不该有宽高限制），只守住画布边界 */
-    const min = 0.5;
-    let x = o.x;
-    let y = o.y;
-    let w = o.w;
-    let h = o.h;
     if (gesture.mode === 'move') {
-      x = clamp(o.x + dx, 0, Math.max(0, 100 - o.w));
-      y = clamp(o.y + dy, 0, Math.max(0, 100 - o.h));
-    } else if (gesture.handle === 'e') {
-      w = clamp(o.w + dx, min, Math.max(min, 100 - o.x));
-    } else if (gesture.handle === 'w') {
-      x = clamp(o.x + dx, 0, Math.max(0, o.x + o.w - min));
-      w = o.w + (o.x - x);
-    } else if (gesture.handle === 's') {
-      h = clamp(o.h + dy, min, Math.max(min, 100 - o.y));
-    } else if (gesture.handle === 'n') {
-      y = clamp(o.y + dy, 0, Math.max(0, o.y + o.h - min));
-      h = o.h + (o.y - y);
+      region.x = round(clamp(o.x + dx, 0, Math.max(0, 100 - o.w)));
+      region.y = round(clamp(o.y + dy, 0, Math.max(0, 100 - o.h)));
+    } else if (gesture.handle) {
+      /* 不设最小尺寸，只留 0.06% 防止零宽高；四角同时改位置和尺寸 */
+      Object.assign(region, resizeOcclBox(o, gesture.handle, dx, dy));
+    } else {
+      return;
     }
-    region.x = round(x);
-    region.y = round(y);
-    region.w = round(w);
-    region.h = round(h);
     gesture.box.style.left = `${region.x}%`;
     gesture.box.style.top = `${region.y}%`;
     gesture.box.style.width = `${region.w}%`;
     gesture.box.style.height = `${region.h}%`;
+    showSizeChipAt(region.x + region.w, region.y + region.h, region.w, region.h);
   }
 
   function endRegionGesture(e: PointerEvent, box: HTMLElement): void {
@@ -442,53 +520,24 @@ export function openCreateCardPanel(
     }
     box.removeClass('is-dragging');
     gesture = null;
-    if (!moved) focusRegionInput(index);
+    hideSizeChip();
+    if (!moved) {
+      selectRegion(index);
+    } else {
+      paintRegions();
+      syncHintPanel();
+    }
   }
 
   function cancelRegionGesture(box: HTMLElement): void {
     if (!gesture || gesture.box !== box) return;
+    const region = state.regions[gesture.index];
+    if (region) Object.assign(region, gesture.origin);
     box.removeClass('is-dragging');
     gesture = null;
-  }
-
-  function focusRegionInput(index: number, onlyIfVisible = false): void {
-    const input = regList.querySelectorAll<HTMLInputElement>('input')[index];
-    if (!input) return;
-    if (onlyIfVisible) {
-      /* 刚加完块时提示框在长图下方好几屏：不把用户从图上拽走，想填再自己滚过去 */
-      const view = viewRect();
-      const r = input.getBoundingClientRect();
-      if (r.bottom < view.top || r.top > view.top + view.height) return;
-    }
-    input.focus({ preventScroll: onlyIfVisible });
-    input.select();
-  }
-
-  function paintRegList(): void {
-    regList.empty();
-    if (!state.regions.length) return;
-    regList.createDiv({ cls: 'bzrv-create-reglist-head', text: t('create.occl.regionsN', { n: state.regions.length }) });
-    state.regions.forEach((r, i) => {
-      const row = regList.createDiv({ cls: 'bzrv-create-regrow' });
-      row.createSpan({ cls: 'bzrv-create-regno', text: String(i + 1) });
-      const input = row.createEl('input', { cls: 'bzrv-create-reginput' });
-      input.type = 'text';
-      input.value = r.label;
-      input.placeholder = t('create.occl.labelPlaceholder');
-      input.addEventListener('input', () => {
-        r.label = input.value;
-        paintRegions();
-      });
-      const rm = row.createEl('button', { cls: 'bzrv-create-regx', text: '✕' });
-      rm.type = 'button';
-      rm.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.remove') });
-      rm.addEventListener('click', () => {
-        state.regions.splice(i, 1);
-        paintRegions();
-        paintRegList();
-      });
-      regList.appendChild(row);
-    });
+    hideSizeChip();
+    paintRegions();
+    syncHintPanel();
   }
 
   function paintImages(): void {
@@ -572,7 +621,7 @@ export function openCreateCardPanel(
     const stepY = (12 / Math.max(1, cr.height)) * 100;
     box.x = clamp(box.x + n * stepX, 0, 100 - box.w);
     box.y = clamp(box.y + n * stepY, 0, 100 - box.h);
-    addRegion(box, !coarse);
+    addRegion(box);
   });
 
   /* 拖动画框：坐标是相对图片的百分比，与复习时的覆盖层同一套 */
@@ -581,6 +630,8 @@ export function openCreateCardPanel(
   function cancelDrawing(): void {
     drawing?.rubber.remove();
     drawing = null;
+    hideGuides();
+    hideSizeChip();
   }
 
   const pctOf = (e: PointerEvent): { x: number; y: number } => {
@@ -606,39 +657,54 @@ export function openCreateCardPanel(
     rubber.style.height = CSS_ZERO;
     canvas.appendChild(rubber);
     drawing = { x0: p.x, y0: p.y, rubber };
+    showGuides(p);
+    showSizeChipAt(p.x, p.y, 0, 0);
   });
   canvas.addEventListener('pointermove', (e) => {
     if (!drawing) return;
     const p = pctOf(e);
     drawRubber(drawing.rubber, drawing.x0, drawing.y0, p.x, p.y);
+    showGuides(p);
+    const rect = rubberRect(drawing.x0, drawing.y0, p.x, p.y);
+    showSizeChipAt(rect.x + rect.w, rect.y + rect.h, rect.w, rect.h);
   });
   const finishDraw = (e: PointerEvent): void => {
     if (!drawing) return;
     const p = pctOf(e);
     const rect = rubberRect(drawing.x0, drawing.y0, p.x, p.y);
+    const canvasBox = canvasRect();
+    const wPx = (rect.w / 100) * Math.max(1, canvasBox.width);
+    const hPx = (rect.h / 100) * Math.max(1, canvasBox.height);
     drawing.rubber.remove();
     drawing = null;
-    if (rect.w < 2 || rect.h < 2) {
-      /* 触屏画框模式下点一下：在手指位置给一个当前可见范围大小的框。
-         桌面端点一下不算「画框」——不能凭空放一个默认色块，忽略即可。 */
-      if (coarse) addRegion(regionAtPoint(canvasRect(), viewRect(), p.x, p.y), !coarse);
+    hideGuides();
+    hideSizeChip();
+    /* 桌面端点一下不算「画框」——不能凭空放一个默认色块，忽略即可。
+       手机点一下才给一块可拖动的默认大小，之后拖圆点细调。 */
+    if (wPx < 1 || hPx < 1) {
+      if (coarse) addRegion(regionAtPoint(canvasRect(), viewRect(), p.x, p.y));
       return;
     }
-    addRegion(rect, !coarse);
+    addRegion(rect);
   };
   canvas.addEventListener('pointerup', (e) => finishDraw(e));
   canvas.addEventListener('pointercancel', () => {
     drawing?.rubber.remove();
     drawing = null;
+    hideGuides();
+    hideSizeChip();
+  });
+  canvas.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') cancelDrawing();
   });
 
-  function addRegion(rect: Rect & { label?: string }, focusLabel: boolean): void {
+  function addRegion(rect: Rect & { label?: string }): void {
     state.regions.push({
       x: round(rect.x), y: round(rect.y), w: round(rect.w), h: round(rect.h), label: rect.label ?? '',
     });
+    selectedIndex = state.regions.length - 1;
     paintRegions();
-    paintRegList();
-    if (focusLabel) focusRegionInput(state.regions.length - 1, true);
+    syncHintPanel();
   }
 
   /* ── 弹窗与底部 ── */
@@ -686,12 +752,16 @@ export function openCreateCardPanel(
     [textPane, mediaPane, occlPane].forEach((pane) => {
       pane.toggleClass('is-on', pane.dataset.pane === state.kind);
     });
+    /* 遮挡页要放下画布 + 右侧提示卡，弹窗比文字/媒体页宽一档；切回其他页恢复 */
+    modal.popup.toggleClass('is-occl', state.kind === 'occl');
     const direct = state.kind !== 'text';
     noteEl.textContent = edit
       ? (direct
         ? t('create.editHint')
         : (regen ? t('create.regenKeep') : t('create.editKeep')))
       : (direct ? t('create.direct') : '');
+    /* 遮挡页只留画布和当前块提示卡；底部这句「不经过 AI」也不再占一行 */
+    noteEl.hidden = state.kind === 'occl';
     ok.textContent = direct
       ? (edit ? t('create.saveEdit') : t('add.add'))
       : t('wiz.next');
@@ -887,6 +957,7 @@ export function openCreateCardPanel(
   paintAudio();
   paintImage();
   paintRegions();
+  syncHintPanel();
 }
 
 /* ================= 工具 ================= */
