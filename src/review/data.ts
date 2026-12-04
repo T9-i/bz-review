@@ -29,6 +29,7 @@ import { clearTrash as clearTrashStore, loadTrash, pushTrash, removeTrashKeys } 
 import { writeDailySnapshot } from './snapshot-store';
 import { notice } from '../core/notice';
 import { t } from '../i18n/strings';
+import { adoptCardMedia } from './media-store';
 
 /** 复习数据文件路径（ADR-0009 共享数据路径；trim 收敛至 storageFile） */
 export function getReviewFilePath(): string {
@@ -484,18 +485,23 @@ export class ReviewDataManager {
    * 20。返回 overLimitMessage 让调用方提醒「这次全进了、下次要先升级」。不再逐条截断，
    * 一次导 60 张书卡不会只落地前几张。
    */
-  addCards(
+  async addCards(
     cards: readonly ReviewCard[],
     schedules?: ReadonlyMap<string, ImportedSchedule>,
     deck?: string,
   ): Promise<{ added: number; skipped: number; rejected: number; keys: string[]; overLimitMessage: string }> {
+    /* 媒体自包含（2026-12-04）：先把图片/音频复制进复习目录，卡上只存复制件路径。
+       文本卡没有 media/occlusion，这里是一次同步返回，不增加写盘。 */
+    const incoming = Array.isArray(cards) ? (cards as ReviewCard[]) : [];
+    const owned: ReviewCard[] = [];
+    for (const card of incoming) owned.push(await adoptCardMedia(this.app, card));
     return this.mutate((items) => {
       const have = new Set(items.map((i) => i.filePath));
       const counts = planCounts(items);
       const keys: string[] = [];
       let skipped = 0;
       /* Array.isArray 把 readonly ReviewCard[] 收窄成 any[]，这里显式回断言，避免 any 泄漏。 */
-      const list = Array.isArray(cards) ? (cards as ReviewCard[]) : [];
+      const list = owned;
       /* 第一趟：去重、排空，收集这批真正要新增的卡（不改 items）。 */
       const fresh: ReviewCard[] = [];
       for (const raw of list) {
@@ -529,11 +535,23 @@ export class ReviewDataManager {
   }
 
   /** 卡片内容原地更新（划线改了文字 / 想法，重建抽认卡用） */
-  updateCard(key: string, patch: Partial<ReviewCard>): Promise<boolean> {
+  async updateCard(key: string, patch: Partial<ReviewCard>): Promise<boolean> {
+    let next = patch;
+    if (patch.media || patch.occlusion) {
+      const adopted = await adoptCardMedia(this.app, {
+        key,
+        bookTitle: '',
+        text: '',
+        ...patch,
+      });
+      next = { ...patch };
+      if (patch.media) next.media = adopted.media;
+      if (patch.occlusion) next.occlusion = adopted.occlusion;
+    }
     return this.mutate((items) => {
       const item = items.find((i) => i.filePath === key && isCardItem(i));
       if (!item) return false;
-      item.card = { ...item.card!, ...patch, key: item.card!.key };
+      item.card = { ...item.card!, ...next, key: item.card!.key };
       item.name = cardTitleOf(item.card);
       return true;
     });
@@ -596,24 +614,67 @@ export class ReviewDataManager {
    * 更新卡片的媒体/遮挡配置（真正的媒体卡与图片遮挡）。只动 media / occlusion / mode，
    * 排期与复习历史一律不碰。传 null 清空对应字段。
    */
-  updateCardMedia(
+  async updateCardMedia(
     key: string,
     patch: { media?: ReviewCard['media'] | null; occlusion?: ReviewCard['occlusion'] | null; mode?: ReviewCard['mode'] },
   ): Promise<boolean> {
+    let media = patch.media;
+    let occlusion = patch.occlusion;
+    if (media || occlusion) {
+      const adopted = await adoptCardMedia(this.app, {
+        key,
+        bookTitle: '',
+        text: '',
+        ...(media ? { media } : {}),
+        ...(occlusion ? { occlusion } : {}),
+      });
+      if (media) media = adopted.media;
+      if (occlusion) occlusion = adopted.occlusion;
+    }
     return this.mutate((items) => {
       const item = items.find((i) => i.filePath === key && isCardItem(i));
       if (!item || !item.card) return false;
       if ('media' in patch) {
-        if (patch.media) item.card.media = patch.media;
+        if (media) item.card.media = media;
         else delete item.card.media;
       }
       if ('occlusion' in patch) {
-        if (patch.occlusion) item.card.occlusion = patch.occlusion;
+        if (occlusion) item.card.occlusion = occlusion;
         else delete item.card.occlusion;
       }
       if (patch.mode) item.card.mode = patch.mode;
       return true;
     });
+  }
+
+  /**
+   * 老卡迁移（2026-12-04）：把卡上指向原图/原音频的路径换成复习目录里的复制件。
+   * 只在会话开始时跑一次；已经归复习管的路径直接跳过，失败保留原路径下次再试。
+   * 返回真正改过的卡数。
+   */
+  async adoptLegacyMedia(): Promise<number> {
+    const items = await this.loadItems();
+    const patches = new Map<string, { media?: ReviewCard['media']; occlusion?: ReviewCard['occlusion'] }>();
+    for (const item of items) {
+      if (!isCardItem(item) || !item.card) continue;
+      const next = await adoptCardMedia(this.app, item.card);
+      if (next === item.card) continue;
+      const patch: { media?: ReviewCard['media']; occlusion?: ReviewCard['occlusion'] } = {};
+      if (item.card.media) patch.media = next.media;
+      if (item.card.occlusion) patch.occlusion = next.occlusion;
+      patches.set(item.card.key, patch);
+    }
+    if (!patches.size) return 0;
+    await this.mutate((current) => {
+      for (const item of current) {
+        const card = item.card;
+        const patch = card ? patches.get(card.key) : undefined;
+        if (!card || !patch) continue;
+        if ('media' in patch) card.media = patch.media;
+        if ('occlusion' in patch) card.occlusion = patch.occlusion;
+      }
+    });
+    return patches.size;
   }
 
   /**

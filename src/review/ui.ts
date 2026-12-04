@@ -89,9 +89,11 @@ import type { SprintMode } from './sprint';
 import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
 import { cardModeOf, cardQuizRatioOf, modeOfCard } from './card-ai';
+import { cardSourceKind, readCardSource, type CardSourceResult } from './source-update';
+import { clozeToRanges } from './cloze-edit';
 import { guardNativeMenuEscape, openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
 import { getCardQuiz } from './card-quiz-store';
-import { isCardItem } from './data';
+import { isCardItem, type ReviewCard } from './data';
 import { QUEUE_BATCH, BOOK_GROUP_BATCH } from './list-window';
 import type { QuizQuestion } from './quiz-core/manager';
 import type { QuizMasterUI } from './quiz-core/session';
@@ -1446,9 +1448,12 @@ export class UIManager {
     const buried = isBuried(it);
     const done = !!(it.completed || it.isCompleted);
     const canTemplate = !!it.card && mode !== 'media' && mode !== 'occlusion' && mode !== 'quiz';
+    /* 按来源更新：笔记选段、书内划线、媒体、遮挡都能回来源；手动卡没有来源 */
+    const canSourceUpdate = cardSourceKind(it.card) !== 'none';
     const canReverse = !!it.card && mode === 'flashcard' && !!it.card.qa?.q && !it.card.reverseOf && !String(it.card.key ?? '').endsWith('#rev');
     const actions: ManagerMenuAction[] = [
       { act: 'edit', label: t('mgr.editAction'), icon: 'pencil', disabled: !it.card, reason: t('mgr.reasonNoteEdit') },
+      { act: 'source', label: t('mgr.updateSource'), icon: 'refresh-cw', disabled: !canSourceUpdate, reason: t('mgr.reasonSourceUpdate') },
       { act: 'regen', label: t('mgr.regen'), icon: 'sparkles', disabled: !it.card, reason: t('mgr.reasonCardOnly') },
       { act: 'template', label: t('mgr.template'), icon: 'layout-template', disabled: !canTemplate, reason: !it.card ? t('mgr.reasonNoteEdit') : t('mgr.reasonTemplate') },
       { act: 'reverse', label: t('mgr.reverse'), icon: 'repeat-2', disabled: !canReverse, reason: t('mgr.reasonReverse') },
@@ -1476,6 +1481,9 @@ export class UIManager {
           case 'edit':
             if (it.card) void this.editManagerCard(it);
             else this.openManagerSource(it);
+            break;
+          case 'source':
+            void this.updateCardFromSource(it);
             break;
           case 'regen':
             void this.regenerateWithConfirm(it);
@@ -1536,6 +1544,113 @@ export class UIManager {
       afterAdd: () => this.refreshPanel(),
       focusAfterAdd: (key) => this.focusCardKey(key),
     }, card);
+  }
+
+  /**
+   * 按来源更新（2026-12-04）：把卡片当初的来源重新读一遍。
+   *
+   * 笔记 / 书内划线先摆新旧来源对比，确认有改动再按卡型重出；媒体与遮挡没有
+   * 可对比的文字，直接开编辑面板换文件。保存只改内容与出处，排期、复习历史
+   * 一个字节不动。
+   */
+  private async updateCardFromSource(it: ReviewItem): Promise<void> {
+    const card = it.card;
+    if (!card) return;
+    const kind = cardSourceKind(card);
+    if (kind === 'none') {
+      notice(t('upd.noSource'), 'warning');
+      return;
+    }
+    /* 媒体 / 遮挡：来源就是文件，没有可对比的旧文，直接进编辑面板 */
+    if (kind === 'media' || kind === 'occlusion') {
+      notice(t(kind === 'media' ? 'upd.mediaLead' : 'upd.occlLead'), 'info');
+      const { openCreateCardPanel } = await import('./create-card-ui');
+      openCreateCardPanel(this.app, {
+        deliver: () => { /* 编辑态不走新增交付 */ },
+        deliverEdit: () => { /* 媒体 / 遮挡不出文字确认页 */ },
+        afterAdd: () => this.refreshPanel(),
+        focusAfterAdd: (key) => this.focusCardKey(key),
+      }, card, { intent: 'edit', sourceUpdate: true });
+      return;
+    }
+
+    const source = await readCardSource(this.app, card);
+    if (!source.ok) {
+      const msg = source.reason === 'readerMissing'
+        ? t('upd.readerMissing')
+        : source.reason === 'missing' ? t('upd.sourceMissing') : t('upd.noSource');
+      notice(msg, 'warning');
+      return;
+    }
+    if ('located' in source && !source.located) notice(t('upd.sourceUnlocated'), 'warning');
+
+    const oldText = String(card.text ?? '');
+    const newText = String(source.text ?? '');
+    const changed = oldText.trim() !== newText.trim();
+    const where = kind === 'reader'
+      ? t('upd.sourceReaderLabel', { label: source.label })
+      : t('upd.sourceNoteLabel', { path: source.label });
+    const { openSourceCompare } = await import('./source-update-ui');
+    openSourceCompare({
+      oldText,
+      newText,
+      oldLabel: `${t('upd.oldSource')} · ${where}`,
+      newLabel: `${t('upd.newSource')} · ${where}`,
+      currentText: await this.sourceCurrentText(card),
+      changed,
+      onNext: () => { void this.applySourceUpdate(it, source); },
+    });
+  }
+
+  /** 对比页确认后的卡面摘要：抽认看问句、挖空看挖空句，其余看正文 */
+  private async sourceCurrentText(card: ReviewCard): Promise<string> {
+    const mode = modeOfCard(card);
+    if (mode === 'flashcard') return String(card.qa?.q ?? card.text ?? '');
+    if (mode === 'cloze') return String(card.cloze?.text ?? card.text ?? '');
+    if (mode === 'quiz') {
+      try {
+        const qs = await getCardQuiz(card.key);
+        if (qs?.length) return String(qs[0].question ?? '');
+      } catch {
+        /* 题库读不出来就退回正文，别让对比页打不开 */
+      }
+    }
+    return String(card.text ?? '');
+  }
+
+  /** 用户确认来源有改动之后：纯文字卡直接换文，其余按卡型重出并确认 */
+  private async applySourceUpdate(it: ReviewItem, source: Extract<CardSourceResult, { ok: true }>): Promise<void> {
+    const card = it.card;
+    if (!card) return;
+    const mode = modeOfCard(card);
+    /* 全文回忆 / 纯文字卡没有要重出的题面：直接换正文与出处，保留排期 */
+    if (mode === 'plain' || mode === 'context') {
+      const dm = this.dataManager;
+      if (!dm) return;
+      const patch: Partial<ReviewCard> = { text: String(source.text ?? '') };
+      if ('sourceNote' in source && source.sourceNote) patch.sourceNote = source.sourceNote;
+      let ok = false;
+      try {
+        ok = await dm.updateCard(card.key, patch);
+      } catch (e) {
+        notifySaveError(e, t('upd.title'));
+        return;
+      }
+      notice(ok ? t('upd.done') : t('upd.failed'), ok ? 'success' : 'warning');
+      if (ok) await this.refreshPanel();
+      return;
+    }
+
+    const basis = card.cloze ? clozeToRanges(card.cloze.text, card.cloze.blanks) : null;
+    const { openCardWizardForRegen } = await import('./index');
+    openCardWizardForRegen(this.app, card, {
+      update: {
+        text: String(source.text ?? ''),
+        ...('sourceNote' in source && source.sourceNote ? { sourceNote: source.sourceNote } : {}),
+        restore: basis && basis.spans.length ? { plain: basis.plain, spans: basis.spans } : undefined,
+      },
+      after: () => this.refreshPanel(),
+    });
   }
 
   private openManagerTemplate(it: ReviewItem): void {

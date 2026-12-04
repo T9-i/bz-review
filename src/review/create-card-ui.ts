@@ -88,12 +88,16 @@ export function openCreateCardPanel(
   app: App,
   host: CreatePanelHost,
   edit?: ReviewCard,
-  opts: { intent?: 'edit' | 'regen' } = {},
+  opts: { intent?: 'edit' | 'regen'; sourceUpdate?: boolean } = {},
 ): void {
   const regen = !!edit && opts.intent === 'regen';
+  const sourceUpdate = !!edit && opts.sourceUpdate === true;
   /* 编辑：卡型跟着卡走，认不出来的一律按文字卡——绝不能用「上次新建用的卡型」，
      否则编辑一张划线卡会被塞进媒体/遮挡面板。 */
   const editKind = edit ? (createKindOfCard(edit) ?? 'text') : null;
+  const oldRegions: OcclusionRegion[] = edit?.occlusion?.regions
+    ? edit.occlusion.regions.map((r) => ({ ...r }))
+    : [];
   const state = {
     kind: editKind ?? createKindOf(app.loadLocalStorage(CREATE_KIND_STORAGE_KEY)),
     images: edit?.media?.images ? [...edit.media.images] : [],
@@ -101,9 +105,8 @@ export function openCreateCardPanel(
     front: edit?.frontHint ?? '',
     back: edit?.text ?? '',
     image: edit?.occlusion?.image ?? '',
-    regions: edit?.occlusion?.regions
-      ? edit.occlusion.regions.map((r) => ({ ...r }))
-      : [] as OcclusionRegion[],
+    /* 按来源更新遮挡卡：旧遮挡默认清空，由用户重画或点「还原原遮挡」 */
+    regions: (sourceUpdate ? [] : oldRegions).map((r) => ({ ...r })) as OcclusionRegion[],
   };
 
   const body = createDiv({ cls: 'bzrv-create' });
@@ -213,6 +216,17 @@ export function openCreateCardPanel(
   const addRegionBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
   addRegionBtn.type = 'button';
   addRegionBtn.createSpan({ text: t('create.occl.add') });
+  /* 按来源更新：旧遮挡默认清空，这颗按钮把原来的位置整组找回来 */
+  const restoreOcclBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn bzrv-create-restoreoccl' });
+  restoreOcclBtn.type = 'button';
+  restoreOcclBtn.createSpan({ text: t('upd.restoreOccl', { n: oldRegions.length }) });
+  restoreOcclBtn.hidden = !sourceUpdate || !oldRegions.length;
+  restoreOcclBtn.addEventListener('click', () => {
+    if (!oldRegions.length) return;
+    state.regions = oldRegions.map((r) => ({ ...r }));
+    paintRegions();
+    paintRegList();
+  });
   const modePick = occlTop.createDiv({ cls: 'bzrv-create-modepick' });
   modePick.setAttribute('role', 'group');
   modePick.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.mode') });
@@ -597,7 +611,7 @@ export function openCreateCardPanel(
 
   /* ── 弹窗与底部 ── */
   const modal = uiModal({
-    title: edit ? t('create.editTitle') : t('add.createCard'),
+    title: sourceUpdate ? t('upd.title') : edit ? t('create.editTitle') : t('add.createCard'),
     head: true,
     content: body,
     size: 'lg',
