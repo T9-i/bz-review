@@ -1561,6 +1561,7 @@ export const EN: Record<MsgKey, string> = {
   'data.cardNoQa': 'This card has no question and answer yet; generate content before reversing',
   'data.reverseExists': 'A reversed card already exists',
   'data.reverseCreated': 'Reversed card created; only one of the two will appear per round',
+  'data.reverseAiFallback': 'AI was unavailable; created a plain reverse card',
   'data.alreadyInReview': 'This note is already in review',
   'sprint.abandonTitle': 'Abandon this quiz?',
   'sprint.abandonBody': 'Unfinished questions are discarded; the round settles on completed items',

@@ -88,7 +88,8 @@ import { SprintSession } from './sprint';
 import type { SprintMode } from './sprint';
 import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
-import { cardModeOf, cardQuizRatioOf, modeOfCard } from './card-ai';
+import { cardModeOf, cardQuizRatioOf, modeOfCard, safeMakeAI } from './card-ai';
+import { generateReverseDraft } from './reverse-ai';
 import { cardSourceKind, readCardSource, type CardSourceResult } from './source-update';
 import { clozeToRanges } from './cloze-edit';
 import { guardNativeMenuEscape, openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
@@ -1715,7 +1716,13 @@ export class UIManager {
     openReverseDialog({
       item: it,
       items,
-      onCreate: () => dm.createReverseCard(card.key),
+      onCreate: async ({ ai }) => {
+        /* AI 开关开着时先让模型算出正反面，再落盘；失败就退回机械对调 */
+        const draft = ai ? await generateReverseDraft(card, safeMakeAI) : null;
+        const res = await dm.createReverseCard(card.key, draft ?? undefined);
+        if (ai && !draft && res.ok) return { ok: true, message: t('data.reverseAiFallback') };
+        return res;
+      },
       onDone: () => this.refreshPanel(),
       onEditNew: (revKey) => {
         void (async () => {

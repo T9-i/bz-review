@@ -1574,6 +1574,7 @@ export const ZH = {
   'data.cardNoQa': '这张卡还没有问句和答案，先生成内容再反向',
   'data.reverseExists': '反向卡已经存在了',
   'data.reverseCreated': '已生成反向卡，两张卡同轮只会出现一张',
+  'data.reverseAiFallback': 'AI 没接上，已按普通方式生成反向卡',
   'data.alreadyInReview': '该笔记已在复习中',
   'sprint.abandonTitle': '放弃本次做题？',
   'sprint.abandonBody': '未完成的题目将丢弃，本轮复习按已完成篇目结算',

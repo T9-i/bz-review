@@ -275,6 +275,24 @@ export function applyReviewSnapshot(items: ReviewItem[], filePath: string, snaps
   return it;
 }
 
+/**
+ * 反向卡的正反面（2026-12-04 抽成纯函数，便于单测）。
+ *
+ * 机械对调：正文 = 原问题，qa = { q: 原答案, a: 原问题 }。
+ * 有 AI 草稿（两面都非空）就用草稿：正面是新问题，正文（揭示后显示的那面）
+ * 是新答案——复习界面揭示时渲染的是 `card.text`，不是 `qa.a`。
+ */
+export function reverseSidesOf(
+  q: string,
+  a: string,
+  draft?: { q: string; a: string },
+): { text: string; displayTitle: string; q: string; a: string } {
+  const dq = String(draft?.q ?? '').trim();
+  const da = String(draft?.a ?? '').trim();
+  if (dq && da) return { text: da, displayTitle: da.slice(0, 40), q: dq, a: da };
+  return { text: q, displayTitle: a.slice(0, 40), q: a, a: q };
+}
+
 export class ReviewDataManager {
   app: App;
 
@@ -562,8 +580,14 @@ export class ReviewDataManager {
    * 复用 Anki 导入 `#rev` 的口径：新卡 key = 原 key + '#rev'，正文=q、qa 互换；
    * 两张卡共享 groupId（同轮只出一张），反向卡 reverseOf 指向原卡。
    * 已生成过（key 已存在）则不重复；原卡没有被问答对（qa.q 空）时拒绝。
+   *
+   * `draft` 是 AI 改写过的正反面（2026-12-04）：给了就用它，没给就走机械对调。
+   * AI 那条路在会话层先算好再传进来——这里只管落盘，不碰模型。
    */
-  createReverseCard(key: string): Promise<{ ok: boolean; message: string }> {
+  createReverseCard(
+    key: string,
+    draft?: { q: string; a: string },
+  ): Promise<{ ok: boolean; message: string }> {
     return this.mutate((items) => {
       const idx = items.findIndex((i) => i.filePath === key && isCardItem(i));
       if (idx < 0) return { ok: false, message: t('data.cardMissing') };
@@ -578,6 +602,7 @@ export class ReviewDataManager {
       const block = quotaBlock(planCounts(items));
       if (!block.ok) return { ok: false, message: block.message };
       const groupId = card.groupId || key;
+      const sides = reverseSidesOf(q, a, draft);
       /* 原卡与反向卡都打上同一个组号，供同轮去重；不动任何排期字段 */
       items[idx] = { ...orig, card: { ...card, groupId } };
       const rev: ReviewItem = {
@@ -585,11 +610,11 @@ export class ReviewDataManager {
           key: revKey,
           bookTitle: card.bookTitle,
           chapterTitle: card.chapterTitle,
-          text: q,
-          displayTitle: a.slice(0, 40),
+          text: sides.text,
+          displayTitle: sides.displayTitle,
           comment: card.comment,
           mode: 'flashcard',
-          qa: { q: a, a: q, at: Date.now() },
+          qa: { q: sides.q, a: sides.a, at: Date.now() },
           groupId,
           reverseOf: key,
         }),

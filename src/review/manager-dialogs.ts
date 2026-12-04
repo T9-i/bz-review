@@ -449,7 +449,7 @@ export function openRegenerateDialog(opts: {
 export function openReverseDialog(opts: {
   item: ReviewItem;
   items: readonly ReviewItem[];
-  onCreate: () => Promise<{ ok: boolean; message: string }>;
+  onCreate: (opts: { ai: boolean }) => Promise<{ ok: boolean; message: string }>;
   onEditNew: (revKey: string) => void;
   onDone: (ok: boolean) => void | Promise<void>;
 }): void {
@@ -487,6 +487,7 @@ export function openReverseDialog(opts: {
         <div class="bzrv-mgd-fact">${iconSpan('check')}<span><b>${t('mgd.rev.fact2')}</b>${t('mgd.rev.fact2b')}</span></div>
         <div class="bzrv-mgd-fact">${iconSpan('check')}<span><b>${t('mgd.rev.fact3')}</b>${t('mgd.rev.fact3b')}</span></div>
       </div>
+      <label class="bzrv-mgd-frow is-flat"><input type="checkbox" data-mgd-rev-ai><span>${t('mgd.rev.ai')}</span><span class="bzrv-mgd-why">${t('mgd.rev.aiWhy')}</span></label>
       <label class="bzrv-mgd-frow is-flat"><input type="checkbox" data-mgd-rev-edit><span>${t('mgd.rev.editAfter')}</span><span class="bzrv-mgd-why">${t('mgd.rev.optional')}</span></label>
       ${quotaHtml}
       <div class="bzrv-mgd-callout">${iconSpan('info')}<span>${t('mgd.rev.boundary')}</span></div>`,
@@ -499,8 +500,9 @@ export function openReverseDialog(opts: {
         icon: 'swap',
         onClick: () => {
           void (async () => {
-            dlg.setHint(t('mgd.rev.creating'), 'warn');
-            const res = await opts.onCreate();
+            const ai = !!dlg.body.querySelector<HTMLInputElement>('[data-mgd-rev-ai]')?.checked;
+            dlg.setHint(ai ? t('mgd.rev.aiCreating') : t('mgd.rev.creating'), 'warn');
+            const res = await opts.onCreate({ ai });
             notice(res.message, res.ok ? 'success' : 'warning');
             if (!res.ok) {
               dlg.setHint(res.message, 'warn');
