@@ -148,6 +148,19 @@ describe('normalizeAnswer', () => {
   it('全角转半角、去空白、去标点、英文小写', () => {
     expect(normalizeAnswer('  Ｈｅｌｌｏ，世界！ ')).toBe('hello世界');
   });
+
+  it('过滤符号只去 Unicode 标点/符号，带重音的拉丁字母与日文假名原样保留', () => {
+    /* 2026-12-04 用户口径：插件有英文及其他语种用户，不能把 é/ï/かな 当符号滤掉。 */
+    expect(normalizeAnswer('Café, naïve!', true)).toBe('cafénaïve');
+    expect(normalizeAnswer('こんにちは、世界。', true)).toBe('こんにちは世界');
+    expect(normalizeAnswer('100% + $20 = ¥120', true)).toBe('10020120');
+  });
+
+  it('判定层：漏掉标点仍算对，但重音字母不能被吞', () => {
+    expect(checkBlanks({ blanks: ['Café, naïve!'] }, ['café naïve'], { ignorePunctuation: true }).results).toEqual([true]);
+    expect(checkBlanks({ blanks: ['café'] }, ['cafe'], { ignorePunctuation: true }).results).toEqual([false]);
+    expect(checkBlanks({ blanks: ['こんにちは、世界。'] }, ['こんにちは世界'], { ignorePunctuation: true }).results).toEqual([true]);
+  });
 });
 
 describe('clozeOnSource：题面永远回贴原文（2026-12-03 换行被吃掉）', () => {

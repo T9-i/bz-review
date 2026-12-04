@@ -532,7 +532,7 @@ export class UIManager {
 
   // ================= 显示/隐藏 =================
 
-  async showMain(): Promise<void> {
+  async showMain(opts: { keepPage?: boolean } = {}): Promise<void> {
     this.createMainUI();
     if (!this.mask || !this.popup) return;
     this.closingView = false;
@@ -540,8 +540,10 @@ export class UIManager {
        曾把整框往上推，顶栏被裁掉、底部留白，手机没有手势能滚回来。 */
     this.popup.scrollTop = 0;
     /* 关面板时停在内置子页（已移出/设置/统计/按书档案），下次打开还停在那儿会很奇怪——
-       每次打开都从队列开始。选择模式同理：跨会话保留选择只会造成误删，一律清掉。筛选保留。 */
-    if (this.page === 'trash' || this.page === 'settings' || this.page === 'stats' || this.page === 'books') {
+       每次打开都从队列开始。选择模式同理：跨会话保留选择只会造成误删，一律清掉。筛选保留。
+       keepPage：openSettings 这类「显式要求停在某页」的入口不能把刚设的页清掉——
+       2026-12-04 真机「去设置 AI」点了只关弹窗不跳设置，根因就是这里把 settings 重置成 null。 */
+    if (!opts.keepPage && (this.page === 'trash' || this.page === 'settings' || this.page === 'stats' || this.page === 'books')) {
       this.page = null;
     }
     this.selectMode = false;
@@ -2058,7 +2060,7 @@ export class UIManager {
    */
   async openSettings(anchor?: string): Promise<void> {
     this.page = 'settings';
-    void this.showMain();
+    await this.showMain({ keepPage: true });
     await this.refreshPanel();
     if (anchor) this.scrollSettingsTo(anchor);
   }

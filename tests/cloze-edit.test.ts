@@ -125,6 +125,17 @@ describe('addSpan：拖选加空 / 选中已有空位＝还原', () => {
     expect(res.reason).toBe('tooLong');
   });
 
+  it('设置「不限制挖空长度」传 Infinity → 长选区正常加入', () => {
+    /* 2026-12-04 真机：Number.isFinite(Infinity) 为 false，旧实现把「不限制」
+       当成缺省回退成 MAX_SPAN，导致开关打开后仍然报「一次挖太长了」。 */
+    const visible = '前面留足够多的可见文字用于通过可见字数检查';
+    const long = '啊'.repeat(MAX_SPAN * 2);
+    const text = visible + long;
+    const res = addSpan(text, [], visible.length, text.length, { maxSpan: Number.POSITIVE_INFINITY });
+    expect(res.action).toBe('added');
+    expect(res.spans).toEqual([{ start: visible.length, end: text.length }]);
+  });
+
   it('挖完剩下的可见文字太少 → 拒绝', () => {
     const text = '甲乙丙丁';
     const res = addSpan(text, [], 0, text.length - (MIN_VISIBLE - 1));

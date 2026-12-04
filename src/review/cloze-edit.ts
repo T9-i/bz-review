@@ -271,7 +271,11 @@ export function addSpan(
      30 字（旧空位 29 字 + 新挖 30 字），原来只查合并前，硬规则被绕过。
      只查覆盖本次选区的空位：历史数据里本来就超长的空位不该挡住别处的编辑。
      设置里打开「不限制挖空长度」时 maxSpan = Infinity，这一段自然放行。 */
-  const maxSpan = Number.isFinite(opts.maxSpan) ? Math.max(1, Math.round(opts.maxSpan!)) : MAX_SPAN;
+  /* Infinity 是「不限制」的合法值，不能被 Number.isFinite 当成缺省回退成 30 字：
+     设置打开后 maxSpan 传的就是 Number.POSITIVE_INFINITY（2026-12-04 用户反馈）。 */
+  const maxSpan = typeof opts.maxSpan === 'number' && !Number.isNaN(opts.maxSpan)
+    ? (opts.maxSpan === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : Math.max(1, Math.round(opts.maxSpan)))
+    : MAX_SPAN;
   if (next.some((sp) => sp.start < e && sp.end > s && sp.end - sp.start > maxSpan)) {
     return { action: 'rejected', spans: list, reason: 'tooLong' };
   }

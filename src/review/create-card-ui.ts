@@ -223,6 +223,9 @@ export function openCreateCardPanel(
   const drawBtn = modePick.createEl('button', { cls: 'bzrv-create-filebtn bzrv-create-modebtn' });
   drawBtn.type = 'button';
   drawBtn.createSpan({ text: t('create.occl.draw') });
+  /* 桌面端没有「滑动看图/拖动画框」抢手势的问题，浏览/画框这组切换不该出现；
+     触屏才需要它（2026-12-04 用户反馈「桌面端这些都不应该存在」）。 */
+  if (!coarse) modePick.remove();
   const hintEl = occlPane.createDiv({ cls: 'bzrv-create-hint' });
 
   const canvas = occlPane.createDiv({ cls: 'bzrv-create-canvas' });
@@ -318,7 +321,7 @@ export function openCreateCardPanel(
       regionLayer.appendChild(box);
     });
     if (!state.regions.length) {
-      regionLayer.createDiv({ cls: 'bzrv-create-regempty', text: t('create.occl.empty') });
+      regionLayer.createDiv({ cls: 'bzrv-create-regempty', text: t(coarse ? 'create.occl.empty' : 'create.occl.emptyMouse') });
     }
   }
 
