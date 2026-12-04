@@ -11,6 +11,7 @@
 import { Plugin, TFile, TFolder } from 'obsidian';
 import { DEFAULT_SETTINGS, applyAccent } from './settings';
 import type BzSettings from './settings';
+import { migrateAutoSettings } from './review/auto/auto-config';
 import { setApp } from './core/app';
 import { setPluginRelDir } from './core/plugin-path';
 import { getSettings, saveSettings, setSettingsProvider, setSettingsSaver, setSettingsPanelOpener, setLicenseClearer } from './core/settings-provider';
@@ -657,6 +658,12 @@ export default class ReviewPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded: unknown = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded && typeof loaded === 'object' ? loaded : {});
+    /* 自动加入 2026-12-04 重做：旧「目录数组 + 全局排除数组」在这里一次性迁成
+       目录对象（稳定 id）+ 例外记录（挂目录）。迁移结果写回，之后运行期只认新结构；
+       旧字段同步镜像一版，降级回旧版本时不丢目录与例外。 */
+    if (migrateAutoSettings(this.settings)) {
+      await this.saveData(this.settings);
+    }
     /* data.json 被清掉 / 删目录重装时从 localStorage 镜像把码拿回来。
        镜像里只有码原文，启动时仍走 refreshLicense 真验签——塞假码没用。 */
     if (!this.settings.licenseKey) {

@@ -60,7 +60,9 @@ describe('加入复习 · 只有一个入口', () => {
   });
 
   it('监听文件夹批量收编也走统一流程，不直接 addItems', () => {
-    const body = section(watch, 'async confirmBatchAddForFolder');
+    /* 2026-12-04：收编从 watch.ts 搬到 auto/auto-actions.ts，入口仍是统一制卡流程 */
+    const actions = read('review/auto/auto-actions.ts');
+    const body = section(actions, 'export async function openIntakeForFolder');
     expect(body).toContain('openAddToReviewFlow');
     expect(body).not.toContain('addItems(');
   });

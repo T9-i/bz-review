@@ -53,6 +53,12 @@ export type AddFlowInput =
   /** 手动输入的一段文字（更多菜单「创建卡牌」），先弹输入面板再进统一制卡 */
   | { kind: 'text' };
 
+/** 可选钩子：只给「自动加入」统计用；其它入口不传 */
+export interface AddFlowOptions {
+  /** 统一制卡流程真正入库后回调（取消 / 额度拦截不触发） */
+  onAdded?: (res: { added: number }) => void;
+}
+
 /** 鸭子类型：测试与宿主都不必真的拿到 TFile */
 interface FileLike {
   path: string;
@@ -163,7 +169,7 @@ function selectionSource(input: Extract<AddFlowInput, { kind: 'selection' }>): C
  * 调用方只管说「从哪来、是谁」，选方式 / 出题 / 确认 / 入库 / 刷新都在这里。
  * 出错一律走 notifyActionError（带「重试」出口，不手拼失败文案）。
  */
-export async function openAddToReviewFlow(app: App, input: AddFlowInput): Promise<void> {
+export async function openAddToReviewFlow(app: App, input: AddFlowInput, opts?: AddFlowOptions): Promise<void> {
   try {
     if (input.kind === 'reader') {
       const mod = await import('./source-pick-ui');
@@ -188,7 +194,7 @@ export async function openAddToReviewFlow(app: App, input: AddFlowInput): Promis
       return;
     }
     const paths = input.kind === 'note' ? [input.path] : input.paths;
-    await addPaths(app, paths);
+    await addPaths(app, paths, opts?.onAdded);
   } catch (e) {
     /* 额度到顶不是失败：弹同一份对照窗引导升级，别让用户看到「失败，请重试」。 */
     if (e instanceof QuotaExceededError) {
@@ -197,7 +203,7 @@ export async function openAddToReviewFlow(app: App, input: AddFlowInput): Promis
       return;
     }
     notifyActionError(e, t('add.title'), {
-      onRetry: () => void openAddToReviewFlow(app, input),
+      onRetry: () => void openAddToReviewFlow(app, input, opts),
     });
   }
 }
@@ -226,7 +232,11 @@ async function addFolder(app: App, folder: string): Promise<void> {
 }
 
 /** 已经确定路径的一批笔记：读正文 → 统一交付 */
-async function addPaths(app: App, paths: readonly string[]): Promise<void> {
+async function addPaths(
+  app: App,
+  paths: readonly string[],
+  onAdded?: (res: { added: number }) => void,
+): Promise<void> {
   const got = await collectSources(app, paths);
   const skipped: string[] = [];
   if (got.exists) skipped.push(t('add.existsN', { n: got.exists }));
@@ -237,11 +247,15 @@ async function addPaths(app: App, paths: readonly string[]): Promise<void> {
     return;
   }
   if (skipped.length) notice(t('add.skippedWithReasons', { reasons: skipped.join('，') }), 'info');
-  deliver(app, got.sources);
+  deliver(app, got.sources, { onAdded });
 }
 
 /** 交付给统一制卡流程。focusKey：入库后回主列表并高亮这张卡（创建卡牌用）。 */
-function deliver(app: App, sources: CardWizardSource[], opts?: { focusKey?: string }): void {
+function deliver(
+  app: App,
+  sources: CardWizardSource[],
+  opts?: { focusKey?: string; onAdded?: (res: { added: number }) => void },
+): void {
   const api = getReviewPlanApi();
   if (!api) {
     notice(t('add.moduleNotReady'), 'warning');
@@ -254,7 +268,9 @@ function deliver(app: App, sources: CardWizardSource[], opts?: { focusKey?: stri
   }, {
     sources,
     /* 入库之后才刷新列表与文件树；取消一个字节都没写，不该触发任何刷新 */
-    onAdded: () => {
+    onAdded: (res) => {
+      /* 自动加入统计只认真正入库的那一次；取消 / 额度拦截都不会走到这里 */
+      opts?.onAdded?.({ added: res.added });
       void afterAdd(app);
       if (opts?.focusKey) void focusAfterAdd(opts.focusKey);
     },

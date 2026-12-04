@@ -48,6 +48,12 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(html).toContain('bzs-foldchev');
   });
 
+  it('项数传负数：组头不渲染数字（专用整块自己报数）', () => {
+    const html = foldHeadHtml({ id: 'auto', title: '自动加入', summary: '2 个文件夹 · 先问我', count: -1, open: true });
+    expect(html).not.toContain('bzs-foldnum');
+    expect(html).toContain('2 个文件夹 · 先问我');
+  });
+
   it('展开状态进 aria-expanded，收起时摘要仍在', () => {
     const html = foldHeadHtml({ id: 'ui', title: '界面', summary: '铜金 · 面板', count: 4, open: true });
     expect(html).toContain('aria-expanded="true"');
@@ -59,13 +65,15 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(groupSummary('检查提醒', { enableAutoNotify: true })).toBe('开');
     expect(groupSummary('复习节奏', { reviewDailyLimit: 30 })).toContain('30');
     expect(groupSummary('复习节奏', { reviewDailyLimit: 0 })).toBe('不限');
-    expect(groupSummary('自动化', { reviewWatchedFolders: ['a', 'b'] })).toContain('2');
+    /* 旧字段仍可读：迁移后按目录数 + 默认策略出摘要 */
+    expect(groupSummary('自动加入', { reviewWatchedFolders: ['a', 'b'] })).toContain('2');
+    expect(groupSummary('自动加入', {})).toBe('还没设置');
     expect(groupSummary('AI', { aiProvider: 'deepseek' })).toBe('deepseek');
     expect(groupSummary('AI', {})).toBe('未配置');
   });
 
-  it('阅读顺序：自动收编紧跟数据，导入沉到最后', () => {
-    expect(GROUP_ORDER.indexOf('自动化')).toBeLessThan(GROUP_ORDER.indexOf('检查提醒'));
+  it('阅读顺序：自动加入紧跟数据，导入沉到最后', () => {
+    expect(GROUP_ORDER.indexOf('自动加入')).toBeLessThan(GROUP_ORDER.indexOf('检查提醒'));
     expect(GROUP_ORDER.indexOf('检查提醒')).toBeLessThan(GROUP_ORDER.indexOf('划线卡'));
     expect(GROUP_ORDER[GROUP_ORDER.length - 1]).toBe('导入');
   });
@@ -129,6 +137,20 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(schema).toContain('await saveSettings()');
     const css = read('src/review/ui/styles/settings-page.css');
     expect(css).toContain('.bzs-pickdir-path');
+  });
+
+  it('自动加入组走专用整块，不再借用通用 path/list 行', () => {
+    const schema = read('src/review/settings-schema.ts');
+    const auto = read('src/review/auto/auto-ui.ts');
+    const at = schema.indexOf("name: '自动加入'");
+    expect(at).toBeGreaterThan(-1);
+    const group = schema.slice(at, at + 700);
+    expect(group).toContain("type: 'custom'");
+    expect(group).toContain('renderAutoBlock');
+    expect(group).not.toContain("type: 'path'");
+    expect(group).not.toContain("type: 'list'");
+    expect(auto).toContain('bzrv-auto-segs');
+    expect(auto).toContain('bzrv-auto-fbody');
   });
 
   it('折叠组体用 0fr→1fr 过渡，组间只隔 8px（与 reader 同款）', () => {

@@ -39,7 +39,7 @@ const GROUP_TITLE_KEYS: Record<string, MsgKey> = {
   做题家: 'group.quiz',
   复习节奏: 'group.schedule',
   记忆算法: 'group.algo',
-  自动化: 'group.auto',
+  自动加入: 'group.auto',
   AI: 'group.ai',
   导入: 'group.import',
 };
@@ -263,7 +263,7 @@ export async function renderReviewSettingsPage(
         id,
         title: groupTitleOf(name),
         summary: summaryOf(name),
-        count: countRows(pad),
+        count: name === '自动加入' ? -1 : countRows(pad),
         open,
       }),
     );
@@ -344,6 +344,9 @@ export async function renderReviewSettingsPage(
     summaryBound.add(container);
     container.addEventListener('change', () => window.setTimeout(refreshSummaries, 0));
     container.addEventListener('click', () => window.setTimeout(refreshSummaries, 0));
+    /* 自动加入整块是自定义 DOM，异步动作（选完目录、确认收编、改策略）结束后
+       不一定有 click 冒泡到设置页；由块自己发这个事件，组头摘要才跟得上。 */
+    container.addEventListener('bz-review:auto-changed', () => window.setTimeout(refreshSummaries, 0));
     /* 组头是 role=button 的 div：键盘 Enter / 空格也要能开合 */
     container.addEventListener('keydown', (e) => {
       const head = (e.target as HTMLElement | null)?.closest<HTMLElement>('.bzs-foldhead');

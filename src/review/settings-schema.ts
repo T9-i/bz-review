@@ -1,10 +1,10 @@
 /**
  * 复习设置 schema（自 src/review/ui.ts 拆出，ticket 131 声明式；ADR-0064）
  *
- * 检查提醒/做题家/复习节奏/记忆算法/自动化/界面 + 移动端六组卡片。
+ * 检查提醒/做题家/复习节奏/记忆算法/自动加入/界面 + 移动端六组卡片。
  * 做题家子项显隐（原 quizBox style.display）收敛为 visibleWhen 声明式联动；
- * 监听文件夹走通用 path 行（multi chips，落盘外部 binding 自管：新增先确认存量收编、
- * 移除连带清理排除记录）；排除名单走通用 list 行（chips 自绘 DOM 已退役）。
+ * 自动加入（2026-12-04 重做）走 custom 行：目录对象、策略、例外清单由 auto-ui 整块渲染，
+ * 所有改动经 auto-actions 单一提交入口落盘。
  * deps 仅在交互回调（custom/path onChange）经闭包引用，工厂构建无副作用。
  *
  * settings-panel 桌面侧栏经 reviewSettingsSchema 消费（入口契约保持自 review/ui re-export）。
@@ -23,6 +23,7 @@ import { openFlowDialog } from '../core/flow-dialog';
 import { DEFAULT_REVIEW_DIR } from '../core/storage-dir';
 import { clearLicenseAndSave, getSettings, requestSettingsPanel, saveSettings } from '../core/settings-provider';
 import { clozeStyleOf } from './card-prompt';
+import { renderAutoBlock } from './auto/auto-ui';
 import type { SettingsSchema, SettingsRow } from '../core/settings-schema';
 import {
   AI_PROVIDER_REGISTRY,
@@ -1256,74 +1257,16 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
         ],
       },
       {
-        icon: 'sliders-horizontal',
-        name: '自动化',
+        icon: 'folder-plus',
+        name: '自动加入',
         rows: [
-          // 监听文件夹：通用 path 行（multi chips + 添加… 按钮，ticket 133 形态）。
-          // 落盘走外部 binding 自管（权威写盘在 onChange）：新增目录需先确认存量收编（取消=不加入，
-          // 回传回退清单否决本次变更），移除目录需连带清理其下排除记录（ticket 099）。
+          /* 2026-12-04 整块重做：目录对象化 + 三段式专用界面。
+             通用 path/list 行在这里退场——胶囊 + 固定不收缩控件区在窄屏会把行撑破，
+             且「先收编再保存」的时序只能靠回调硬拼。现在所有改动走 auto-actions 的
+             单一提交入口，界面由 auto-ui 自己画。 */
           {
-            type: 'path',
-            mode: 'multi',
-            name: t('settings.auto.watchedFolders'),
-            desc: t('settings.auto.watchedFoldersDesc'),
-            help: t('settings.auto.watchedFoldersHelp'),
-            binding: {
-              get: () => (getSettings()).reviewWatchedFolders || [],
-              set: () => {},
-              save: () => {},
-            },
-            pickerTitle: t('settings.auto.pickerTitle'),
-            pickerDesc: t('settings.auto.pickerDesc'),
-            onChange: (list) => {
-              const prev = [...((getSettings()).reviewWatchedFolders || [])];
-              return (async (): Promise<string[]> => {
-                const { ReviewWatcher } = await import('./watch');
-                const watcher = new ReviewWatcher(deps.app, deps.dataManager);
-                const kept: string[] = [];
-                for (const folder of list) {
-                  if (!folder) {
-                    notice(t('settings.auto.rootUnsupported'), 'warning');
-                    continue;
-                  }
-                  if (prev.includes(folder)) {
-                    kept.push(folder);
-                    continue;
-                  }
-                  // 新增：先确认存量收编；取消 = 该目录不加入（不写排除名单）
-                  if (await watcher.confirmBatchAddForFolder(folder)) kept.push(folder);
-                }
-                for (const folder of prev) {
-                  if (list.includes(folder)) continue;
-                  // 移除：同时清空其下排除记录（否则二次添加时存量被旧黑名单挡住）
-                  const cleared = await watcher.removeWatchedFolder(folder);
-                  notice(cleared > 0 ? t('settings.auto.removedFolderCleared', { n: cleared }) : t('settings.auto.removedFolder'), 'success');
-                }
-                (getSettings()).reviewWatchedFolders = kept;
-                await saveSettings();
-                return kept;
-              })();
-            },
-          },
-          // 排除名单（通用 list 行，chips 自绘 DOM 已退役）：单条解除 = 移除按钮，逐条清理
-          {
-            type: 'list',
-            name: t('settings.auto.excluded'),
-            desc: t('settings.auto.excludedDesc'),
-            items: () => ((getSettings()).reviewExcludedNotes || []).map((path: string) => ({ key: path, label: path })),
-            emptyText: t('settings.auto.excludedEmpty'),
-            removeLabel: t('settings.auto.excludedRemove'),
-            onChange: (keys) => {
-              void (async () => {
-                const prev: string[] = (getSettings()).reviewExcludedNotes || [];
-                const removed = prev.filter((p) => !keys.includes(p));
-                if (removed.length === 0) return;
-                const { ReviewWatcher } = await import('./watch');
-                const watcher = new ReviewWatcher(deps.app, deps.dataManager);
-                for (const path of removed) await watcher.removeExcludedNote(path);
-                notice(t('settings.auto.excludedRemoved'), 'success');
-              })();
-            },
+            type: 'custom',
+            render: (body) => renderAutoBlock(body, deps),
           },
         ],
       },

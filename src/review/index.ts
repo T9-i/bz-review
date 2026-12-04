@@ -3,7 +3,7 @@
  * 命令（review-*）由 main.ts 裸注册（含 review-mark-again/hard/good/easy）。
  */
 import { stripMdExt } from '../core/utils';
-import type { App, EventRef, Events, TFile } from 'obsidian';
+import type { App, EventRef, Events, TAbstractFile, TFile } from 'obsidian';
 import { notice, notifyUndo, notifySaveError } from '../core/notice';
 import { onDomainEvent, emitDomainEvent } from '../core/domain-bus';
 import { ReviewDataManager, isCardItem } from './data';
@@ -430,17 +430,17 @@ export function ensureReview(app: App): void {
      从队列消失、还被算进「已完成」。
      与下面保留下来的总线订阅并存：两个处理函数都有查重守卫，重复触发是空操作。
      deleted 仍走总线——它带确认弹窗，双触发会弹两次，不能这么兜。 */
-  listen(app.vault, 'create', (file: TFile) => {
+  listen(app.vault, 'create', (file: TAbstractFile) => {
     void reviewWatcher?.onVaultCreate(file);
   });
-  listen(app.vault, 'rename', (file: TFile, oldPath: string) => {
+  listen(app.vault, 'rename', (file: TAbstractFile, oldPath: string) => {
     reviewWatcher?.onVaultRename(file, oldPath);
   });
   /* delete 也直接订原生事件。onVaultDelete 里「同步移除复习记录？」的确认弹窗、
      移除、撤销全都写好了，但同一条总线没初始化，于是删掉计划内的笔记连弹窗都
-     不出现、条目静默变挂起。它自带 300ms 防抖队列，即使总线将来恢复发射也只弹一次。 */
-  listen(app.vault, 'delete', (file: TFile) => {
-    if (file.extension !== 'md') return;
+     不出现、条目静默变挂起。它自带 300ms 防抖队列，即使总线将来恢复发射也只弹一次。
+     目录删除也走这里（2026-12-04）：watcher 自己分辨文件/目录，目录只停止监控。 */
+  listen(app.vault, 'delete', (file: TAbstractFile) => {
     reviewWatcher?.onVaultDelete(file);
   });
   // ticket 098：监听文件夹自动加入（created）+ 删除/改名/移动确认（deleted/renamed）——

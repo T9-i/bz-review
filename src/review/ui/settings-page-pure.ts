@@ -12,16 +12,18 @@
  * 文案走 `../../i18n/strings`（纯核心，不拉 obsidian）。
  * ============================================================ */
 import { t } from '../../i18n/strings';
+import { autoSummaryText } from '../auto/auto-format';
+import { readAutoConfig, type AutoExclusion, type AutoFolder, type AutoPolicy } from '../auto/auto-config';
 
 /**
  * 设置页分组的阅读顺序（单列自上而下）。
  *
- * 授权 → 数据 → 自动化 → 检查提醒 → 界面（先账号、数据、自动收编与提醒，再外观）
+ * 授权 → 数据 → 自动加入 → 检查提醒 → 界面（先账号、数据、自动收编与提醒，再外观）
  * → 划线卡 → 挖空卡 → 做题家（怎么把内容做成卡、挖空怎么考）
  * → 复习节奏 → 记忆算法 → AI → 导入（怎么复习、算间隔，最后是导入与进阶）。
  */
 export const GROUP_ORDER: readonly string[] = [
-  '授权', '数据', '自动化', '检查提醒', '界面',
+  '授权', '数据', '自动加入', '检查提醒', '界面',
   '划线卡', '挖空卡', '做题家', '复习节奏', '记忆算法', 'AI', '导入',
 ] as const;
 
@@ -53,7 +55,7 @@ export const GROUP_IDS: Record<string, string> = {
   做题家: 'quiz',
   复习节奏: 'schedule',
   记忆算法: 'algo',
-  自动化: 'auto',
+  自动加入: 'auto',
   AI: 'ai',
   导入: 'import',
   插件: 'plugins',
@@ -83,6 +85,11 @@ export interface SummarySource {
   reviewEnableFit?: boolean;
   reviewRThreshold?: number;
   reviewWatchedFolders?: string[];
+  reviewExcludedNotes?: string[];
+  /** 自动加入 2026-12-04：目录对象 / 全局策略 / 例外记录（缺省时按旧字段迁移） */
+  reviewAutoFolders?: AutoFolder[];
+  reviewAutoPolicy?: AutoPolicy;
+  reviewAutoExcluded?: AutoExclusion[];
   aiProvider?: string;
   /** 当前服务商的显示名（P16：组头摘要显示 DeepSeek 而不是落盘 id deepseek；
    *  由页面层从 provider 注册表取，pure 模块不 import obsidian / 注册表） */
@@ -143,10 +150,8 @@ export function groupSummary(name: string, s: SummarySource): string {
     }
     case '记忆算法':
       return s.reviewEnableFit === false ? t('settings.fold.sum.off') : t('settings.fold.sum.on');
-    case '自动化': {
-      const n = (s.reviewWatchedFolders ?? []).length;
-      return t('settings.fold.sum.folders', { n: String(n) });
-    }
+    case '自动加入':
+      return autoSummaryText(readAutoConfig(s));
     case 'AI':
       /* P16：摘要用 provider 的显示名；页面没传显示名时退回 id（老调用/测试兼容） */
       return s.aiProviderLabel || (s.aiProvider ? String(s.aiProvider) : t('settings.fold.sum.unset'));
@@ -238,7 +243,7 @@ export interface FoldHeadOptions {
   title: string;
   /** 收起时也看得见的当前值；空串不渲染 */
   summary?: string;
-  /** 组内设置项数 */
+  /** 组内设置项数；传负数 = 这组不显示项数（专用整块界面自己报数） */
   count: number;
   open: boolean;
   /** 组头右侧的「看教程」按钮 HTML（可选） */
@@ -256,7 +261,7 @@ export function foldHeadHtml(o: FoldHeadOptions): string {
       <span class="bzs-foldico"></span>
       <div class="bzs-foldtx"><h3>${esc(o.title)}</h3>${o.summary ? `<span class="bzs-foldsum">${esc(o.summary)}</span>` : ''}</div>
       ${o.tut || ''}
-      <span class="bzs-foldnum">${o.count}</span>
+      ${o.count >= 0 ? `<span class="bzs-foldnum">${o.count}</span>` : ''}
       <span class="bzs-foldchev">${CHEVRON_SVG}</span>
     </div>`;
 }
