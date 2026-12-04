@@ -97,6 +97,20 @@ describe('卡片管理器视图', () => {
     expect(managerViewHtml(items, { now: NOW.getTime(), decks: ['围城', '课程'] })).not.toContain('data-mgr-group-check');
   });
 
+  it('整组勾选位包在头行里；没有复习数据的行保留进度槽但不写短横', () => {
+    const bulk = managerViewHtml(items, { now: NOW.getTime(), decks: ['围城', '课程'], bulk: true });
+    // 勾选位与头行同层，不能再挂在整段 section 上跟着行高漂
+    expect(bulk).toContain('bzrv-mgr-grp-top');
+    expect(bulk.indexOf('bzrv-mgr-grp-top')).toBeLessThan(bulk.indexOf('data-mgr-group-check'));
+    const fresh = card('fresh', '围城', '章', { lastReviewed: undefined, reviewHistory: [] } as unknown as Partial<ReviewItem>);
+    const empty = managerViewHtml([fresh], { now: NOW.getTime() });
+    expect(empty).toContain('bzrv-mgr-rr');
+    expect(empty).toContain('bzrv-mgr-rbar');
+    expect(empty).not.toContain('—');
+    // 有复习数据的行仍显示留存率百分比
+    expect(managerViewHtml([items[0]], { now: NOW.getTime() })).toMatch(/<em>\d+%<\/em>/);
+  });
+
   it('纯图标控件用 bzrv-sr-only 藏名字，不挂悬停气泡属性', () => {
     const html = managerViewHtml(items, { now: NOW.getTime() });
     expect(html).toContain('bzrv-sr-only');
