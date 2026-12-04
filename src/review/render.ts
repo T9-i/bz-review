@@ -790,6 +790,9 @@ function mgrRowHtml(it: ReviewItem, ctx: { now: number; selected: readonly strin
   const r = currentRPct(it, DEFAULT_W, now);
   const pct = r === null ? 0 : Math.max(0, Math.min(100, r));
   const rCls = r === null ? 'is-empty' : pct >= 80 ? 'is-high' : pct >= 65 ? 'is-mid' : 'is-low';
+  /* 2026-12-05 用户口径：没有复习数据时不写右侧的「—」，但进度槽要保留（0% 也是一条
+     可读的进度轨道）；百分比位留空占宽，保证所有行的槽起止位置一致。 */
+  const rr = `<div class="bzrv-mgr-rr ${rCls}"><span class="bzrv-mgr-rbar"><i style="width:${pct}%"></i></span><em>${r === null ? '' : `${pct}%`}</em></div>`;
   const name = esc(it.card?.displayTitle || it.name || String(it.card?.text ?? '').slice(0, 28) || it.filePath);
   /* 整篇笔记卡仍按「笔记」显示，而不是因为它已经是 card 就算划线卡 */
   const mode = it.card && !isWholeNoteCard(it.card)
@@ -825,7 +828,7 @@ function mgrRowHtml(it: ReviewItem, ctx: { now: number; selected: readonly strin
     </div>
     <div class="bzrv-mgr-rbadges">${badges.join('')}</div>
     <div class="bzrv-mgr-rdue ${due.cls}"><b>${esc(due.main)}</b><span>${esc(due.sub)}</span></div>
-    <div class="bzrv-mgr-rr ${rCls}"><span class="bzrv-mgr-rbar"><i style="width:${pct}%"></i></span><em>${r === null ? '—' : `${pct}%`}</em></div>
+    ${rr}
   </div>`;
 }
 
@@ -1109,13 +1112,21 @@ function mgrGroupHtml(
   const picked = rows.filter((r) => chosen.has(r.filePath)).length;
   const allSel = rows.length > 0 && picked === rows.length;
   const someSel = picked > 0 && !allSel;
+  /* 2026-12-05：整组勾选位原来绝对定位在整段 section 的 50% 高处——展开后 section
+     含「头 + 行」，勾选位就漂到头行和首行之间。这里加 .bzrv-mgr-grp-top 只包住
+     头行，勾选位按头行居中，才和行首勾选位在同一水平线上。 */
+  const groupCk = bulk
+    ? `<button class="bzrv-mgr-ck bzrv-mgr-grp-ck${allSel ? ' is-on' : ''}${someSel ? ' is-mix' : ''}" type="button" role="checkbox" aria-checked="${allSel ? 'true' : someSel ? 'mixed' : 'false'}" data-mgr-group-check="${esc(deck)}"><span class="bzrv-sr-only">${allSel ? t('mgr.unselectDeck', { deck }) : t('mgr.selectDeck', { deck })}</span>${iconSpan('check', 'bzrv-mgr-ic')}</button>`
+    : '';
   return `<section class="bzrv-mgr-grp${isExpanded ? ' is-open' : ' is-collapsed'}${bulk ? ' is-bulk' : ''}" data-group="${esc(deck)}">
-    ${bulk ? `<button class="bzrv-mgr-ck bzrv-mgr-grp-ck${allSel ? ' is-on' : ''}${someSel ? ' is-mix' : ''}" type="button" role="checkbox" aria-checked="${allSel ? 'true' : someSel ? 'mixed' : 'false'}" data-mgr-group-check="${esc(deck)}"><span class="bzrv-sr-only">${allSel ? t('mgr.unselectDeck', { deck }) : t('mgr.selectDeck', { deck })}</span>${iconSpan('check', 'bzrv-mgr-ic')}</button>` : ''}
-    <button class="bzrv-mgr-grp-head" data-act="mgr-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">
-      <span class="bzrv-mgr-grp-icon">${iconSpan('folder-open', 'bzrv-mgr-ic')}</span>
-      <span class="bzrv-mgr-grp-main"><span class="bzrv-mgr-grp-name"><b>${esc(deck)}</b></span><span class="bzrv-mgr-grp-sub">${sub}</span></span>
-      <span class="bzrv-mgr-grp-right"><span class="bzrv-mgr-grp-num"><b>${gs.active}</b><span>${t('mgr.statActive')}</span></span><span class="bzrv-mgr-grp-chev">${iconSpan('chevron-down', 'bzrv-mgr-ic')}</span></span>
-    </button>
+    <div class="bzrv-mgr-grp-top">
+      ${groupCk}
+      <button class="bzrv-mgr-grp-head" data-act="mgr-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">
+        <span class="bzrv-mgr-grp-icon">${iconSpan('folder-open', 'bzrv-mgr-ic')}</span>
+        <span class="bzrv-mgr-grp-main"><span class="bzrv-mgr-grp-name"><b>${esc(deck)}</b></span><span class="bzrv-mgr-grp-sub">${sub}</span></span>
+        <span class="bzrv-mgr-grp-right"><span class="bzrv-mgr-grp-num"><b>${gs.active}</b><span>${t('mgr.statActive')}</span></span><span class="bzrv-mgr-grp-chev">${iconSpan('chevron-down', 'bzrv-mgr-ic')}</span></span>
+      </button>
+    </div>
     ${isExpanded ? `<div class="bzrv-mgr-grp-rows">${managerRowsHtml(showRows ?? rows, { now, selected: selected ?? [] })}</div>` : ''}
   </section>`;
 }
