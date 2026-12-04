@@ -95,6 +95,20 @@ export interface CardWizardOptions {
   forcePick?: boolean;
   /** 改原卡：四选一 → 确认题面 → 写回；不再新增 */
   target?: CardWizardTarget;
+  /**
+   * 编辑原卡（2026-12-04）：直接落在确认题面，不选方式、不调 AI、不出候选。
+   *
+   * 与 target 是两条互斥的路：编辑只改这一张卡自己的内容；想换方式或让 AI
+   * 重出一版，走卡片上的「重新生成」。
+   */
+  edit?: CardWizardEdit;
+}
+
+/** 编辑原卡的接线：草稿来自卡上现成内容，保存时整份写回 */
+export interface CardWizardEdit {
+  draft: WizardDraft;
+  apply(draft: CardContentDraft): Promise<boolean>;
+  applied?(): void | Promise<void>;
 }
 
 /** 重新生成 / 编辑原卡的接线（生成与写盘由 review/index.ts 注入） */
@@ -193,7 +207,9 @@ class CardWizard {
     this.app = app;
     this.host = host;
     this.opts = opts;
-    if (opts.target) {
+    if (opts.edit) {
+      this.mode = opts.edit.draft.mode;
+    } else if (opts.target) {
       this.mode = opts.target.mode;
     } else {
       const preset = defaultCardMethod(getSettings());
@@ -245,6 +261,21 @@ class CardWizard {
     const clean = (Array.isArray(raw) ? raw : []).filter((s) => String(s?.text ?? '').trim());
     if (!clean.length) {
       this.step = 'empty';
+      this.render();
+      return;
+    }
+    if (this.opts.edit) {
+      /* 编辑：不查重、不选方式、不生成，直接用卡上现成内容落在确认题面 */
+      this.sources = clean;
+      const first = clean[0];
+      this.drafts = [{
+        ...this.opts.edit.draft,
+        key: first.key,
+        bookTitle: first.bookTitle,
+        text: first.text,
+      }];
+      this.states = ['update'];
+      this.step = 'edit';
       this.render();
       return;
     }
@@ -340,7 +371,7 @@ class CardWizard {
   }
 
   private titleOf(): string {
-    if (this.step === 'edit') return t('wiz.confirmTitle');
+    if (this.step === 'edit') return this.opts.edit ? t('wiz.editTitle') : t('wiz.confirmTitle');
     if (this.step === 'empty') return t('wiz.nothing');
     if (this.step === 'loading') return t('wiz.picking');
     return this.opts.target ? t('ui.regenTitle') : t('wiz.chooseMode');
@@ -378,6 +409,12 @@ class CardWizard {
     if (this.step === 'pick') {
       add(t('common.cancel'), false, () => this.close());
       add(t('wiz.next'), true, () => void this.beginGeneration(), this.busy);
+      return foot;
+    }
+
+    if (this.opts.edit) {
+      /* 编辑没有上一屏：点「返回」没有去处，只留保存与关闭 */
+      add(t('wiz.editSave'), true, () => void this.submit(), this.busy || !this.drafts.length);
       return foot;
     }
 
@@ -447,7 +484,9 @@ class CardWizard {
   private renderEdit(body: HTMLElement): void {
     body.createEl('p', {
       cls: 'bzrv-wiz-lead',
-      text: this.opts.target ? t('wiz.updateHint') : t('wiz.confirmHint'),
+      text: this.opts.edit
+        ? t('wiz.editLead')
+        : (this.opts.target ? t('wiz.updateHint') : t('wiz.confirmHint')),
     });
     if (this.presetMode && this.step === 'edit') {
       body.createDiv({
@@ -535,8 +574,9 @@ class CardWizard {
     }
 
     /* 体检 P27：题面是 AI 生成的，但来源可能是「手动创建」——只在卡片头上写来源，
-       用户会以为问句是自己手写的。明确标一句「AI 生成，可改」。 */
-    if (d.mode !== 'plain' && !d.aiFailed) {
+       用户会以为问句是自己手写的。明确标一句「AI 生成，可改」。
+       编辑页例外：这里摆的是用户自己卡上的内容，没有 AI 参与。 */
+    if (d.mode !== 'plain' && !d.aiFailed && !this.opts.edit) {
       box.createDiv({ cls: 'bzrv-wiz-note', text: t('wiz.aiDraft') });
     }
 
@@ -623,6 +663,8 @@ class CardWizard {
   }
 
   private renderTools(body: HTMLElement, i: number): void {
+    /* 编辑页不出「重新生成 / 补一道题」：那是另一条入口，别在这里混着 */
+    if (this.opts.edit) return;
     const d = this.drafts[i];
     if (!d) return;
     const bar = body.createDiv({ cls: 'bzrv-wiz-tools' });
@@ -1186,6 +1228,12 @@ class CardWizard {
       const cloze = rangesToCloze(st.plain, st.spans);
       if (!cloze.blanks.length) return t('wiz.clozeEmpty');
     }
+    /* 编辑是直接写回，卡面不能是空的：先说清楚缺什么，别点了保存没反应 */
+    if (this.opts.edit) {
+      const d = this.drafts[0];
+      if (d?.mode === 'flashcard' && !d.front.trim()) return t('wiz.frontEmpty');
+      if (d?.mode === 'quiz' && !d.questions.length) return t('wiz.quizEmpty');
+    }
     return null;
   }
 
@@ -1194,6 +1242,37 @@ class CardWizard {
     const bad = this.validate();
     if (bad) {
       notice(bad, 'warning');
+      return;
+    }
+    if (this.opts.edit) {
+      const d = this.drafts[0];
+      if (!d) return;
+      if (d.mode === 'cloze') {
+        const st = this.clozeState(d);
+        d.cloze = rangesToCloze(st.plain, st.spans);
+      }
+      this.busy = true;
+      this.render();
+      try {
+        const ok = await this.opts.edit.apply(wizardDraftToContent(d));
+        this.busy = false;
+        if (!ok) {
+          notice(t('wiz.editFailed'), 'warning');
+          this.render();
+          return;
+        }
+        notice(t('wiz.editDone'), 'success');
+        try {
+          await this.opts.edit.applied?.();
+        } catch {
+          /* 刷新失败不影响已经写回的内容 */
+        }
+        this.close();
+      } catch {
+        this.busy = false;
+        this.render();
+        notice(t('wiz.editFailed'), 'warning');
+      }
       return;
     }
     if (this.opts.target) {

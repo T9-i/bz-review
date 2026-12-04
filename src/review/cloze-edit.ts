@@ -134,6 +134,46 @@ export function rangesToCloze(plain: string, spans: readonly ClozeSpan[]): { tex
   return { text: out, blanks };
 }
 
+/**
+ * 换了正文之后，把旧空位挪到新正文上（2026-12-04）。
+ *
+ * 编辑卡片允许用户改原文；挖空卡的空位是按旧正文的字符下标记的，直接沿用
+ * 会挖到别的字上。这里按「空位里的原词」在新正文里顺序找回：找得到就重新
+ * 定位，找不到就丢掉并计数，由界面提示用户重挖——宁可少一个空，也不能把
+ * 答案种到不相干的字上。
+ *
+ * @returns 新的挖空文本 / 答案，以及没找回的空位数（lost）
+ */
+export function remapClozeToText(
+  nextPlain: string,
+  prevText: string,
+  prevBlanks: readonly string[],
+): { text: string; blanks: string[]; lost: number } {
+  const plain = String(nextPlain ?? '');
+  const prev = clozeToRanges(prevText, prevBlanks);
+  const spans: ClozeSpan[] = [];
+  let cursor = 0;
+  let lost = 0;
+  for (const s of prev.spans) {
+    const answer = prev.plain.slice(s.start, s.end);
+    if (!answer) {
+      lost += 1;
+      continue;
+    }
+    /* 先按原顺序往后找；正文前面插了字也能接上 */
+    let idx = plain.indexOf(answer, cursor);
+    if (idx < 0) idx = plain.indexOf(answer);
+    if (idx < 0 || idx < cursor) {
+      lost += 1;
+      continue;
+    }
+    spans.push({ start: idx, end: idx + answer.length });
+    cursor = idx + answer.length;
+  }
+  const made = rangesToCloze(plain, spans);
+  return { text: made.text, blanks: made.blanks, lost };
+}
+
 /** 挖完之后还剩多少可见字 */
 export function visibleLength(plain: string, spans: readonly ClozeSpan[]): number {
   const p = String(plain ?? '');

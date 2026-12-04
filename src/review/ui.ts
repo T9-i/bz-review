@@ -88,7 +88,6 @@ import type { SprintMode } from './sprint';
 import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
 import { cardModeOf, cardQuizRatioOf, modeOfCard } from './card-ai';
-import { openCardEditor } from './card-edit';
 import { guardNativeMenuEscape, openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
 import { getCardQuiz } from './card-quiz-store';
 import { isCardItem } from './data';
@@ -1390,7 +1389,7 @@ export class UIManager {
       item: it,
       handlers: {
         onEdit: () => {
-          if (it.card) this.editManagerCard(it);
+          if (it.card) void this.editManagerCard(it);
           else this.openManagerSource(it);
         },
         onRegen: () => void this.regenerateWithConfirm(it),
@@ -1469,7 +1468,7 @@ export class UIManager {
       onAction: (act) => {
         switch (act) {
           case 'edit':
-            if (it.card) this.editManagerCard(it);
+            if (it.card) void this.editManagerCard(it);
             else this.openManagerSource(it);
             break;
           case 'regen':
@@ -1507,20 +1506,30 @@ export class UIManager {
     void root;
   }
 
-  private editManagerCard(it: ReviewItem): void {
+  /**
+   * 编辑卡片（2026-12-04 统一入口）。
+   *
+   * 不管卡是从书里划线、从笔记加入，还是手动创建，编辑都走「创建卡片」这条
+   * 线：先在创建面板改这张卡自己的原文，点「下一步」直接落到确认题面，保存
+   * 写回原卡。卡加入之后就是独立卡，出处只用于回看与按来源更新。
+   */
+  private async editManagerCard(it: ReviewItem): Promise<void> {
     const card = it.card;
     if (!card) return;
-    openCardEditor(this.app, it, (values) => {
-      void (async () => {
-        try {
-          await this.dataManager?.updateCard(card.key, { text: values.text, comment: values.comment, manual: true });
-          notice(t('ui.savedNoRewrite'), 'success');
-          await this.refreshPanel();
-        } catch (e) {
-          notifySaveError(e, t('ui.saveCard'));
-        }
-      })();
-    });
+    const { openCreateCardPanel } = await import('./create-card-ui');
+    const { openCardWizardForEdit } = await import('./index');
+    openCreateCardPanel(this.app, {
+      deliver: () => { /* 编辑态不走新增交付 */ },
+      deliverEdit: (target, text, comment) => {
+        void openCardWizardForEdit(this.app, target, {
+          text,
+          comment,
+          after: () => this.refreshPanel(),
+        });
+      },
+      afterAdd: () => this.refreshPanel(),
+      focusAfterAdd: (key) => this.focusCardKey(key),
+    }, card);
   }
 
   private openManagerTemplate(it: ReviewItem): void {
@@ -1591,7 +1600,7 @@ export class UIManager {
         void (async () => {
           const list = await dm.loadItems();
           const rev = list?.find((x) => x.filePath === revKey);
-          if (rev) this.editManagerCard(rev);
+          if (rev) void this.editManagerCard(rev);
         })();
       },
     });
@@ -2482,13 +2491,6 @@ export class UIManager {
         const ok = await regenerateCardContent(item.filePath);
         if (ok) await refreshCard(item);
         return ok;
-      },
-      /* 手改卡片：落盘时打 manual 标记，之后后台预生成不再碰它（点「重新生成」仍可覆盖） */
-      onEdit: async (item, values) => {
-        const key = item.card?.key;
-        if (!key) return;
-        await this.dataManager?.updateCard(key, { text: values.text, comment: values.comment, manual: true });
-        await refreshCard(item);
       },
       onExit: (completed) => {
         /* C7：只清自己那一份引用——旧会话的 onExit 晚到不能把新会话的引用置 null */
