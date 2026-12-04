@@ -7,11 +7,19 @@
 import type { ReviewItem } from './data';
 import { notice } from '../core/notice';
 import { mountIcons } from '../core/ui';
-import { esc, iconSpan } from '../core/ui/str';
+import { esc, escAttr, iconSpan } from '../core/ui/str';
 import { t } from '../i18n';
 import { cardModeLabel, cardModeMetaList } from './card-mode-meta';
 import { isBuried } from './card-manager';
 import { deckOf, tagsOf } from './deck';
+import {
+  buildDeckTagModel,
+  deckTagDirty,
+  normalizeDeckName,
+  offerSourceDeck,
+  otherCountOf,
+  targetDeckOf,
+} from './deck-tag-model';
 import { quotaInfo } from '../data/entitlement';
 import { planCounts } from './data';
 import { openRichDialog, selectOne } from './manager-dialog-shell';
@@ -79,6 +87,14 @@ function itemWhere(it: ReviewItem): string {
   const book = String(it.card?.bookTitle ?? '').trim() || deckOf(it);
   const chapter = String(it.card?.chapterTitle ?? '').trim();
   return [book, chapter].filter(Boolean).join(' · ');
+}
+
+/** 弹窗副标题用书名号包住书名，和阅读器的上下文口径一致；笔记仍用路径归组。 */
+function contextOf(it: ReviewItem): string {
+  const book = String(it.card?.bookTitle ?? '').trim();
+  if (!book) return itemWhere(it);
+  const chapter = String(it.card?.chapterTitle ?? '').trim();
+  return `《${book}》${chapter ? ` ${chapter}` : ''}`;
 }
 
 function itemMode(it: ReviewItem): string {
@@ -534,195 +550,541 @@ export function openDeckTagDialog(opts: {
 }): void {
   const it = opts.item;
   const all = opts.items;
-  const originalDeck = deckOf(it);
-  const deckCounts = new Map<string, number>();
-  for (const x of all) {
-    const d = deckOf(x);
-    deckCounts.set(d, (deckCounts.get(d) ?? 0) + 1);
-  }
+  const model = buildDeckTagModel(all, it);
   const tagCounts = new Map<string, number>();
   for (const x of all) for (const tag of tagsOf(x)) tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
-  const initialTags = tagsOf(it);
-  let deck = String(it.deck ?? '').trim() || originalDeck;
-  let tags = [...initialTags];
-  let bulk = false;
 
-  const deckOptions = [...deckCounts.entries()]
-    .filter(([d]) => d !== deck)
-    .slice(0, 8)
-    .map(
-      ([d, n]) => `<button class="bzrv-mgd-deckopt" type="button" data-mgd-deck="${esc(d)}">${iconSpan('folder')}<span>${esc(d)}</span><span class="bzrv-mgd-cnt">${n}</span></button>`,
-    )
-    .join('');
-  const initialDeckRow = `<button class="bzrv-mgd-deckopt is-on" type="button" data-mgd-deck="${esc(deck)}">${iconSpan('folder')}<span>${esc(deck)}</span><span class="bzrv-mgd-cnt">${deckCounts.get(deck) ?? 1}</span></button>`;
-  const suggestions = [...tagCounts.entries()]
-    .filter(([tag]) => !tags.includes(tag))
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4);
+  /*
+   * deck 是弹窗里的显示值：没有自建牌组时先显示推导出来的当前牌组，
+   * 这样列表高亮的是用户实际看到的牌组，而不是一行抽象的「跟随来源」。
+   * deckTouched 记录用户有没有动过牌组；只改标签时不要把推导值写死落库。
+   */
+  let deck = model.initialDeck || model.originalDeck;
+  let deckTouched = false;
+  let tags = [...model.initialTags];
+  let bulk = false;
+  let query = '';
+  let tagDraft = '';
+  const extraDecks: string[] = [];
+  let resizeHandler: (() => void) | null = null;
 
   const body = `
     <div class="bzrv-mgd-deckgrid">
-      <div class="bzrv-mgd-deckform">
-        <div class="bzrv-mgd-field">
-          <label>${t('decktag.deck')}</label>
-          <div class="bzrv-mgd-deckwrap">
-            <button class="bzrv-mgd-input is-deckbtn" type="button" data-mgd-deckbtn>
-              ${iconSpan('folder')}<span class="bzrv-mgd-deckname">${esc(deck)}</span>${iconSpan('chevron-down')}
-            </button>
-            <div class="bzrv-mgd-deckpop" data-mgd-deckpop>
-              <button class="bzrv-mgd-deckopt" type="button" data-mgd-deck="">${iconSpan('rotate-cw')}<span>${t('mgd.deck.follow')}</span><span class="bzrv-mgd-cnt">${t('mgd.deck.default')}</span></button>
-              ${initialDeckRow}
-              ${deckOptions}
-              <div class="bzrv-mgd-decknew"><input class="bzrv-mgd-input" data-mgd-newdeck placeholder="${esc(t('mgd.deck.newPh'))}"><button class="bzrv-mgd-btn is-ghost" type="button" data-mgd-newdeck-go>${t('mgd.deck.newGo')}</button></div>
-            </div>
+      <aside class="bzrv-mgd-deckpane">
+        <div class="bzrv-mgd-deckpanehead">
+          <div class="bzrv-mgd-deckpanetitle"><span>${t('mgd.deck.all')}</span><span class="bzrv-mgd-deckpanecount" data-mgd-deck-count></span></div>
+          <button class="bzrv-mgd-deckquick" type="button" data-mgd-quickadd>${iconSpan('plus')}<span class="bzrv-sr-only">${t('mgd.deck.create')}</span></button>
+        </div>
+        <div class="bzrv-mgd-decksearch">
+          <div class="bzrv-mgd-decksearchfield">
+            ${iconSpan('search')}
+            <input data-mgd-decksearch type="text" placeholder="${esc(t('mgd.deck.searchPh'))}" autocomplete="off">
+            <span class="bzrv-mgd-deckkbd" data-mgd-deckkbd aria-hidden="true">/</span>
+            <button class="bzrv-mgd-decksearchclear" type="button" data-mgd-decksearchclear hidden><span class="bzrv-sr-only">${t('mgd.deck.clearSearch')}</span><span aria-hidden="true">×</span></button>
           </div>
-          <div class="bzrv-mgd-sub">${t('mgd.deck.deckSub')}</div>
         </div>
-        <label class="bzrv-mgd-frow is-flat"><input type="checkbox" data-mgd-bulk><span data-mgd-bulk-label>${t('mgd.deck.bulk', { deck: originalDeck, n: Math.max(0, (deckCounts.get(originalDeck) ?? 1) - 1) })}</span><span class="bzrv-mgd-why">${t('mgd.deck.bulkTag')}</span></label>
-        <div class="bzrv-mgd-field">
-          <label>${t('decktag.tags')}</label>
-          <div class="bzrv-mgd-tagchips" data-mgd-tagbox>
-            <input data-mgd-taginput placeholder="${esc(t('mgd.deck.tagPh'))}">
+        <div class="bzrv-mgd-decklistwrap">
+          <div class="bzrv-mgd-decklist" data-mgd-decklist role="listbox"></div>
+          <div class="bzrv-mgd-deckfade" data-mgd-deckfade aria-hidden="true"></div>
+        </div>
+        <div class="bzrv-mgd-deckcreate" data-mgd-createbar>
+          <div class="bzrv-mgd-deckcreatetop"><span>${iconSpan('plus')}${t('mgd.deck.create')}</span><span>${t('mgd.deck.createHint')}</span></div>
+          <div class="bzrv-mgd-deckcreaterow">
+            <input data-mgd-newdeck type="text" maxlength="24" placeholder="${esc(t('mgd.deck.newPh'))}" autocomplete="off">
+            <button class="bzrv-mgd-btn is-primary bzrv-mgd-deckcreatebtn" type="button" data-mgd-newdeck-go>${t('mgd.deck.newGo')}</button>
           </div>
-          <div class="bzrv-mgd-suggest" data-mgd-tagsuggest>${suggestions
-            .map(([tag, n]) => `<button class="bzrv-mgd-sg" type="button" data-mgd-tag="${esc(tag)}">${esc(tag)} · ${n}</button>`)
-            .join('')}</div>
-          <div class="bzrv-mgd-sub">${t('mgd.deck.tagsSub')}</div>
+          <div class="bzrv-mgd-deckcreateerr" data-mgd-createerr hidden></div>
         </div>
-        <div class="bzrv-mgd-callout">${iconSpan('info')}<span data-mgd-deck-summary></span></div>
-      </div>
-      <aside class="bzrv-mgd-deckpreview">
-        <div class="bzrv-mgd-dp-h">${t('mgd.deck.after')}</div>
-        <div class="bzrv-mgd-dp-card">
-          <div class="bzrv-mgd-dp-deck">${iconSpan('folder')}<b data-mgd-dp-deck>${esc(deck)}</b><span data-mgd-dp-count>${deckCounts.get(deck) ?? 1} ${t('mgd.deck.cards')}</span></div>
-          <div class="bzrv-mgd-dp-tags" data-mgd-dp-tags></div>
-          <div class="bzrv-mgd-dp-line"><span>${t('mgd.deck.nextDue')}</span><b>${t('mgd.deck.unchanged')}</b></div>
-          <div class="bzrv-mgd-dp-line"><span>${t('mgd.deck.stability')}</span><b>${Number.isFinite(Number(it.stability)) ? `${Number(it.stability).toFixed(1)} ${t('mgd.deck.days')}` : '—'}</b></div>
-        </div>
-        <div class="bzrv-mgd-dp-gh">${t('mgd.deck.others')}</div>
-        ${all
-          .filter((x) => x !== it && deckOf(x) === originalDeck)
-          .slice(0, 3)
-          .map((x) => `<div class="bzrv-mgd-dp-row"><span>${esc(x.name)}</span><em>${esc(dueInfo(x).date || dueInfo(x).text)}</em></div>`)
-          .join('') || `<div class="bzrv-mgd-dp-row"><span>${t('mgd.deck.noOthers')}</span><em></em></div>`}
-        <div class="bzrv-mgd-dp-note" data-mgd-dp-note>${t('mgd.deck.note', { n: Math.max(0, (deckCounts.get(originalDeck) ?? 1) - 1) })}</div>
       </aside>
+      <section class="bzrv-mgd-deckdetailwrap">
+        <div class="bzrv-mgd-deckdetail" data-mgd-deckdetail></div>
+        <div class="bzrv-mgd-deckdetailfade" data-mgd-deckdetailfade aria-hidden="true"></div>
+      </section>
     </div>`;
 
   const dlg = openRichDialog({
     kicker: t('mgd.deck.kick'),
     title: t('decktag.title'),
-    sub: `${it.name} · ${originalDeck}${it.card?.chapterTitle ? ` · ${it.card.chapterTitle}` : ''}`,
+    sub: `${contextOf(it)} · ${itemMode(it)}`,
+    subIcon: 'book-open',
     size: 'wide',
+    variant: 'deck',
+    closeIcon: true,
     bodyHtml: body,
     hint: t('mgd.deck.hint'),
+    autoFocus: false,
     actions: [
       { label: t('common.cancel'), kind: 'ghost', onClick: () => dlg.close() },
       { label: t('common.save'), kind: 'primary', onClick: () => void save() },
     ],
+    onClose: () => {
+      if (resizeHandler) window.removeEventListener('resize', resizeHandler);
+    },
   });
 
-  const box = dlg.body.querySelector<HTMLElement>('[data-mgd-tagbox]')!;
-  const tagInput = dlg.body.querySelector<HTMLInputElement>('[data-mgd-taginput]')!;
-  const pop = dlg.body.querySelector<HTMLElement>('[data-mgd-deckpop]')!;
-  const deckBtn = dlg.body.querySelector<HTMLElement>('[data-mgd-deckbtn]')!;
+  const shell = dlg.root.querySelector<HTMLElement>('.bzrv-mgd-dlg')!;
+  const deckList = dlg.body.querySelector<HTMLElement>('[data-mgd-decklist]')!;
+  const listFade = dlg.body.querySelector<HTMLElement>('[data-mgd-deckfade]')!;
+  const detail = dlg.body.querySelector<HTMLElement>('[data-mgd-deckdetail]')!;
+  const detailFade = dlg.body.querySelector<HTMLElement>('[data-mgd-deckdetailfade]')!;
+  const searchInput = dlg.body.querySelector<HTMLInputElement>('[data-mgd-decksearch]')!;
+  const searchClear = dlg.body.querySelector<HTMLElement>('[data-mgd-decksearchclear]')!;
+  const newDeckInput = dlg.body.querySelector<HTMLInputElement>('[data-mgd-newdeck]')!;
+  const createBar = dlg.body.querySelector<HTMLElement>('[data-mgd-createbar]')!;
+  const createErr = dlg.body.querySelector<HTMLElement>('[data-mgd-createerr]')!;
+  const countEl = dlg.body.querySelector<HTMLElement>('[data-mgd-deck-count]')!;
+  const dirtyFlag = createSpan();
+  dirtyFlag.className = 'bzrv-mgd-deckdirty';
+  dirtyFlag.textContent = t('mgd.deck.dirty');
+  dirtyFlag.hidden = true;
+  const firstBtn = dlg.footer.querySelector('.bzrv-mgd-btn');
+  dlg.footer.insertBefore(dirtyFlag, firstBtn);
 
-  function renderChips(): void {
-    box.querySelectorAll('.bzrv-mgd-tagchip').forEach((x) => x.remove());
-    for (const tag of tags) {
-      const chip = createSpan();
-      chip.className = 'bzrv-mgd-tagchip';
-      setMarkup(chip, `${esc(tag)}<button type="button" data-tagdel="${esc(tag)}"><span class="bzrv-sr-only">${t('mgd.deck.removeTag', { tag })}</span><span aria-hidden="true">×</span></button>`);
-      box.insertBefore(chip, tagInput);
+  function countOf(name: string): number {
+    return model.deckCounts.get(name) ?? 0;
+  }
+
+  function choices(): { name: string; count: number }[] {
+    const list = extraDecks.map((name) => ({ name, count: 0 }));
+    for (const x of model.deckChoices) {
+      if (!list.some((y) => y.name === x.name)) list.push({ ...x });
     }
-    box.querySelectorAll<HTMLElement>('[data-tagdel]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        tags = tags.filter((x) => x !== btn.dataset.tagdel);
-        renderChips();
-        renderRight();
-      });
+    return list;
+  }
+
+  function rows(): { name: string; count: number; follow: boolean }[] {
+    const q = query.trim().toLowerCase();
+    const out: { name: string; count: number; follow: boolean }[] = [];
+    if (!q && offerSourceDeck(model)) out.push({ name: '', count: countOf(model.sourceDeck), follow: true });
+    for (const c of choices()) {
+      if (!q || c.name.toLowerCase().includes(q)) out.push({ ...c, follow: false });
+    }
+    return out;
+  }
+
+  function rowHtml(row: { name: string; count: number; follow: boolean }): string {
+    const on = row.follow ? deckTouched && deck === '' : deck === row.name;
+    return `<button class="bzrv-mgd-deckrow${row.follow ? ' is-follow' : ''}${on ? ' is-on' : ''}" type="button" role="option" aria-selected="${on ? 'true' : 'false'}" data-mgd-deck="${escAttr(row.name)}">
+      ${iconSpan(row.follow ? 'rotate-cw' : 'folder')}
+      <span class="bzrv-mgd-deckrowname">${esc(row.follow ? t('mgd.deck.follow') : row.name)}</span>
+      ${row.follow ? `<span class="bzrv-mgd-deckrowbadge">${t('mgd.deck.default')}</span>` : `<span class="bzrv-mgd-deckrowcnt">${row.count}</span>`}
+      <span class="bzrv-mgd-deckrowcheck">${iconSpan('check')}</span>
+    </button>`;
+  }
+
+  function updateListFade(): void {
+    const more = deckList.scrollHeight > deckList.clientHeight + 2;
+    const atBottom = deckList.scrollTop + deckList.clientHeight >= deckList.scrollHeight - 3;
+    listFade.classList.toggle('is-on', more && !atBottom);
+  }
+
+  function updateDetailFade(): void {
+    const more = detail.scrollHeight > detail.clientHeight + 2;
+    const atBottom = detail.scrollTop + detail.clientHeight >= detail.scrollHeight - 3;
+    detailFade.classList.toggle('is-on', more && !atBottom);
+  }
+
+  function rowEl(name: string): HTMLElement | undefined {
+    return Array.from(deckList.querySelectorAll<HTMLElement>('[data-mgd-deck]')).find(
+      (x) => (x.dataset.mgdDeck ?? '') === name,
+    );
+  }
+
+  function ensureVisible(name: string): void {
+    const row = rowEl(name);
+    if (!row) return;
+    const rr = row.getBoundingClientRect();
+    const br = deckList.getBoundingClientRect();
+    if (rr.top < br.top) deckList.scrollTop -= br.top - rr.top + 4;
+    else if (rr.bottom > br.bottom) deckList.scrollTop += rr.bottom - br.bottom + 4;
+  }
+
+  function flashRow(name: string): void {
+    const row = rowEl(name);
+    if (!row) return;
+    row.classList.remove('is-flash');
+    void row.offsetWidth;
+    row.classList.add('is-flash');
+  }
+
+  function renderList(opts: { resetScroll?: boolean; flash?: string } = {}): void {
+    const prev = deckList.scrollTop;
+    const list = rows();
+    if (!list.length) {
+      setMarkup(
+        deckList,
+        `<div class="bzrv-mgd-deckempty">${iconSpan('search')}<p>${esc(t('mgd.deck.searchEmpty', { q: query.trim() }))}</p><button class="bzrv-mgd-deckemptybtn" type="button" data-mgd-createfromsearch>${t('mgd.deck.createFromSearch')}</button></div>`,
+      );
+    } else {
+      setMarkup(deckList, list.map(rowHtml).join(''));
+    }
+    mountIcons(deckList);
+    deckList.scrollTop = opts.resetScroll ? 0 : prev;
+    countEl.textContent = String(choices().length);
+    window.requestAnimationFrame(() => {
+      if (opts.flash !== undefined) {
+        flashRow(opts.flash);
+        ensureVisible(opts.flash);
+      }
+      updateListFade();
     });
   }
 
-  function renderRight(): void {
-    const dpTags = dlg.body.querySelector<HTMLElement>('[data-mgd-dp-tags]')!;
-    setMarkup(dpTags, tags.length ? tags.map((tag) => `<span>${esc(tag)}</span>`).join('') : `<span class="is-empty">${t('mgd.deck.noTags')}</span>`);
-    const summary = dlg.body.querySelector<HTMLElement>('[data-mgd-deck-summary]')!;
-    setMarkup(summary, `<b>${t('mgd.deck.summaryBold')}</b>${esc(
-      bulk
-        ? t('mgd.deck.summaryBulk', { deck, n: Math.max(0, (deckCounts.get(originalDeck) ?? 1) - 1), tags: tags.length })
-        : t('mgd.deck.summaryOne', { deck, tags: tags.length }),
-    )}`);
-    const dpDeck = dlg.body.querySelector<HTMLElement>('[data-mgd-dp-deck]')!;
-    dpDeck.textContent = deck || t('mgd.deck.followShort');
-    const dpCount = dlg.body.querySelector<HTMLElement>('[data-mgd-dp-count]')!;
-    dpCount.textContent = `${deckCounts.get(deck) ?? 1} ${t('mgd.deck.cards')}`;
-    const note = dlg.body.querySelector<HTMLElement>('[data-mgd-dp-note]')!;
-    note.textContent = bulk
-      ? t('mgd.deck.noteBulk', { n: Math.max(0, (deckCounts.get(originalDeck) ?? 1) - 1) })
-      : t('mgd.deck.note', { n: Math.max(0, (deckCounts.get(originalDeck) ?? 1) - 1) });
+  function noteText(): string {
+    const target = targetDeckOf(model, deck);
+    const current = target === model.originalDeck;
+    const total = countOf(target);
+    const other = otherCountOf(model, deck);
+    const originalOther = Math.max(0, countOf(model.originalDeck) - 1);
+    if (bulk) return t('mgd.deck.noteBulk', { n: originalOther });
+    if (total === 0) return t('mgd.deck.noteEmpty');
+    if (current) return other > 0 ? t('mgd.deck.note', { n: other }) : t('mgd.deck.noteFirst');
+    return t('mgd.deck.noteMove', { n: total });
+  }
+
+  function detailHtml(): string {
+    const target = targetDeckOf(model, deck);
+    const current = target === model.originalDeck;
+    const total = countOf(target);
+    const others = all.filter((x) => x !== it && deckOf(x) === target).slice(0, 4);
+    const originalOther = Math.max(0, countOf(model.originalDeck) - 1);
+    const due = dueInfo(it);
+    const stability = Number.isFinite(Number(it.stability))
+      ? `${Number(it.stability).toFixed(1)} ${t('mgd.deck.days')}`
+      : '—';
+    const bulkRow =
+      originalOther > 0 && deck !== ''
+        ? `<label class="bzrv-mgd-frow is-flat bzrv-mgd-deckbulk"><input type="checkbox" data-mgd-bulk${bulk ? ' checked' : ''}><span>${esc(t('mgd.deck.bulk', { deck: model.originalDeck, n: originalOther }))}</span><span class="bzrv-mgd-why">${t('mgd.deck.bulkTag')}</span></label>`
+        : '';
+    const empty =
+      total === 0
+        ? `<div class="bzrv-mgd-deckempty"><div class="bzrv-mgd-deckemptyart" aria-hidden="true"><span></span><span></span><span>${iconSpan('plus')}</span></div><p class="bzrv-mgd-deckemptytitle">${t('mgd.deck.emptyTitle')}</p><p class="bzrv-mgd-deckemptysub">${t('mgd.deck.emptySub')}</p></div>`
+        : `<div class="bzrv-mgd-decksection"><h5>${t('mgd.deck.others')}</h5><span>${t('mgd.deck.othersCount', { n: total })}</span></div>${
+            others.length
+              ? `<div class="bzrv-mgd-deckotherlist">${others
+                  .map(
+                    (x) =>
+                      `<article class="bzrv-mgd-deckother"><p>${esc(frontOf(x))}</p><span>${esc(dueInfo(x).date || dueInfo(x).text)}</span></article>`,
+                  )
+                  .join('')}</div>`
+              : `<p class="bzrv-mgd-decknoothers">${t('mgd.deck.noOthers')}</p>`
+          }`;
+    const bottomNote =
+      total === 0
+        ? ''
+        : `<div class="bzrv-mgd-decknote">${iconSpan('info')}<span>${esc(noteText())}</span></div>`;
+    return `<div class="bzrv-mgd-deckdetailinner">
+      <div class="bzrv-mgd-deckcard">
+        <div class="bzrv-mgd-deckcardtop"><span>${t('mgd.deck.currentCard')}</span><span>${esc(due.date || due.text)}</span></div>
+        <p class="bzrv-mgd-deckq">${esc(frontOf(it))}</p>
+        <div class="bzrv-mgd-decksrc">${esc(itemWhere(it))} · ${esc(itemMode(it))}</div>
+        <div class="bzrv-mgd-deckstats"><span>${t('mgd.deck.nextDue')}<b>${t('mgd.deck.unchanged')}</b></span><span>${t('mgd.deck.stability')}<b>${stability}</b></span></div>
+      </div>
+      <div class="bzrv-mgd-deckeyebrow${current ? '' : ' is-preview'}"><span class="bzrv-mgd-deckdot" aria-hidden="true"></span><span>${current ? t('mgd.deck.belongs') : t('mgd.deck.moveTo')}</span></div>
+      <div class="bzrv-mgd-decktitleline"><h4 class="bzrv-mgd-decktitle">${esc(target)}</h4><span class="bzrv-mgd-deckpill">${total ? t('mgd.deck.cardsN', { n: total }) : t('mgd.deck.emptyDeck')}</span></div>
+      <div class="bzrv-mgd-decktags" data-mgd-tagbox>
+        <input data-mgd-taginput type="text" maxlength="24" placeholder="${esc(t('mgd.deck.addTagPh'))}" value="${escAttr(tagDraft)}" autocomplete="off">
+      </div>
+      <div class="bzrv-mgd-decksuggest" data-mgd-tagsuggest></div>
+      ${bulkRow}
+      ${empty}
+      ${bottomNote}
+    </div>`;
+  }
+
+  function renderChips(): void {
+    const box = detail.querySelector<HTMLElement>('[data-mgd-tagbox]');
+    const input = box?.querySelector<HTMLInputElement>('[data-mgd-taginput]');
+    if (!box || !input) return;
+    box.findAll('.bzrv-mgd-decktag').forEach((x) => x.remove());
+    for (const tag of tags) {
+      const chip = createSpan();
+      chip.className = 'bzrv-mgd-decktag';
+      setMarkup(
+        chip,
+        `<span>${esc(tag)}</span><button type="button" data-tagdel="${escAttr(tag)}"><span class="bzrv-sr-only">${esc(t('mgd.deck.removeTag', { tag }))}</span><span aria-hidden="true">×</span></button>`,
+      );
+      box.insertBefore(chip, input);
+    }
+    input.value = tagDraft;
+  }
+
+  function renderSuggest(): void {
+    const box = detail.querySelector<HTMLElement>('[data-mgd-tagsuggest]');
+    if (!box) return;
+    const next = [...tagCounts.entries()]
+      .filter(([tag]) => !tags.includes(tag))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'))
+      .slice(0, 4);
+    box.hidden = next.length === 0;
+    setMarkup(
+      box,
+      next
+        .map(
+          ([tag, n]) =>
+            `<button class="bzrv-mgd-decksg" type="button" data-mgd-tag="${escAttr(tag)}">${esc(tag)} · ${n}</button>`,
+        )
+        .join(''),
+    );
+    mountIcons(box);
+  }
+
+  function renderFooter(): void {
+    dirtyFlag.hidden = !deckTagDirty(model, deck, tags, bulk, deckTouched);
+  }
+
+  function renderDetail(opts: { resetScroll?: boolean } = {}): void {
+    const prev = detail.scrollTop;
+    setMarkup(detail, detailHtml());
+    mountIcons(detail);
+    renderChips();
+    renderSuggest();
+    detail.scrollTop = opts.resetScroll ? 0 : prev;
+    window.requestAnimationFrame(updateDetailFade);
+    renderFooter();
+  }
+
+  function setCreateError(text: string, tone: 'error' | 'ok' = 'error'): void {
+    createErr.textContent = text;
+    createErr.hidden = !text;
+    createErr.classList.toggle('is-ok', tone === 'ok');
+  }
+
+  function shakeCreate(): void {
+    createBar.classList.remove('is-shake');
+    void createBar.offsetWidth;
+    createBar.classList.add('is-shake');
+  }
+
+  function selectDeck(name: string, flash = false): void {
+    setCreateError('');
+    if (deck === name) {
+      if (flash) renderList({ flash: name });
+      return;
+    }
+    const hadFocus = deckList.contains(document.activeElement);
+    deck = name;
+    deckTouched = true;
+    if (!deck) bulk = false;
+    renderList({ flash: flash ? name : undefined });
+    renderDetail({ resetScroll: true });
+    renderFooter();
+    if (hadFocus) rowEl(name)?.focus();
   }
 
   function addTag(raw: string): void {
     const tag = String(raw ?? '').trim().replace(/^#+/, '');
     if (!tag) return;
     if (!tags.includes(tag)) tags.push(tag);
-    tagInput.value = '';
+    tagDraft = '';
     renderChips();
-    renderRight();
+    renderSuggest();
+    renderFooter();
   }
 
-  tagInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addTag(tagInput.value);
-    } else if (e.key === 'Backspace' && !tagInput.value && tags.length) {
-      tags.pop();
-      renderChips();
-      renderRight();
+  function createDeck(): void {
+    const name = normalizeDeckName(newDeckInput.value);
+    if (!name) {
+      setCreateError(t('mgd.deck.nameRequired'));
+      shakeCreate();
+      newDeckInput.focus();
+      return;
     }
-  });
-  box.addEventListener('click', () => tagInput.focus());
-  dlg.body.querySelectorAll<HTMLElement>('[data-mgd-tag]').forEach((btn) => {
-    btn.addEventListener('click', () => addTag(btn.dataset.mgdTag ?? ''));
-  });
-  dlg.body.querySelector<HTMLElement>('[data-mgd-bulk]')?.addEventListener('change', (e) => {
-    bulk = (e.target as HTMLInputElement).checked;
-    renderRight();
-  });
-  deckBtn.addEventListener('click', () => pop.classList.toggle('is-on'));
-  dlg.root.addEventListener('pointerdown', (e) => {
-    if (!pop.contains(e.target as Node) && !deckBtn.contains(e.target as Node)) pop.classList.remove('is-on');
-  });
-  dlg.body.querySelectorAll<HTMLElement>('[data-mgd-deck]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      deck = btn.dataset.mgdDeck ?? '';
-      dlg.body.querySelector<HTMLElement>('.bzrv-mgd-deckname')!.textContent = deck || t('mgd.deck.followShort');
-      selectOne(dlg.body, '[data-mgd-deck]', btn);
-      pop.classList.remove('is-on');
-      renderRight();
-    });
-  });
-  dlg.body.querySelector<HTMLElement>('[data-mgd-newdeck-go]')?.addEventListener('click', () => {
-    const input = dlg.body.querySelector<HTMLInputElement>('[data-mgd-newdeck]')!;
-    const next = input.value.trim();
-    if (!next) return;
-    deck = next;
-    dlg.body.querySelector<HTMLElement>('.bzrv-mgd-deckname')!.textContent = deck;
-    pop.classList.remove('is-on');
-    renderRight();
-  });
+    const exists = choices().find((x) => normalizeDeckName(x.name) === name);
+    if (exists) {
+      query = '';
+      searchInput.value = '';
+      searchClear.hidden = true;
+      newDeckInput.value = '';
+      selectDeck(exists.name, true);
+      setCreateError(t('mgd.deck.exists', { name: exists.name }), 'ok');
+      return;
+    }
+    extraDecks.unshift(name);
+    query = '';
+    searchInput.value = '';
+    searchClear.hidden = true;
+    newDeckInput.value = '';
+    selectDeck(name, true);
+    setCreateError(t('mgd.deck.created', { name }), 'ok');
+  }
 
   async function save(): Promise<void> {
-    if (!deck && !bulk) {
-      /* 跟随来源也是合法选择：清掉自建牌组 */
+    if (!deckTagDirty(model, deck, tags, bulk, deckTouched)) {
+      dlg.close();
+      return;
     }
-    await opts.onSave({ deck, tags, bulk });
+    await opts.onSave({
+      deck: deckTouched ? normalizeDeckName(deck) : model.initialDeck,
+      tags: [...tags],
+      bulk,
+    });
     dlg.close();
   }
 
-  renderChips();
-  renderRight();
+  searchInput.addEventListener('input', () => {
+    query = searchInput.value;
+    searchClear.hidden = !query;
+    renderList({ resetScroll: true });
+  });
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+    const first = rows()[0];
+    if (!first) return;
+    e.preventDefault();
+    selectDeck(first.name, true);
+    searchInput.blur();
+  });
+  searchClear.addEventListener('click', () => {
+    searchInput.value = '';
+    query = '';
+    searchClear.hidden = true;
+    renderList({ resetScroll: true });
+    searchInput.focus();
+  });
+
+  newDeckInput.addEventListener('input', () => setCreateError(''));
+  newDeckInput.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    createDeck();
+  });
+  dlg.body.querySelector<HTMLElement>('[data-mgd-newdeck-go]')?.addEventListener('click', createDeck);
+  dlg.body.querySelector<HTMLElement>('[data-mgd-quickadd]')?.addEventListener('click', () => {
+    newDeckInput.focus();
+  });
+
+  deckList.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    if (target.closest('[data-mgd-createfromsearch]')) {
+      const name = query.trim();
+      newDeckInput.value = name;
+      setCreateError('');
+      newDeckInput.focus();
+      newDeckInput.setSelectionRange(name.length, name.length);
+      return;
+    }
+    const row = target.closest<HTMLElement>('[data-mgd-deck]');
+    if (row) selectDeck(row.dataset.mgdDeck ?? '');
+  });
+  deckList.addEventListener('scroll', updateListFade);
+
+  detail.addEventListener('click', (e) => {
+    const target = e.target as HTMLElement;
+    const del = target.closest<HTMLElement>('[data-tagdel]');
+    if (del) {
+      tags = tags.filter((x) => x !== del.dataset.tagdel);
+      renderChips();
+      renderSuggest();
+      renderFooter();
+      detail.querySelector<HTMLInputElement>('[data-mgd-taginput]')?.focus();
+      return;
+    }
+    const sg = target.closest<HTMLElement>('[data-mgd-tag]');
+    if (sg) {
+      addTag(sg.dataset.mgdTag ?? '');
+      detail.querySelector<HTMLInputElement>('[data-mgd-taginput]')?.focus();
+      return;
+    }
+    if (target.closest('[data-mgd-tagbox]')) {
+      detail.querySelector<HTMLInputElement>('[data-mgd-taginput]')?.focus();
+    }
+  });
+  detail.addEventListener('keydown', (e) => {
+    const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-mgd-taginput]');
+    if (!input) return;
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      addTag(input.value);
+    } else if (e.key === 'Backspace' && !input.value && tags.length) {
+      e.preventDefault();
+      tags.pop();
+      tagDraft = '';
+      renderChips();
+      renderSuggest();
+      renderFooter();
+    }
+  });
+  detail.addEventListener('input', (e) => {
+    if ((e.target as HTMLElement).matches('[data-mgd-taginput]')) {
+      tagDraft = (e.target as HTMLInputElement).value;
+    }
+  });
+  detail.addEventListener('change', (e) => {
+    if ((e.target as HTMLElement).matches('[data-mgd-bulk]')) {
+      bulk = (e.target as HTMLInputElement).checked;
+      renderDetail();
+      detail.querySelector<HTMLInputElement>('[data-mgd-bulk]')?.focus();
+    }
+  });
+  detail.addEventListener('scroll', updateDetailFade);
+
+  dlg.root.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.target !== dlg.root) return;
+      if (!deckTagDirty(model, deck, tags, bulk, deckTouched)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      shell.classList.remove('is-shake');
+      void shell.offsetWidth;
+      shell.classList.add('is-shake');
+      dirtyFlag.classList.remove('is-pulse');
+      void dirtyFlag.offsetWidth;
+      dirtyFlag.classList.add('is-pulse');
+    },
+    true,
+  );
+
+  dlg.root.addEventListener('keydown', (e) => {
+    const target = e.target as HTMLElement;
+    const typing = target.matches('input, textarea, select');
+    if (e.key === 'Escape') {
+      if (target === searchInput && searchInput.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        searchInput.value = '';
+        query = '';
+        searchClear.hidden = true;
+        renderList({ resetScroll: true });
+      } else if (target === newDeckInput && newDeckInput.value) {
+        e.preventDefault();
+        e.stopPropagation();
+        newDeckInput.value = '';
+        setCreateError('');
+      }
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      void save();
+      return;
+    }
+    if (e.key === '/' && !typing) {
+      e.preventDefault();
+      searchInput.focus();
+      return;
+    }
+    if (!typing && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const list = rows();
+      if (!list.length) return;
+      e.preventDefault();
+      let idx = list.findIndex((x) => x.name === deck);
+      if (idx < 0) idx = 0;
+      idx = e.key === 'ArrowDown' ? (idx + 1) % list.length : idx <= 0 ? list.length - 1 : idx - 1;
+      selectDeck(list[idx].name, true);
+    }
+  });
+
+  resizeHandler = () => {
+    updateListFade();
+    updateDetailFade();
+  };
+  window.addEventListener('resize', resizeHandler);
+
+  renderList({ resetScroll: true });
+  renderDetail({ resetScroll: true });
+  renderFooter();
 }
 
 /* ================================================================== s8 */

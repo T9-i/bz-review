@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { scopeCss, findUnscopedSelectors } from "./css-scope.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PLUGIN_DIR = process.env.BZ_REVIEW_VAULT_DIR || "E:/Obsidian/叫我包仔/.obsidian/plugins/bz-review";
+const PLUGIN_DIR = process.env.BZ_REVIEW_VAULT_DIR || "D:/ob/叫我包仔/.obsidian/plugins/bz-review";
 
 // normalize.css 不再参与构建：它是标准的全局浏览器重置（html / body / button / a …），
 // 在 Obsidian 里等于改写宿主界面。插件自己的基线走 core/reset.css，已限定在 [data-bzrv] 内。
