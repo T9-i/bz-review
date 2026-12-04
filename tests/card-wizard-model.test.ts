@@ -8,6 +8,7 @@ import {
   plainHeadOf,
   presetModeNote,
   WIZARD_MODES,
+  wizardDraftForEdit,
   wizardDraftOf,
   wizardDraftToContent,
 } from '../src/review/card-wizard-model';
@@ -194,5 +195,40 @@ describe('重新生成用的草稿转换', () => {
     });
     const cloze = wizardDraftOf(src, 'cloze', { mode: 'cloze' });
     expect(wizardDraftToContent(cloze).mode).toBe('cloze');
+  });
+});
+
+describe('wizardDraftForEdit：编辑只摆卡上现成的内容', () => {
+  const src = { key: 'k1', bookTitle: '物理', text: '光速约每秒 30 万公里' };
+
+  it('抽认卡没有问句就留空，不拿原文头一句顶替', () => {
+    const d = wizardDraftForEdit(src, 'flashcard', { mode: 'flashcard' });
+    expect(d.front).toBe('');
+  });
+
+  it('抽认卡有问句就原样带出来', () => {
+    const d = wizardDraftForEdit(src, 'flashcard', {
+      mode: 'flashcard',
+      qa: { q: '光速多快？', a: '30 万公里每秒', at: 0 },
+    });
+    expect(d.front).toBe('光速多快？');
+    expect(d.text).toBe('光速约每秒 30 万公里');
+  });
+
+  it('挖空保留原空位，不现场重挖', () => {
+    const d = wizardDraftForEdit(src, 'cloze', {
+      mode: 'cloze',
+      cloze: { text: '光速约每秒 {{1}}', blanks: ['30 万公里'], at: 0 },
+    });
+    expect(d.cloze?.blanks).toEqual(['30 万公里']);
+  });
+
+  it('做题卡带出原题库', () => {
+    const d = wizardDraftForEdit(src, 'quiz', {
+      mode: 'quiz',
+      questions: [{ question: '光速？', options: ['A', 'B'], correctIndices: [0] }],
+    });
+    expect(d.questions).toHaveLength(1);
+    expect(d.title).toBe('光速？');
   });
 });

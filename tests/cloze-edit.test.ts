@@ -5,6 +5,7 @@ import {
   MAX_SPAN,
   MIN_VISIBLE,
   rangesToCloze,
+  remapClozeToText,
   removeRangeFromSpans,
   removeSpan,
   visibleLength,
@@ -167,6 +168,41 @@ describe('触屏点词取消：只去掉点的那个词', () => {
   it('没点到就不动', () => {
     const spans = [{ start: 0, end: 3 }];
     expect(removeRangeFromSpans(spans, 5, 7)).toEqual(spans);
+  });
+});
+
+describe('remapClozeToText：改正文后把旧空位挪过去', () => {
+  it('正文没变：空位一个不少', () => {
+    const r = remapClozeToText('婚姻像一座城。「围城」', '婚姻像{{1}}。「围城」', ['一座城']);
+    expect(r.text).toBe('婚姻像{{1}}。「围城」');
+    expect(r.blanks).toEqual(['一座城']);
+    expect(r.lost).toBe(0);
+  });
+
+  it('前面插了字：按原词重新定位', () => {
+    const r = remapClozeToText('钱钟书说：婚姻像一座城。', '婚姻像{{1}}。', ['一座城']);
+    expect(r.text).toBe('钱钟书说：婚姻像{{1}}。');
+    expect(r.blanks).toEqual(['一座城']);
+    expect(r.lost).toBe(0);
+  });
+
+  it('两个空位按顺序各自找回', () => {
+    const r = remapClozeToText('甲乙丙丁戊', '{{1}}乙{{2}}丁戊', ['甲', '丙']);
+    expect(r.blanks).toEqual(['甲', '丙']);
+    expect(r.lost).toBe(0);
+  });
+
+  it('原词被删：丢掉这个空并计数，不种到别的字上', () => {
+    const r = remapClozeToText('婚姻像围城。', '婚姻像{{1}}，围城。', ['一座城']);
+    expect(r.blanks).toEqual([]);
+    expect(r.lost).toBe(1);
+    expect(r.text).toBe('婚姻像围城。');
+  });
+
+  it('旧数据本来就坏：全部当没找到，留给用户重挖', () => {
+    const r = remapClozeToText('甲乙丙', '甲乙丙', ['']);
+    expect(r.blanks).toEqual([]);
+    expect(r.lost).toBe(0);
   });
 });
 

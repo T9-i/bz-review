@@ -30,7 +30,6 @@ import { stageNum } from './render';
 import { accuracyToRating } from './sprint';
 import { createKindOfCard } from './manual-card';
 import { ratingForKey, ratingKeys } from './keys';
-import { openCardEditor } from './card-edit';
 import { getSettings } from '../core/settings-provider';
 import { modeMetaOf, modeOfItem, queueRowsOf, switchNoticeOf, typeBucketsOf, type QueueRow } from './review-flow';
 import { CardAudio } from './card-audio';
@@ -176,11 +175,6 @@ export interface CardSessionOpts {
   ensureContent?: (item: ReviewItem) => Promise<boolean>;
   /** 「重新生成」：重新问一次模型并覆盖卡上的内容；返回是否真的换了 */
   regenerate?: (item: ReviewItem) => Promise<boolean>;
-  /**
-   * 手改卡片（批 2）：保存后由调用方落盘并打 manual 标记。
-   * 没有这条回调时编辑入口不显示——宁可不给，也不给一个存不进去的按钮。
-   */
-  onEdit?: (item: ReviewItem, values: { text: string; comment: string }) => Promise<void>;
 }
 
 /** 做题这一条的会话态 */
@@ -698,36 +692,6 @@ export class CardSession {
   /** 这张卡有没有可用的填空内容（结构完整就考，不再拿「像不像残句」判死） */
   private clozeReady(card: ReviewCard): boolean {
     return this.clozeHasContent(card);
-  }
-
-  /**
-   * 手改这张卡（批 2）。
-   *
-   * 保存后把本地缓存全部作废：提示面、题库、挖空都按旧文本生成，改了原文还留着
-   * 旧的等于让人背一段自己没写过的字。
-   */
-  private editCard(): void {
-    const item = this.current();
-    if (!item || !this.opts.onEdit) return;
-    openCardEditor(this.opts.app, item, async (v) => {
-      await this.opts.onEdit!(item, v);
-      const card = item.card;
-      if (card) {
-        card.text = v.text;
-        card.comment = v.comment;
-        card.manual = true;
-        this.qCache.delete(card.key);
-        this.asked.delete(card.key);
-      }
-      this.quiz = null;
-      this.quizFallback = false;
-      this.clozeState = null;
-      this.veilRevealed.clear();
-      this.occlusionRevealed.clear();
-      this.revealed = false;
-      this.ensured.delete(item.filePath);
-      this.render();
-    });
   }
 
   private async regenerate(): Promise<void> {
@@ -1289,7 +1253,6 @@ export class CardSession {
       if (card) this.revealAllVeil(card);
     });
     host.querySelector('[data-act="regen"]')?.addEventListener('click', () => void this.regenerate());
-    host.querySelector('[data-act="edit"]')?.addEventListener('click', () => this.editCard());
     host.querySelector('[data-act="next"]')?.addEventListener('click', () => this.nextQuestion());
     host.querySelector('[data-act="finish"]')?.addEventListener('click', () => void this.finishQuiz());
     host.querySelectorAll<HTMLElement>('[data-r]').forEach((btn) => {

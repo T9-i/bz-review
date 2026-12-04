@@ -102,10 +102,12 @@ export function createKindOfCard(
   card: { key?: string; mode?: string } | null | undefined,
 ): CreateKind | null {
   const key = String(card?.key ?? '');
+  /* mode 先判：导入/手写数据里可能有 manual: 前缀却存着媒体或遮挡卡，
+     按 key 先判会把它送进文字页签，编辑时只能看到「背面说明」。 */
+  if (card?.mode === 'media') return 'media';
+  if (card?.mode === 'occlusion') return 'occl';
   if (key.startsWith('media:')) return 'media';
   if (key.startsWith('occl:')) return 'occl';
   if (key.startsWith('manual:')) return 'text';
-  if (card?.mode === 'media') return 'media';
-  if (card?.mode === 'occlusion') return 'occl';
   return null;
 }

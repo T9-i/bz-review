@@ -37,7 +37,8 @@ import {
   type CardPrepareContext,
 } from './card-ai';
 import { openCardWizard, type CardWizardOptions } from './card-wizard';
-import { WIZARD_MODES, type WizardMode } from './card-wizard-model';
+import { WIZARD_MODES, wizardDraftForEdit, type WizardMode } from './card-wizard-model';
+import { remapClozeToText } from './cloze-edit';
 import { openAddToReviewFlow } from './add-flow';
 import { getCardQuiz, saveCardQuiz } from './card-quiz-store';
 import { cardQuota, quizOf, withoutPrepared } from './reader-input';
@@ -265,6 +266,114 @@ export function openCardWizardForRegen(
       applied: opts.after,
     },
   });
+}
+
+export interface CardWizardEditOptions {
+  /** 创建面板里改过的正文（没改就是卡上原文） */
+  text?: string;
+  /** 创建面板里改过的「我的想法」（没改就是卡上原值） */
+  comment?: string;
+  /** 保存成功后的收尾（刷新列表/面板） */
+  after?: () => void | Promise<void>;
+}
+
+/**
+ * 「编辑卡片」入口（2026-12-04）。
+ *
+ * 与「重新生成」严格分开：编辑只把卡上现成的内容摆到确认题面，不选方式、
+ * 不调 AI、不出候选；用户点保存就整份写回原卡，排期与复习历史一个字节不动。
+ *
+ * 想换方式、想让 AI 重出一版，走 `openCardWizardForRegen`——那条才有四选一。
+ */
+export async function openCardWizardForEdit(
+  app: App,
+  card: ReviewCard,
+  opts: CardWizardEditOptions = {},
+): Promise<void> {
+  const dm = dataManager;
+  if (!dm) return;
+  const text = String(opts.text ?? card.text ?? '');
+  const comment = String(opts.comment ?? card.comment ?? '');
+  const raw = modeOfCard(card);
+  const mode: WizardMode = (WIZARD_MODES as readonly string[]).includes(raw)
+    ? (raw as WizardMode)
+    : 'plain';
+  let content: CardContentDraft;
+  if (mode === 'flashcard') {
+    content = {
+      mode,
+      qa: {
+        q: String(card.qa?.q ?? '').trim(),
+        a: text,
+        at: Number(card.qa?.at) || Date.now(),
+      },
+    };
+  } else if (mode === 'cloze') {
+    const remapped = remapClozeToText(text, card.cloze?.text ?? '', card.cloze?.blanks ?? []);
+    if (remapped.lost > 0) notice(t('wiz.editClozeLost', { n: remapped.lost }), 'warning');
+    content = {
+      mode,
+      cloze: { text: remapped.text, blanks: remapped.blanks, at: Date.now(), manual: true },
+    };
+  } else if (mode === 'quiz') {
+    const questions = (await getCardQuiz(card.key)) ?? [];
+    content = { mode, questions };
+  } else {
+    content = { mode: 'plain' };
+  }
+
+  const src = {
+    key: card.key,
+    bookTitle: card.bookTitle,
+    chapterTitle: card.chapterTitle,
+    text,
+    comment,
+    backlink: card.backlink,
+    sourceNote: card.sourceNote,
+  };
+  openCardWizard(app, {
+    addCards: async () => ({ added: 0, exists: 0, notFound: 0, rejected: 0 }),
+    statusOf: async () => [],
+    quota: async () => ({ remaining: Infinity }),
+  }, {
+    sources: [src],
+    edit: {
+      draft: wizardDraftForEdit(src, mode, content),
+      apply: (draft) => applyCardEditDraft(card, draft, text, comment),
+      applied: opts.after,
+    },
+  });
+}
+
+/**
+ * 编辑保存：正文与题面一起写回，避免「改了原文、题面还是旧的」。
+ *
+ * 不做签证式局部更新——一次 updateCard 带上 text 与 qa/cloze，题库另存。
+ */
+async function applyCardEditDraft(
+  card: ReviewCard,
+  draft: CardContentDraft,
+  text: string,
+  comment: string,
+): Promise<boolean> {
+  if (!dataManager) return false;
+  const patch: Partial<ReviewCard> = { text, comment, manual: true };
+  if (draft.mode === 'flashcard') {
+    const q = String(draft.qa?.q ?? '').trim();
+    if (!q) return false;
+    patch.qa = { q, a: text, at: Date.now() };
+  } else if (draft.mode === 'cloze') {
+    if (!draft.cloze?.blanks?.length) return false;
+    patch.cloze = { ...draft.cloze, manual: true };
+    const title = String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, '___').trim();
+    if (title) patch.displayTitle = title;
+  } else if (draft.mode === 'quiz') {
+    if (!draft.questions?.length) return false;
+    await saveCardQuiz(card.key, draft.questions);
+    const title = String(draft.questions[0]?.question ?? '').trim();
+    if (title) patch.displayTitle = title;
+  }
+  return await dataManager.updateCard(card.key, patch);
 }
 
 /**
