@@ -10,7 +10,7 @@ import { setMarkup } from '../core/ui/markup';
 import { markOwned } from '../core/scope';
 import { topifyZ } from '../core/z-order';
 import { escManager } from '../core/esc-manager';
-import { esc } from '../core/ui/str';
+import { esc, iconSpan } from '../core/ui/str';
 import { t } from '../i18n';
 
 export type RichDialogSize = 'narrow' | 'mid' | 'wide' | 'default';
@@ -20,6 +20,8 @@ export interface RichDialogAction {
   kind?: 'primary' | 'ghost' | 'danger' | 'plain';
   icon?: string;
   disabled?: boolean;
+  /** 生成中：按钮里换成转圈，禁止重复点；不再显示图标 */
+  loading?: boolean;
   onClick?: () => void;
 }
 
@@ -28,15 +30,22 @@ export interface RichDialogHandle {
   body: HTMLElement;
   footer: HTMLElement;
   close: () => void;
+  setTitle: (text: string) => void;
   setHint: (text: string, tone?: 'normal' | 'warn') => void;
   setActions: (actions: readonly RichDialogAction[]) => void;
 }
+
+export type RichDialogVariant = 'regen';
 
 export function openRichDialog(opts: {
   kicker: string;
   title: string;
   sub?: string;
   size?: RichDialogSize;
+  /** 只影响外观：is-regen = 重新生成弹窗的精简版几何 */
+  variant?: RichDialogVariant;
+  /** 右上角用 lucide x 图标（regen 原型是线性叉，不是文字 ×） */
+  closeIcon?: boolean;
   bodyHtml: string;
   hint?: string;
   actions: readonly RichDialogAction[];
@@ -45,16 +54,17 @@ export function openRichDialog(opts: {
   document.querySelector<HTMLElement>('[data-mgd-overlay]')?.remove();
 
   const overlay = createDiv();
-  overlay.className = 'bzrv-mgd-overlay';
+  const variant = opts.variant ? ` is-${opts.variant}` : '';
+  overlay.className = `bzrv-mgd-overlay${variant}`;
   overlay.dataset.mgdOverlay = '1';
   const size = opts.size && opts.size !== 'default' ? ` is-${opts.size}` : '';
   setMarkup(overlay, `
-    <div class="bzrv-mgd-dlg${size}" role="dialog" aria-modal="true">
+    <div class="bzrv-mgd-dlg${size}${variant}" role="dialog" aria-modal="true">
       <div class="bzrv-mgd-head">
         <div class="bzrv-mgd-kick">${esc(opts.kicker)}</div>
-        <h3 class="bzrv-mgd-title">${esc(opts.title)}</h3>
+        <h3 class="bzrv-mgd-title" data-mgd-title>${esc(opts.title)}</h3>
         ${opts.sub ? `<p class="bzrv-mgd-sub">${esc(opts.sub)}</p>` : ''}
-        <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">${esc(t('common.close'))}</span><span aria-hidden="true">×</span></button>
+        <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">${esc(t('common.close'))}</span>${opts.closeIcon ? iconSpan('x') : '<span aria-hidden="true">×</span>'}</button>
       </div>
       <div class="bzrv-mgd-body">${opts.bodyHtml}</div>
       <div class="bzrv-mgd-foot">
@@ -63,6 +73,7 @@ export function openRichDialog(opts: {
       </div>
     </div>`);
   const dlg = overlay.querySelector<HTMLElement>('.bzrv-mgd-dlg')!;
+  const title = overlay.querySelector<HTMLElement>('[data-mgd-title]')!;
   const body = overlay.querySelector<HTMLElement>('.bzrv-mgd-body')!;
   const footer = overlay.querySelector<HTMLElement>('.bzrv-mgd-foot')!;
   const hint = overlay.querySelector<HTMLElement>('[data-mgd-hint]')!;
@@ -73,8 +84,12 @@ export function openRichDialog(opts: {
       const btn = createEl('button');
       btn.type = 'button';
       btn.className = `bzrv-mgd-btn${a.kind && a.kind !== 'plain' ? ` is-${a.kind}` : ''}`;
-      btn.disabled = !!a.disabled;
-      if (a.icon) {
+      btn.disabled = !!a.disabled || !!a.loading;
+      if (a.loading) {
+        const spin = createSpan();
+        spin.className = 'bzrv-mgd-spin';
+        btn.appendChild(spin);
+      } else if (a.icon) {
         const i = createEl('i');
         i.dataset.lucide = a.icon;
         btn.appendChild(i);
@@ -122,6 +137,9 @@ export function openRichDialog(opts: {
     body,
     footer,
     close,
+    setTitle: (text) => {
+      title.textContent = text;
+    },
     setActions,
     setHint: (text, tone) => {
       hint.textContent = text;
