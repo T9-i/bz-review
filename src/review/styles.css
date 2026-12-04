@@ -16,6 +16,13 @@
 /* 用户拖过尺寸（uiResizable 给 .bzrv-sized）：min-height 退位，否则 440 的下限
    会被上面 640 的兜底弹回去，拖拽形同虚设。 */
 #bzrv-popup.bzrv-sized { min-height: 0; }
+/* 面板框不是滚动容器（2026-12-04 修「去设置 AI 后顶栏被带走」）：
+   overflow:hidden 只藏滚动条，scrollIntoView 仍能把整框程序化滚上去——
+   设置页锚点滚到 AI 时，顶栏被裁掉、底部留一大片空白，手机还没有手势能滚回来。
+   clip 让祖先滚动链在框这里断掉；hidden 留作旧内核回退。 */
+#bzrv-popup.bzrv-panel-frame { overflow: hidden; }
+/* 旧内核不认 clip 时保留上一条 hidden；认得的按后一条断开滚动链。 */
+#bzrv-popup.bzrv-panel-frame { overflow: clip; }
 @media (max-width: 768px) {
   /* 移动端全屏（issue 254 迭代）：钉满视口，不受内容高度收缩（原 max-height:100% 短内容时缩成悬浮卡） */
   #bzrv-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: var(--bzrv-vvh, 100%); max-height: var(--bzrv-vvh, 100%); border-radius: 0; }
@@ -821,6 +828,20 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   #bzrv-history-popup .bzrv-review-history-row { font-size: var(--bzrv-font-label); }
   #bzrv-history-popup .bzrv-review-history-time { font-size: var(--bzrv-font-meta); min-width: 96px; }
   #bzrv-history-popup .bzrv-review-history-stage { font-size: var(--bzrv-font-meta); }
+  /* 复习历史：手机改底部抽屉，和 uiModal / 流程框同一套位置与键盘避让。 */
+  #bzrv-history-popup {
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
 }
 
 /* ==================== 做题练习独立面板（issue 362） ====================
@@ -830,6 +851,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 #bzrv-quiz-practice-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 94%; max-width: 520px; max-height: 84vh; animation: bzrvSlideUp var(--bzrv-dur-slow) ease-out; }
 @media (max-width: 768px) {
   #bzrv-quiz-practice-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: var(--bzrv-vvh, 100%); max-height: var(--bzrv-vvh, 100%); border-radius: 0; }
+  #bzrv-quiz-practice-popup .bzrv-qp-start.bzrv-btn--primary { width: 100%; height: 44px; }
 }
 .bzrv-quiz-practice-container { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .bzrv-qp-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -850,6 +872,17 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-qp-meta { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); }
 .bzrv-qp-meta b { color: var(--bzrv-text-1); font-weight: 600; }
 .bzrv-qp-start { height: 38px; font-size: var(--bzrv-font-label); }
+/* [data-bzrv] button 的透明重置特异性压过 .bzrv-btn--primary，做题面板的
+   「开始做题」因此一直像一行黑字；主 CTA 单独把品牌实底钉回来。 */
+#bzrv-quiz-practice-popup .bzrv-qp-start.bzrv-btn--primary {
+  background: var(--bzrv-brand);
+  color: var(--bzrv-on-brand);
+  border-color: transparent;
+  font-weight: var(--bzrv-weight-semibold);
+}
+@media (hover: hover) {
+  #bzrv-quiz-practice-popup .bzrv-qp-start.bzrv-btn--primary:hover { background: var(--bzrv-brand-hover); }
+}
 .bzrv-qp-foot { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); line-height: 1.5; }
 .bzrv-qp-acc { font-size: var(--bzrv-font-label); color: var(--bzrv-text-2); }
 .bzrv-qp-acc b { color: var(--bzrv-accent); font-weight: 700; font-size: var(--bzrv-font-emphasis); }
@@ -947,10 +980,28 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-cs-qlist, .bzrv-cs-meta { display: none; }
 }
 @media (max-width: 768px) {
+  /* 四选一弹窗：手机底部抽屉，和 uiModal / 流程框同形制。 */
+  #bzrv-quiz-mask { align-items: flex-end; padding: 0 0 var(--bzrv-kb, 0px); }
+  #bzrv-quiz-popup {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  #bzrv-quiz-popup .bzrv-quiz-question { font-size: 16px; }
+  #bzrv-quiz-popup .quiz-option-btn { min-height: 44px; }
+  #bzrv-quiz-popup .quiz-submit-btn,
+  #bzrv-quiz-popup .quiz-next-btn { min-height: 44px; }
   /* 手机宽 390px：顶部类型 tab 已经是类型入口，右栏再摆一行就会被挤成竖排文字、
      还会压在 Obsidian 底部导航下面。整条收起，把空间全给卡片。 */
   .bzrv-cs-side { display: none; }
   .bzrv-cs-rate .bzrv-btn { min-width: 0; }
+  /* 评分条钉在舞台底部（拇指区）：卡片短时不再悬在半屏，长卡仍随内容滚动。 */
+  .bzrv-cs-foot { margin-top: auto; padding-bottom: 4px; }
+  .bzrv-cs-exit { height: 34px; min-width: 56px; }
+  .bzrv-cs-tab { padding: 7px 12px; }
 }
 
 /* 正文排版（各卡型共用） */
@@ -1295,6 +1346,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-book-name { font-size: var(--bzrv-font-emphasis); font-weight: 600; color: var(--bzrv-text-1); }
 .bzrv-book-kind { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); border: 1px solid var(--bzrv-border); border-radius: 999px; padding: 1px 7px; }
 .bzrv-book-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+.bzrv-book-stat { white-space: nowrap; }
 .bzrv-book-stat b { color: var(--bzrv-text-1); font-variant-numeric: tabular-nums; }
 .bzrv-book-mem { border-top: 1px solid var(--bzrv-border); padding-top: 7px; display: flex; flex-direction: column; gap: 3px; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-2); }
 .bzrv-book-weak { color: var(--bzrv-accent); }
@@ -1383,11 +1435,15 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-backup-row .bzrv-btn { flex: none; }
 .bzrv-backup-row-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 @media (max-width: 768px) {
-  .bzrv-backup-row { flex-direction: column; align-items: stretch; }
-  .bzrv-backup-row-actions { flex-direction: column; align-items: stretch; }
-  .bzrv-backup-row .bzrv-btn { width: 100%; min-height: 44px; }
-  /* 沿用编辑弹窗的按钮条，但这里「关闭」是辅助动作，不该被 column-reverse 顶到最前 */
-  .bzrv-backup-actions { flex-direction: column; }
+  /* 备份行在手机上原来纵向叠两颗全宽按钮，一份快照就占 220px；
+     改为「时间一行 + 删除/回滚并排」，列表交给抽屉正文统一滚动。 */
+  .bzrv-backup-list { max-height: none; overflow: visible; }
+  .bzrv-backup-row { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
+  .bzrv-backup-row-actions { flex-direction: row; align-items: stretch; }
+  .bzrv-backup-row-actions .bzrv-btn { flex: 1 1 0; width: auto; min-width: 0; min-height: 44px; }
+  /* 底部控制区固定在抽屉底：刷新/立即备份/关闭排一行，别把列表再顶出去。 */
+  .bzrv-backup-actions { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .bzrv-backup-actions .bzrv-btn { flex: 1 1 30%; width: auto; min-width: 0; min-height: 44px; }
 }
 
 /* 文件夹加入复习的选择面板（2026-11-21）：批量确认后先勾笔记再加入 */
@@ -2137,8 +2193,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-apkg-row span { flex: 0 0 3em; }
   .bzrv-apkg-row b { flex: 1; text-align: left; }
   .bzrv-apkg-actions .bzrv-btn { flex: 1; }
-  .bzrv-apkg-actions { padding: 12px 14px 12px; }
-  .bzrv-apkg--setup .bzrv-apkg-actions { padding: 10px 2px 12px; }
+  .bzrv-apkg-actions { padding: 12px 14px calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
+  .bzrv-apkg--setup .bzrv-apkg-actions { padding: 10px 2px calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
 }
 
 /* 360px 窄屏：把宽度让给进度卡，保证右端「全部新卡」留出卡片内边距。 */
@@ -3858,7 +3914,16 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-mgr-menu-ic, .bzrv-mgr-menu-ic .bzrv-mgr-ic, .bzrv-mgr-menu-ic svg { width: 17px; height: 17px; }
 
   /* ---- 头行「更多」菜单 ---- */
-  .bzrv-more-menu { width: 240px; padding: 6px; }
+  .bzrv-more-menu {
+    width: 240px;
+    padding: 6px;
+    /* 短屏（iPhone SE / 键盘弹出时的 544 高）菜单会被底栏截断：
+       顶栏 88 + 菜单上间距 12 + 底栏 80 之后才是可用高度。 */
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 180px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
   .bzrv-more-group { font-size: var(--bzrv-font-caption); padding: 10px 10px 4px; }
   .bzrv-more-item { height: 44px; padding: 0 10px; gap: 10px; }
   .bzrv-more-item-ic, .bzrv-more-item-ic svg { width: 18px; height: 18px; }

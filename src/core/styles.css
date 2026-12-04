@@ -1484,3 +1484,44 @@ button.bzrv-rowbtn--fail {
   }
   .bzrv-dev-panel .pitem:hover .go { color: var(--bzrv-accent); transform: translateX(3px); }
 }
+
+/* ==================== 手机：流程确认框也走底部抽屉 ====================
+   与 uiModal 的 .bzrv-overlay-popup 同一套位置/圆角/键盘避让；靠 --bzrv-kb
+   抬到输入法上方，靠 --bzrv-vvh 限制最大高度。桌面保持居中不动。 */
+@media (max-width: 768px) {
+  #bzrv-confirm-mask {
+    align-items: flex-end;
+    padding: 0;
+  }
+  #bzrv-confirm-popup.bzrv-flow-dialog {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  #bzrv-confirm-popup h4 { font-size: 17px; padding-right: 44px; }
+  #bzrv-confirm-popup p { font-size: 13px; line-height: 1.65; }
+  .bzrv-flow-x { top: 8px; right: 8px; width: 40px; height: 40px; font-size: 18px; }
+  #bzrv-confirm-popup .confirm-actions { gap: 8px; }
+  #bzrv-confirm-cancel,
+  #bzrv-confirm-ok,
+  button.bzrv-flow-dialog-action {
+    flex: 1 1 0;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #bzrv-confirm-popup.bzrv-flow-dialog { animation: none; }
+  }
+}

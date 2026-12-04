@@ -3977,14 +3977,67 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
 
   .bzrv-dialog-head { margin-bottom: 16px; }
   .bzrv-dialog-x:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; font-size: 18px; }
-  .bzrv-overlay-mask { padding: 12px; }
-  .bzrv-overlay-popup {
+  /* 手机统一底部抽屉：遮罩贴底、弹窗铺满宽、圆角只留上沿；桌面仍居中。
+     bottom 跟 --bzrv-kb 抬到软键盘上方（viewport.ts 写变量），max-height 用
+     --bzrv-vvh 保证键盘弹出时抽屉不会顶出屏幕。 */
+  .bzrv-overlay-mask { padding: 0; align-items: flex-end; }
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
     min-width: 0;
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    max-height: 88vh;
-    padding: 18px;
-    border-radius: var(--bzrv-radius-lg);
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    border-bottom: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-wiz-popup:is([data-bzrv], [data-bzrv] *),
+  /* 更新日志/支持页/公告自带整幅头图和贴边滚动区，弹窗壳不能再垫 16px，
+     否则抽屉两侧出现灰缝、内部 100% 高也拿不到整高（2026-12-04 真机确认）。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzs-chgn-dialog:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzs-sup-dialog:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *),
+  /* 解锁对照表、赞赏纸卡、支持纸卡都自带头/身/脚三段留白，壳不能再垫。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzs-unlock-modal:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-rw-modal:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-sup-modal:is([data-bzrv], [data-bzrv] *),
+  /* APKG 的正文/脚注自带内边距，壳再垫一层会让设置屏底部按钮离抽屉沿 50px。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-apkg-modal:is([data-bzrv], [data-bzrv] *) { padding: 0; }
+  /* 公告的纸页要整幅贴边，圆角比通用抽屉大一点。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *) {
+    border-radius: 18px 18px 0 0;
+  }
+  /* APKG 设置屏自带 12px 侧边距；用同等特异性压回，避免被上面的 padding:0 清掉。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-apkg-modal--setup:is([data-bzrv], [data-bzrv] *) {
+    padding: 12px 12px 0;
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) > .bzrv-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-modal--flush:is([data-bzrv], [data-bzrv] *) > .bzrv-dialog-body,
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-apkg-modal:is([data-bzrv], [data-bzrv] *) > .bzrv-dialog-body {
+    overflow: hidden;
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) > :not(.bzrv-dialog-head):not(.bzrv-dialog-body) {
+    flex: 0 0 auto;
+  }
+  @keyframes bzrvSheetIn {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) { animation: none; }
   }
 
   .bzrv-sheet {
