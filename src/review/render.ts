@@ -15,6 +15,7 @@ import { TRASH_LIMIT, TRASH_TTL_DAYS, type TrashEntry } from './trash';
 import { applyFilter, deckOf, tagsOf, type ItemFilter } from './deck';
 import { isBuried, isHiddenFromQueue } from './card-manager';
 import { cardModeLabel } from './card-mode-meta';
+import { isWholeNoteCard } from './note-source';
 import type { BookSummary } from './book-summary';
 import { DEFAULT_W, currentR as fsrsCurrentR } from './fsrs';
 import { partitionQueue, etaTextOf, isEarlyDue, isDueToday } from './queue';
@@ -790,7 +791,8 @@ function mgrRowHtml(it: ReviewItem, ctx: { now: number; selected: readonly strin
   const pct = r === null ? 0 : Math.max(0, Math.min(100, r));
   const rCls = r === null ? 'is-empty' : pct >= 80 ? 'is-high' : pct >= 65 ? 'is-mid' : 'is-low';
   const name = esc(it.card?.displayTitle || it.name || String(it.card?.text ?? '').slice(0, 28) || it.filePath);
-  const mode = it.card
+  /* 整篇笔记卡仍按「笔记」显示，而不是因为它已经是 card 就算划线卡 */
+  const mode = it.card && !isWholeNoteCard(it.card)
     ? cardModeLabel(it.card.mode ?? 'flashcard')
     : t('mgr.noteMode');
   const chapter = String(it.card?.chapterTitle ?? '').trim();
@@ -809,9 +811,9 @@ function mgrRowHtml(it: ReviewItem, ctx: { now: number; selected: readonly strin
         ? 'image'
         : it.card?.mode === 'quiz'
           ? 'list-checks'
-          : it.card
-            ? 'book-marked'
-            : 'notebook-pen';
+      : it.card && !isWholeNoteCard(it.card)
+        ? 'book-marked'
+        : 'notebook-pen';
   const selected = ctx.selected.includes(it.filePath);
   const stateExtra = it.suspended ? ' is-suspended' : isBuried(it, { now }) ? ' is-buried' : state === 'done' ? ' is-completed' : state === 'missing' ? ' is-missing' : '';
   return `<div class="bzrv-mgr-row is-${state}${stateExtra}${selected ? ' is-sel' : ''}" data-mgr-item="1" data-path="${esc(it.filePath)}" data-id="${esc(it.id)}">
@@ -864,7 +866,9 @@ function mgrSortItems(items: readonly ReviewItem[], sort: 'due' | 'name' | 'revi
 }
 
 function mgrCardBadges(it: ReviewItem, now: number, state: string): string {
-  const mode = it.card ? cardModeLabel(it.card.mode ?? 'flashcard') : t('mgr.noteMode');
+  const mode = it.card && !isWholeNoteCard(it.card)
+    ? cardModeLabel(it.card.mode ?? 'flashcard')
+    : t('mgr.noteMode');
   const out = [`<span class="bzrv-mgr-bdg is-mode">${esc(mode)}</span>`];
   if (state === 'done') out.push(`<span class="bzrv-mgr-bdg is-done">${t('due.done')}</span>`);
   for (const tag of tagsOf(it).slice(0, 2)) out.push(`<span class="bzrv-mgr-bdg">${esc(tag)}</span>`);
@@ -877,7 +881,9 @@ function mgrCardHtml(it: ReviewItem, ctx: { now: number; selected: readonly stri
   const due = mgrDueOf(it, now);
   const deck = deckOf(it) || t('deck.ungrouped');
   const name = esc(it.card?.displayTitle || it.name || String(it.card?.text ?? '').slice(0, 48) || it.filePath);
-  const mode = it.card ? cardModeLabel(it.card.mode ?? 'flashcard') : t('mgr.noteMode');
+  const mode = it.card && !isWholeNoteCard(it.card)
+    ? cardModeLabel(it.card.mode ?? 'flashcard')
+    : t('mgr.noteMode');
   const chapter = String(it.card?.chapterTitle ?? '').trim();
   const reviews = Number(it.totalReviews) || (it.reviewHistory || []).length;
   const sub = [chapter, mode, t('mgr.reviewTimes', { n: reviews })].filter(Boolean).join(' · ');

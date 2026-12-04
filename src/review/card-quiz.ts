@@ -17,6 +17,30 @@ import type { QuizQuestion } from './quiz-core/manager';
 import { aiTextOf } from './card-text';
 import { parseLooseJson } from './loose-json';
 import { locale } from '../i18n/strings';
+import { tryGetSettings } from '../core/settings-provider';
+
+/** 设置里的出题难度提示（与「做题家」出题同一套语义；random/空 = 不写） */
+function difficultyHint(zh: boolean): string {
+  let d = '';
+  try {
+    d = String(tryGetSettings().difficulty ?? '');
+  } catch {
+    d = '';
+  }
+  if (d === 'easy') return zh ? '难度：基础概念题，选项区分明显，不要设陷阱。' : 'Difficulty: basic concept questions with clearly distinct options, no traps.';
+  if (d === 'medium') return zh ? '难度：中等，可考细节辨析，选项要有一定迷惑性。' : 'Difficulty: medium; test fine distinctions and make options somewhat tempting.';
+  if (d === 'hard') return zh ? '难度：偏难，可涉及推理与多知识点交叉，选项要有较强迷惑性。' : 'Difficulty: hard; require reasoning and cross-topic connections with strongly tempting options.';
+  return '';
+}
+
+/** 设置里「允许多选题」是否打开（默认开；单测等没注入设置环境时按默认处理） */
+function multiChoiceOn(): boolean {
+  try {
+    return tryGetSettings().enableMultipleChoice !== false;
+  } catch {
+    return true;
+  }
+}
 
 /** 一道题最少要多少字才够问出东西 */
 const CHARS_PER_QUESTION = 40;
@@ -57,18 +81,25 @@ export function buildCardQuizPrompt(card: ReviewCard, count: number, extra?: str
   const idea = String(card.comment ?? '').trim();
   const ask = String(extra ?? '').trim();
   const n = Math.min(QUIZ_MAX, Math.max(QUIZ_MIN, Math.round(Number(count) || QUIZ_MIN)));
+  /* 2026-12-04：做题卡之前写死单选，设置里的「允许多选题」对这条件根本不生效。
+     现在按设置放开：打开时允许 2~3 个正确项，并明确要求优先出多选题。 */
+  const multi = multiChoiceOn();
   if (locale() !== 'zh') {
     const enWhere = chapter ? `"${book}" ${chapter}` : `"${book}"`;
+    const answerRule = multi
+      ? 'one or more correct answers (try to include multiple-choice questions with 2-3 correct options when the content allows)'
+      : 'exactly one correct answer';
     return [
       `Below is a reading highlight from ${enWhere}. Create ${n} multiple-choice questions (four options each).`,
       '',
       'Requirements:',
-      `1. Exactly ${n} questions; each has four options and exactly one correct answer.`,
+      `1. Exactly ${n} questions; each has four options and ${answerRule}.`,
       '2. Ask what the highlight says and why, not things like "which book is this from" that the title gives away.',
       '3. Distractors should look real but must be decidable from the highlight itself.',
       '4. Each question has an explain: one sentence resolving the answer and pointing to the source evidence.',
       '5. Output JSON only, no explanation, no code block.',
       ask ? `6. Extra requirement from the user: ${ask}` : '',
+      difficultyHint(false),
       '',
       'Structure:',
       '{"questions":[{"question":"question","options":["A","B","C","D"],"correctIndices":[0],"explain":"explanation"}]}',
@@ -80,16 +111,20 @@ export function buildCardQuizPrompt(card: ReviewCard, count: number, extra?: str
       .join('\n');
   }
   const where = chapter ? `《${book}》${chapter}` : `《${book}》`;
+  const answerRule = multi
+    ? '正确答案可以是一个或多个；内容适合时优先出多选题（正确选项 2~3 个）'
+    : '有且只有一个正确答案';
   return [
     `下面是一条读书划线（${where}），请据此出 ${n} 道四选一的选择题。`,
     '',
     '要求：',
-    `1. 一共 ${n} 道，每题四个选项、有且只有一个正确答案；`,
+    `1. 一共 ${n} 道，每题四个选项、${answerRule}；`,
     '2. 题目问的是划线里说了什么、为什么这么说，不要问「这段话出自哪本书」这种靠书名就能猜的；',
     '3. 干扰项要像真的，但必须能从划线内容判出真假；',
     '4. 每题带一句 explain：一句话解析正确答案，并点出原文依据；',
     '5. 只输出 JSON，不要解释、不要代码块。',
     ask ? `6. 用户补充要求（必须遵守）：${ask}` : '',
+    difficultyHint(true),
     '',
     '结构：',
     '{"questions":[{"question":"题目","options":["A","B","C","D"],"correctIndices":[0],"explain":"解析"}]}',
@@ -183,13 +218,17 @@ export async function generateCardQuiz(
 export function buildSingleQuizPrompt(card: ReviewCard): string {
   const book = String(card.bookTitle ?? '').trim();
   const chapter = String(card.chapterTitle ?? '').trim();
+  const multi = multiChoiceOn();
   if (locale() !== 'zh') {
     const enWhere = chapter ? `"${book}" ${chapter}` : `"${book}"`;
+    const answerRule = multi
+      ? 'one or more correct answers (2-3 when the content allows)'
+      : 'exactly one correct answer';
     return [
       `Below is a reading highlight from ${enWhere}. Create one more multiple-choice question (four options).`,
       '',
       'Requirements:',
-      '1. Exactly one question, four options and exactly one correct answer.',
+      `1. Exactly one question, four options and ${answerRule}.`,
       '2. Ask what the highlight says and why, not things like "which book is this from" that the title gives away.',
       '3. Distractors should look real but must be decidable from the highlight itself.',
       '4. Include an explain: one sentence resolving the answer and pointing to the source evidence.',
@@ -202,11 +241,14 @@ export function buildSingleQuizPrompt(card: ReviewCard): string {
     ].join('\n');
   }
   const where = chapter ? `《${book}》${chapter}` : `《${book}》`;
+  const answerRule = multi
+    ? '正确答案可以是一个或多个（内容适合时给 2~3 个）'
+    : '有且只有一个正确答案';
   return [
     `下面是一条读书划线（${where}），请再出一道四选一的选择题。`,
     '',
     '要求：',
-    '1. 只出一道，四个选项、有且只有一个正确答案；',
+    `1. 只出一道，四个选项、${answerRule}；`,
     '2. 问的是划线里说了什么、为什么这么说，不要问「出自哪本书」这种靠书名就能猜的；',
     '3. 干扰项要像真的，但必须能从划线内容判出真假；',
     '4. 带一句 explain：一句话解析正确答案，并点出原文依据；',
@@ -250,11 +292,13 @@ export function pickCardQuestions(
   list: readonly QuizQuestion[],
   ratio: number = QUIZ_RATIO,
   rand: () => number = Math.random,
+  shuffle = true,
 ): QuizQuestion[] {
   const all = Array.from(list ?? []);
   if (!all.length) return [];
   const r = Math.max(1, Math.round(Number(ratio) || QUIZ_RATIO));
   const k = Math.max(1, Math.ceil(all.length / r));
+  if (!shuffle) return all.slice(0, k);
   for (let i = all.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rand() * (i + 1));
     [all[i], all[j]] = [all[j], all[i]];

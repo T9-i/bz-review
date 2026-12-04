@@ -598,7 +598,7 @@ class SourcePicker {
 
     this.busy = true;
     this.render();
-    const ok = await aiReadyOrGuide(t('pick.needAi'));
+    const ok = await aiReadyOrGuide(t('pick.needAi'), { beforeOpen: () => this.close() });
     if (!ok) {
       this.busy = false;
       this.render();

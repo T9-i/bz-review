@@ -40,6 +40,40 @@ export function noteSourceOf(raw: unknown): NoteSource | null {
   return { path, from, to };
 }
 
+/**
+ * 这张卡来自哪篇笔记（整篇或选段），不是笔记卡返回 null。
+ *
+ * 判据只有两个出处：卡上存的 sourceNote.path；或钥匙本身 `note:<path>` /
+ * `note:<path>:<from>:<to>`。卡片脱离原文件之后，文件名与路径还能靠它找回来，
+ * 「文件丢失」的判断也用这条路径去查库。
+ */
+export function notePathOfCard(card: { key?: string; sourceNote?: { path?: string } } | null | undefined): string | null {
+  if (!card) return null;
+  const stored = String(card.sourceNote?.path ?? '').trim();
+  if (stored) return stored;
+  const key = String(card.key ?? '');
+  if (!key.startsWith(NOTE_KEY_PREFIX)) return null;
+  const rest = key.slice(NOTE_KEY_PREFIX.length);
+  /* 选段钥匙是 path:from:to；末尾两段纯数字时切掉 */
+  const m = /^(.*):\d+:\d+$/.exec(rest);
+  const path = (m ? m[1] : rest).trim();
+  return path || null;
+}
+
+/**
+ * 整篇笔记卡？（相对「从笔记里挑的一段划线」）
+ *
+ * 整篇钥匙是 `note:<path>`，选段是 `note:<path>:<from>:<to>`；老数据里还可能
+ * 没有 sourceNote。列表与筛选靠它把整篇笔记仍算作「笔记」，不因脱卡功能
+ * 全部显示成划线卡（2026-12-04 用户反馈）。
+ */
+export function isWholeNoteCard(card: { key?: string; sourceNote?: { path?: string } } | null | undefined): boolean {
+  if (!card) return false;
+  const key = String(card.key ?? '');
+  if (!key.startsWith(NOTE_KEY_PREFIX)) return false;
+  return !/^note:.+:\d+:\d+$/.test(key);
+}
+
 /** 编辑器鸭子类型（Obsidian Editor 的选区三件套） */
 interface SelectionEditor {
   getSelection(): string;

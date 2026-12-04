@@ -36,7 +36,7 @@ const GROUP_TITLE_KEYS: Record<string, MsgKey> = {
   检查提醒: 'group.remind',
   划线卡: 'group.cards',
   挖空卡: 'group.cloze',
-  做题家: 'group.quiz',
+  做题卡: 'group.quiz',
   复习节奏: 'group.schedule',
   记忆算法: 'group.algo',
   自动加入: 'group.auto',

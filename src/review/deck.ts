@@ -12,6 +12,7 @@ import type { ReviewItem } from './data';
 import { DEFAULT_W } from './fsrs';
 import { DEFAULT_R_THRESHOLD, partitionQueue } from './queue';
 import { isHiddenFromQueue } from './card-manager';
+import { isWholeNoteCard } from './note-source';
 import { t } from '../i18n/strings';
 
 export type GroupBy = 'folder' | 'book';
@@ -130,8 +131,8 @@ export function applyFilter(items: readonly ReviewItem[], filter: ItemFilter = {
   const deck = String(filter.deck ?? '').trim();
   const tag = String(filter.tag ?? '').trim().replace(/^#/, '').toLowerCase();
   const kept = items.filter((it) => {
-    if (kind === 'note' && isCardItem(it)) return false;
-    if (kind === 'card' && !isCardItem(it)) return false;
+    if (kind === 'note' && isCardItem(it) && !isWholeNoteCard(it.card)) return false;
+    if (kind === 'card' && (!isCardItem(it) || isWholeNoteCard(it.card))) return false;
     if (deck) {
       if (deck.startsWith('#')) {
         /* 兼容旧调用：deck 字段里带 # 仍按标签匹配。新界面把「牌组」和「标签」

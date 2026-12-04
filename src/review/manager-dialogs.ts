@@ -343,7 +343,7 @@ export function openRegenerateDialog(opts: {
     }
     if (!got.length) {
       const { aiReadyOrGuide } = await import('./ai-guide');
-      const ready = await aiReadyOrGuide(t('mgd.regen.needsAi'));
+      const ready = await aiReadyOrGuide(t('mgd.regen.needsAi'), { beforeOpen: () => dlg.close() });
       if (ready) notice(t('mgd.regen.failed'), 'warning');
       dlg.close();
       return;
@@ -490,7 +490,7 @@ export function openReverseDialog(opts: {
           <div class="bzrv-mgd-q">${esc(q)}</div>
           <div class="bzrv-mgd-a">${esc(a || t('drawer.noAnswer'))}</div>
         </div>
-        <div class="bzrv-mgd-swapcol"><span>${iconSpan('swap')}</span></div>
+        <div class="bzrv-mgd-swapcol"><span>${iconSpan('arrow-left-right')}</span></div>
         <div class="bzrv-mgd-fcardp is-rev">
           <div class="bzrv-mgd-lab">${t('mgd.rev.new')}</div>
           <div class="bzrv-mgd-q">${esc(a || q)}</div>
@@ -512,7 +512,7 @@ export function openReverseDialog(opts: {
       {
         label: t('mgd.rev.create'),
         kind: 'primary',
-        icon: 'swap',
+        icon: 'arrow-left-right',
         onClick: () => {
           void (async () => {
             const ai = !!dlg.body.querySelector<HTMLInputElement>('[data-mgd-rev-ai]')?.checked;

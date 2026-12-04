@@ -25,6 +25,7 @@ import {
   stripRuntime,
 } from './store-format';
 import { tombstonesOf } from './trash';
+import { notePathOfCard } from './note-source';
 import { clearTrash as clearTrashStore, loadTrash, pushTrash, removeTrashKeys } from './trash-store';
 import { writeDailySnapshot } from './snapshot-store';
 import { notice } from '../core/notice';
@@ -55,6 +56,13 @@ export function getReviewMetaPath(): string {
 export interface ReviewCard {
   /** 稳定钥匙（`reader:<bookId>:<highlightId>`），同时充当 filePath */
   key: string;
+  /**
+   * 来源是「整篇笔记」（2026-12-04）。
+   *
+   * 卡片脱离原文件之后，整篇笔记与划线卡在数据层都是一张卡；靠这个标记把
+   * 「这是一篇笔记」和「这是从笔记里挑的一段划线」分开，列表/筛选仍按笔记算。
+   */
+  wholeNote?: boolean;
   bookTitle: string;
   chapterTitle?: string;
   /** 划线原文（超长由调用方截断） */
@@ -317,7 +325,12 @@ export class ReviewDataManager {
          「查不到文件 → 标挂起」会把每一张卡都画成删除线、排除出队列。 */
       if (isCardItem(item)) {
         item.file = undefined;
-        item.isMissing = false;
+        /* 卡片已经脱离原文件，但「文件丢没丢」仍要按它记的原始路径查一遍：
+           整篇/选段卡的 sourceNote.path，或 note: 钥匙里的路径。查不到就按
+           丢失处理（列表删除线、不进队列），不能因为内容在卡上就永远不算丢
+           （2026-12-04 用户口径）。没有笔记出处的划线卡不查。 */
+        const sourcePath = notePathOfCard(item.card);
+        item.isMissing = !!sourcePath && !(this.app.vault.getAbstractFileByPath(sourcePath) instanceof TFile);
         /* 标题每次加载都按当前内容重算（2026-11-20）：老卡存的名字是「围城·第一章」，
            同章十几张全一样；现在 qa/题目/全文都在卡上（或 displayTitle 已回填），
            重算后每张卡各显示自己的那一句。

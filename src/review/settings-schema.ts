@@ -1020,6 +1020,24 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
             binding: { key: 'reviewClozeAutoWidth' },
           },
           {
+            /* 2026-12-04 用户反馈：确认题面默认不调 AI，直接从干净原文开始挖；
+               想临时用 AI 仍可点「重新生成」。默认关，保持老流程不变。 */
+            type: 'toggle',
+            name: t('settings.cloze.skipAi'),
+            desc: t('settings.cloze.skipAiDesc'),
+            help: t('settings.cloze.skipAiHelp'),
+            binding: { key: 'reviewClozeSkipAi' },
+          },
+          {
+            /* 2026-12-04 用户反馈：长段背诵时 30 字上限挡住拖选，给一个开关放开；
+               仍保留「至少留 4 个可见字」的底线。 */
+            type: 'toggle',
+            name: t('settings.cloze.noMaxSpan'),
+            desc: t('settings.cloze.noMaxSpanDesc'),
+            help: t('settings.cloze.noMaxSpanHelp'),
+            binding: { key: 'reviewClozeNoMaxSpan' },
+          },
+          {
             type: 'toggle',
             name: t('settings.cloze.punctFilter'),
             desc: t('settings.cloze.punctFilterDesc'),
@@ -1030,7 +1048,7 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
       },
       {
         icon: 'graduation-cap',
-        name: '做题家',
+        name: '做题卡',
         rows: [
           { type: 'toggle', name: t('settings.quiz.force'), desc: t('settings.quiz.forceDesc'),
             help: t('settings.quiz.forceHelp'),

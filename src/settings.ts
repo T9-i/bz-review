@@ -180,6 +180,21 @@ export default interface BzSettings {
    * 但等于把字数提示印在题面上；这是用户明确要的取舍。
    */
   reviewClozeAutoWidth: boolean;
+  /**
+   * 挖空卡确认题面是否跳过 AI（2026-12-04，用户反馈）。
+   *
+   * 默认关：进确认页前先让模型挑几个空位，用户再改。
+   * 打开后确认页直接给干净原文、一个空都不挖，用户自己拖选；
+   * 「重新生成」仍会临时调一次 AI，不受这个开关限制。
+   */
+  reviewClozeSkipAi: boolean;
+  /**
+   * 是否取消单个空位的字数上限（2026-12-04，用户反馈）。
+   *
+   * 默认关：一个空最多 30 字，避免一次挖掉整句、题面失去提示。
+   * 打开后拖多长都行（仍保留「挖完至少留 4 个可见字」的底线）。
+   */
+  reviewClozeNoMaxSpan: boolean;
   /** 被监控并自动加入复习的文件夹（旧字段：保留镜像，运行期以 reviewAutoFolders 为准） */
   reviewWatchedFolders: string[];
   /** 排除在自动加入之外的笔记（旧字段：保留镜像） */
@@ -294,6 +309,8 @@ export const DEFAULT_SETTINGS: BzSettings = {
   reviewClozeStyle: 'input',
   reviewClozePunctFilter: false,
   reviewClozeAutoWidth: false,
+  reviewClozeSkipAi: false,
+  reviewClozeNoMaxSpan: false,
   reviewWatchedFolders: [],
   reviewExcludedNotes: [],
   /* 自动加入（2026-12-04 重做）：目录对象化 + 例外挂目录；旧两个数组只做镜像与迁移来源 */
