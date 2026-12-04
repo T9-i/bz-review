@@ -30,18 +30,23 @@
  *  05 欠账      欠条错峰挂绳      常驻：各条悬挂摆（相位差钟摆）；悬停抬起
  *  06 阶石      档柱错峰生长      常驻：一粒萤火沿档巡行（确定性路径）
  *  07 墨晶      晶格点亮          常驻：高光在晶格间巡游 + 指针视差
- *  08 矿层      矿带铺开          常驻：扫描线巡行；悬停读数
- *  09 添柴志    柴束生长          常驻：柴顶火苗呼吸（相位差）；悬停报日
+ *  08 矿层      矿带铺开          常驻：扫描线巡行；点按读数（写底部 hintbar）
+ *  09 添柴志    柴束生长          常驻：柴顶火苗呼吸（相位差）；点按报日（写底部 hintbar）
  *  10 长明      灯珠逐粒点燃      常驻：烛焰噪声摇曳 + 指针风（canvas）
  *  11 批改环    环形描画          常驻：环缓转 + 指针角度命中扇区放大
- *  12 基岩      石柱推进          常驻：光泽自左向右巡扫；悬停读数
- *  13 来潮      潮柱涨起          常驻：柱顶萤点闪（到期预告）；悬停报日
+ *  12 基岩      石柱推进          常驻：光泽自左向右巡扫；点按读数（写底部 hintbar）
+ *  13 来潮      潮柱涨起          常驻：柱顶萤点闪（到期预告）；点按报日（写底部 hintbar）
  *  14 四驻      塔灯升起          常驻：四塔呼吸灯（错相位）；悬停整塔亮
  *  15 批痕      刻痕凿入          常驻：微光巡行 + 指针视差；热数脉冲
  *  16 守夜人    四格账落定        常驻：萤群绕行（确定性轨道）+ 指针视差
  *
  * 硬规矩：目标量 build 期读好（--ph/--x/--w），逐帧只写不读；S()/T() 同值短路；
  * 无逐帧随机（build 期 rng）；画布 DPR + clearRect；DOM 只动 transform/opacity/filter。
+ *
+ * S1（2026-12-04）：9 处数据点（欠条/阶石/墨晶/矿层/添柴/基岩/来潮/四驻/批痕）的说明
+ * 不再走 data-tip 悬停浮签——属性改名 data-hint，由 index.ts 的点击 / Enter·Space 委托
+ * 写进底部 `.ra-hintbar`（触屏和键盘都看得到）。各幕这里只保留悬停高亮，不要再加回
+ * 悬停浮签分支（`check-tooltip-attrs.mjs` 也会拦 data-tip）。
  */
 import type { RaData } from './data';
 import { RA_RATING_ORDER } from './data';
@@ -456,7 +461,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-debt');
         hotDebt = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         debts.forEach((el, i) => {
@@ -490,7 +494,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-step');
         hotStep = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         steps.forEach((el, i) => {
@@ -531,7 +534,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-crystal');
         hotC = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t, pal, px, py }) {
         if (crow && t > 1.8) {
@@ -600,7 +602,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-stratum');
         hotSt = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         strata.forEach((el, i) => {
@@ -630,7 +631,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-wood');
         hotW = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         woods.forEach((el, i) => {
@@ -801,7 +801,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-bed');
         hotB = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         rows.forEach((el, i) => {
@@ -833,7 +832,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-tidebar');
         hotT = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         bars.forEach((el, i) => {
@@ -866,7 +864,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-quarter');
         hotQ = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t }) {
         quarters.forEach((el, i) => {
@@ -897,7 +894,6 @@ export function buildPerfs(root: HTMLElement, data: RaData, host: HTMLElement = 
       move(p) {
         const el = under<HTMLElement>(p, '.ra-mark');
         hotM = el ? Number(el.dataset.i ?? -1) : -1;
-        if (el?.dataset.tip) tip(host, el.dataset.tip, p.cx, p.cy); else tip(host, '');
       },
       update({ t, px, py }) {
         if (mrow && t > 1.6) {

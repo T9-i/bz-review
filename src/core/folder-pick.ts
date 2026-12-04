@@ -11,6 +11,7 @@
  */
 import { FuzzySuggestModal, TFolder, type App } from 'obsidian';
 import { folderItemText, folderPickPlaceholder, togglePicked } from './folder-pick-logic';
+import { allocZAbove } from './z-order';
 
 export interface NativeFolderPickOptions {
   /** 弹窗标题（缺省「选择文件夹」） */
@@ -41,6 +42,11 @@ export class FolderPickModal extends FuzzySuggestModal<TFolder> {
     return new Promise<string[]>((resolve) => {
       this.resolve = resolve;
       this.open();
+      /* Obsidian 原生 modal 的层级（z=50）低于本插件的自绘设置面板（z=100002）：
+         从设置页里打开目录选择器时，弹窗会被面板整个盖住。这里按动态层级分配器
+         抬到面板之上；面板不在（普通页面调用）时不会改变原生层级。 */
+      const panel = document.querySelector<HTMLElement>('.bzrv-panel-frame');
+      if (panel) this.containerEl.style.zIndex = String(allocZAbove(panel));
     });
   }
 

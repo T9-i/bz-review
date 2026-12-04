@@ -21,6 +21,7 @@ import { partitionQueue, etaTextOf, isEarlyDue, isDueToday } from './queue';
 import { compareReviewLoad } from './stats';
 import { ratingName } from '../i18n/strings';
 import { ratingKeys } from './keys';
+import { formatLocalDayOf } from './format-date';
 
 /** 题面结构面（对齐 quiz-core/manager 的 QuizQuestion；此处只读 markup 所需字段） */
 interface QuestionLike {
@@ -345,8 +346,11 @@ export function cardHtml(item: ReviewItem, ctx: QueueViewCtx = {}): string {
     item.isMissing
       ? `<span class="bzrv-q-tag is-missing">${t('due.missing')}</span>`
       : `<span class="bzrv-q-tag ${due.cls}">${due.label}</span>`,
-    // R 阈值提前复习卡挂「提前」tag（与开始本轮同口径，落「今天」列）
-    !item.isMissing && isEarlyDue(item, ctx.rThreshold ?? 0.9, w)
+    // R 阈值提前复习卡挂「提前」tag（与开始本轮同口径，落「今天」列）。
+    /* 体检 P6：逾期卡（以及今天就到期的卡）不再挂「提前」——一个是迟到、一个是
+       提前排入，两个相反标签并排只会让人不知道该信哪个。口径与 queue.ts 的
+       earlyDueOnly 完全一致：提前 = 非逾期、非今日到期、R 低于阈值。 */
+    !item.isMissing && !item.isOverdue && !isDueToday(item) && isEarlyDue(item, ctx.rThreshold ?? 0.9, w)
       ? `<span class="bzrv-q-tag is-early">${t('tag.early')}</span>`
       : '',
     // V1 原型拍板（issue 253）：待重做旗标显性化——挂红 tag 提示「这题忘了要重做」
@@ -661,9 +665,9 @@ function mgrDayDiff(iso: string | null | undefined, now: number): number | null 
 }
 
 function mgrDateText(iso: string | null | undefined): string {
-  const t = new Date(String(iso ?? '')).getTime();
-  if (!Number.isFinite(t)) return '';
-  return new Date(t).toLocaleDateString(localeTag(), { month: 'long', day: 'numeric' });
+  /* P28：统一走 format-date 的本地日格式（原 toLocaleDateString(localeTag(), {month:'long'})
+     是第四套写法，中文出「12月4日」但英文/中文系统口径各自不同）。 */
+  return formatLocalDayOf(iso ?? '');
 }
 
 function mgrStatusOf(it: ReviewItem, now: number): 'active' | 'hidden' | 'done' | 'missing' {
@@ -1085,10 +1089,15 @@ function mgrGroupHtml(
   const gs = managerStatsOf(rows, now);
   const total = Math.max(1, gs.segments[0] + gs.segments[1] + gs.segments[2] + gs.segments[3]);
   const pct = (n: number): number => Math.round((n / total) * 100);
+  /* 体检 P25：占比条从名字那一行挪到下面这行——桌面两列布局里，84px 的条
+     加右册计数把牌组名挤到只剩几个字（「大气现象…」），同名前缀的牌组分不清。
+     名字行只留标题，下面这行本来就允许换行，条跟着计数一起排。 */
+  const bar = `<span class="bzrv-mgr-grp-bar"><i class="is-overdue" style="width:${pct(gs.segments[0])}%"></i><i class="is-today" style="width:${pct(gs.segments[1])}%"></i></span>`;
   const sub = [
     t('mgr.groupCount', { n: rows.length }),
     gs.overdue ? `<span class="is-danger">${t('mgr.overdueHint', { n: gs.overdue })}</span>` : '',
     gs.today ? `<span class="is-today">${t('mgr.loadToday', { n: gs.today })}</span>` : '',
+    bar,
   ].filter(Boolean).join('');
   const chosen = new Set(selected ?? []);
   const picked = rows.filter((r) => chosen.has(r.filePath)).length;
@@ -1099,7 +1108,6 @@ function mgrGroupHtml(
     <button class="bzrv-mgr-grp-head" data-act="mgr-group-toggle" aria-expanded="${isExpanded ? 'true' : 'false'}">
       <span class="bzrv-mgr-grp-icon">${iconSpan('folder-open', 'bzrv-mgr-ic')}</span>
       <span class="bzrv-mgr-grp-main"><span class="bzrv-mgr-grp-name"><b>${esc(deck)}</b></span><span class="bzrv-mgr-grp-sub">${sub}</span></span>
-      <span class="bzrv-mgr-grp-bar"><i class="is-overdue" style="width:${pct(gs.segments[0])}%"></i><i class="is-today" style="width:${pct(gs.segments[1])}%"></i></span>
       <span class="bzrv-mgr-grp-right"><span class="bzrv-mgr-grp-num"><b>${gs.active}</b><span>${t('mgr.statActive')}</span></span><span class="bzrv-mgr-grp-chev">${iconSpan('chevron-down', 'bzrv-mgr-ic')}</span></span>
     </button>
     ${isExpanded ? `<div class="bzrv-mgr-grp-rows">${managerRowsHtml(showRows ?? rows, { now, selected: selected ?? [] })}</div>` : ''}
@@ -1266,7 +1274,7 @@ export function sprintQuestionHtml(
 
   return `
       <div class="bzrv-sprint-qtop">
-        <span class="bzrv-sprint-progress">${done + 1}/${total}</span>
+        <span class="bzrv-sprint-progress">${Math.min(done + 1, total)}/${total}</span>
       </div>
       <div class="bzrv-sprint-qcard">
         <div class="bzrv-sprint-qtype">${single ? t('sprint.single') : t('sprint.multi')}</div>
@@ -1357,6 +1365,9 @@ export interface QuizPracticeSetupCtx {
   notePath: string;
   /** 范围内现有题数（null = 统计中/未统计，meta 行占位） */
   bankCount: number | null;
+  /** AI 是否已配好（体检 P20：空题库分「没配 AI」和「配了但还没出题」两种文案；
+   *  缺省/undefined 时按没配处理，与旧文案一致） */
+  aiReady?: boolean;
 }
 
 /** 出题范围段选与题量段选的档位（markup 单源；quiz-panel.ts 经 data-* 委托绑定）。
@@ -1419,7 +1430,9 @@ export function quizPracticeSetupHtml(ctx: QuizPracticeSetupCtx): string {
           ? ''
           : ctx.bankCount > 0
             ? t('quiz.bankCount', { n: ctx.bankCount })
-            : t('quiz.bankEmpty');
+            : ctx.aiReady
+              ? t('quiz.bankEmptyReady')
+              : t('quiz.bankEmpty');
   return `
     <div class="bzrv-qp-view">
       <div class="bzrv-panel-head">

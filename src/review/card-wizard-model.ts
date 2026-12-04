@@ -133,6 +133,50 @@ export function wizardDraftOf(
   return d;
 }
 
+/**
+ * 编辑卡片：用卡上现成的内容拼确认页草稿（2026-12-04）。
+ *
+ * 和 `wizardDraftOf` 的区别只有一处：题面绝不现场兜底。编辑是让用户看自己
+ * 卡上已有的东西，卡上没有问句就留空让他写，不能偷偷拿原文头一句顶上——
+ * 那等于在编辑时生成了一张新卡。
+ */
+export function wizardDraftForEdit(
+  src: WizardDraftSource,
+  mode: WizardMode,
+  content: CardContentDraft,
+): WizardDraft {
+  const d: WizardDraft = {
+    key: src.key,
+    bookTitle: src.bookTitle,
+    text: src.text,
+    mode,
+    front: '',
+    title: '',
+    questions: [],
+    cloze: null,
+  };
+  if (src.aiText) d.aiText = src.aiText;
+  if (src.chapterTitle) d.chapterTitle = src.chapterTitle;
+  if (src.comment) d.comment = src.comment;
+  if (src.backlink) d.backlink = src.backlink;
+  if (src.sourceNote) d.sourceNote = src.sourceNote;
+  if (mode === 'plain') return d;
+  if (mode === 'flashcard') {
+    d.front = String(content.qa?.q ?? '').trim();
+    return d;
+  }
+  if (mode === 'quiz') {
+    d.questions = content.questions ?? [];
+    d.title = clipTitle(d.questions[0]?.question ?? '');
+    return d;
+  }
+  const cloze = content.cloze ?? { text: src.text, blanks: [] };
+  d.cloze = cloze.blanks.length
+    ? { text: cloze.text, blanks: [...cloze.blanks] }
+    : { text: src.text, blanks: [] };
+  return d;
+}
+
 /** 确认页草稿 → 写回原卡的内容（挖空已由确认页写回 d.cloze） */
 export function wizardDraftToContent(d: WizardDraft): CardContentDraft {
   const at = Date.now();

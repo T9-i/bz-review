@@ -18,10 +18,8 @@ import type { QuizQuestion } from './quiz-core/manager';
 import { generateFlashcard } from './flashcard';
 import { generateCardQuiz } from './card-quiz';
 import { generateCloze, clozeOnSource, ruleCloze } from './cloze';
-import { aiTextOf } from './card-text';
 import { clozeContentUsable } from './card-prompt';
 import type { CardMode } from './card-mode';
-import { clipTitle } from './card-wizard-model';
 
 /* 方式的判定口径搬到 `card-mode.ts`（纯函数、不依赖模型服务，可被单测钉住）；
    这里原样再导出，既有调用方一行都不用改。 */
@@ -96,8 +94,10 @@ export async function generateCardContent(
     /* 先问模型；模型不给、或给得不合格，退回规则挖空——复习不能因为模型卡住。
        题面一律用原文（含换行、段落、全部正文），模型只负责挑空位：它回的是
        一句摘要时，clozeOnSource 在原文里找不到答案会返回 null，再退回规则挖空，
-       不会把原文换成它的改写版。 */
-    const source = aiTextOf(card);
+       不会把原文换成它的改写版。
+       2026-12-04（体检 C1）：原文取 card.text 而不是只给模型看的节选 aiText——
+       整篇笔记卡/长划线的挖空题面原来会被节选截断，与上面这条口径相反。 */
+    const source = String(card.text ?? '');
     const made = await generateCloze(card, ctx.makeAI, undefined, requirements);
     const onSource = clozeOnSource(source, made) ?? ruleCloze(source);
     if (!onSource.blanks?.length || !onSource.text.includes('{{1}}')) return null;
@@ -159,9 +159,10 @@ export async function applyCardContent(card: ReviewCard, ctx: CardPrepareContext
   if (draft.mode === 'cloze') {
     if (!draft.cloze?.blanks?.length) return false;
     await ctx.updateCard(card.key, { cloze: draft.cloze });
-    /* 挖空句当列表短标题（去掉 {{1}} 标记）；纯展示，不进编辑界面。
-       长段落整段当标题会把队列卡撑满，按手动制卡的口径截到 40 字。 */
-    const sentence = clipTitle(String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, ''));
+    /* 挖空句当列表短标题；纯展示，不进编辑界面。
+       2026-12-04（体检 P3）：空位标记换成 ___ 而不是直接删——直接删会把
+       「三要素是 、 、」留给列表，用户看到一串顿号，不知道空了几处。 */
+    const sentence = String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, '___').trim();
     if (sentence) await ctx.updateCard(card.key, { displayTitle: sentence });
     return true;
   }

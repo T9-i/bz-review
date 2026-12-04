@@ -10,6 +10,19 @@
  * 文件夹候选、入库结果统一话术。零 DOM、零 IO、零模型调用。
  * ========================================================== */
 import type { ReviewAddSummary } from './reader-api';
+import { locale, t } from '../i18n/strings';
+
+/**
+ * 列表分隔符（中文顿号 / 英文逗号 + 空格）。
+ *
+ * C18：原来 anki-import.ts 与 apkg-import-ui.ts 各写一份 `listSep()`，本文件又内联
+ * 了同一个 locale 分支——三处同源判断散在不同文件。收在这里（零依赖的纯逻辑叶片），
+ * 三处共用；选这里而不是 anki-import，是因为 apkg-import-ui 已被 anki-import 引用
+ * （`startApkgImport`），反向再引就成环。
+ */
+export function listSep(): string {
+  return locale() === 'zh' ? '、' : ', ';
+}
 
 /**
  * 整篇笔记卡的钥匙前缀。
@@ -126,19 +139,29 @@ export function plannedPathsFrom(
   return out;
 }
 
-/** 入库结果 → 一句统一话术（所有入口共用，别再各写一套「已在复习中」） */
-export function addSummaryText(res: ReviewAddSummary, unit = '条'): string {
+/** 入库结果 → 一句统一话术（所有入口共用，别再各写一套「已在复习中」）
+ *  S2：全部走 t()，英文界面不再显示硬编码中文；`unit` 缺省按当前语言取「条 / items」。 */
+export function addSummaryText(res: ReviewAddSummary, unit?: string): string {
   const added = Math.max(0, Number(res?.added) || 0);
   const exists = Math.max(0, Number(res?.exists) || 0);
   const notFound = Math.max(0, Number(res?.notFound) || 0);
   const rejected = Math.max(0, Number(res?.rejected) || 0);
+  const u = unit ?? t('add.summary.unit');
   const parts: string[] = [];
-  if (added) parts.push(`已加入 ${added} ${unit}`);
-  if (exists) parts.push(parts.length ? `${exists} ${unit}本来就在计划里` : `这 ${exists} ${unit}已经在复习计划里了`);
-  if (notFound) parts.push(`${notFound} ${unit}找不到`);
-  if (rejected) parts.push(`${rejected} ${unit}超出基础版上限`);
-  if (!parts.length) return '没有可加入的内容';
-  return parts.join('，');
+  if (added) parts.push(t('add.summary.added', { n: added, unit: u }));
+  if (exists) {
+    parts.push(
+      parts.length
+        ? t('add.summary.existsMore', { n: exists, unit: u })
+        : t('add.summary.existsOnly', { n: exists, unit: u }),
+    );
+  }
+  if (notFound) parts.push(t('add.summary.notFound', { n: notFound, unit: u }));
+  if (rejected) parts.push(t('add.summary.rejected', { n: rejected, unit: u }));
+  if (!parts.length) return t('add.summary.nothing');
+  /* C18：与 anki-import / apkg-import-ui 共用同一个分隔符函数，不再内联 locale 判断。
+     中文用顿号把摘要片段并列起来（「已加入 3 条、2 条本来就在计划里」）。 */
+  return parts.join(listSep());
 }
 
 /** 这批结果里有没有真的加进去（决定通知色档） */

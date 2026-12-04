@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { aboutBarHtml, foldHeadHtml, GROUP_IDS, GROUP_ORDER, groupSummary, orderGroups, pluginGroupHtml } from '../src/review/ui/settings-page-pure';
+import { aboutBarHtml, foldHeadHtml, GROUP_IDS, GROUP_ORDER, groupSummary, orderGroups, pluginGroupHtml, settingsAnchorScrollTop } from '../src/review/ui/settings-page-pure';
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 
@@ -48,6 +48,12 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(html).toContain('bzs-foldchev');
   });
 
+  it('项数传负数：组头不渲染数字（专用整块自己报数）', () => {
+    const html = foldHeadHtml({ id: 'auto', title: '自动加入', summary: '2 个文件夹 · 先问我', count: -1, open: true });
+    expect(html).not.toContain('bzs-foldnum');
+    expect(html).toContain('2 个文件夹 · 先问我');
+  });
+
   it('展开状态进 aria-expanded，收起时摘要仍在', () => {
     const html = foldHeadHtml({ id: 'ui', title: '界面', summary: '铜金 · 面板', count: 4, open: true });
     expect(html).toContain('aria-expanded="true"');
@@ -59,13 +65,15 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(groupSummary('检查提醒', { enableAutoNotify: true })).toBe('开');
     expect(groupSummary('复习节奏', { reviewDailyLimit: 30 })).toContain('30');
     expect(groupSummary('复习节奏', { reviewDailyLimit: 0 })).toBe('不限');
-    expect(groupSummary('自动化', { reviewWatchedFolders: ['a', 'b'] })).toContain('2');
+    /* 旧字段仍可读：迁移后按目录数 + 默认策略出摘要 */
+    expect(groupSummary('自动加入', { reviewWatchedFolders: ['a', 'b'] })).toContain('2');
+    expect(groupSummary('自动加入', {})).toBe('还没设置');
     expect(groupSummary('AI', { aiProvider: 'deepseek' })).toBe('deepseek');
     expect(groupSummary('AI', {})).toBe('未配置');
   });
 
-  it('阅读顺序：自动收编紧跟数据，导入沉到最后', () => {
-    expect(GROUP_ORDER.indexOf('自动化')).toBeLessThan(GROUP_ORDER.indexOf('检查提醒'));
+  it('阅读顺序：自动加入紧跟数据，导入沉到最后', () => {
+    expect(GROUP_ORDER.indexOf('自动加入')).toBeLessThan(GROUP_ORDER.indexOf('检查提醒'));
     expect(GROUP_ORDER.indexOf('检查提醒')).toBeLessThan(GROUP_ORDER.indexOf('划线卡'));
     expect(GROUP_ORDER[GROUP_ORDER.length - 1]).toBe('导入');
   });
@@ -131,6 +139,20 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(css).toContain('.bzs-pickdir-path');
   });
 
+  it('自动加入组走专用整块，不再借用通用 path/list 行', () => {
+    const schema = read('src/review/settings-schema.ts');
+    const auto = read('src/review/auto/auto-ui.ts');
+    const at = schema.indexOf("name: '自动加入'");
+    expect(at).toBeGreaterThan(-1);
+    const group = schema.slice(at, at + 700);
+    expect(group).toContain("type: 'custom'");
+    expect(group).toContain('renderAutoBlock');
+    expect(group).not.toContain("type: 'path'");
+    expect(group).not.toContain("type: 'list'");
+    expect(auto).toContain('bzrv-auto-segs');
+    expect(auto).toContain('bzrv-auto-fbody');
+  });
+
   it('折叠组体用 0fr→1fr 过渡，组间只隔 8px（与 reader 同款）', () => {
     const css = read('src/review/ui/styles/settings-page.css');
     expect(css).toContain('.bzs-set-folds');
@@ -158,5 +180,31 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(zh).toContain('条额度（笔记 + 划线合计）已用完');
     expect(zh).toContain('已有数据不会被删');
     expect(dlg).not.toContain('篇复习笔记已用完');
+  });
+
+  it('锚点滚动只算页体该滚的距离，且夹在可滚范围内', () => {
+    /* 去设置 AI：组头 500 / 页体顶 100 / 已滚 50 / 内容 1000 / 视口 400 */
+    expect(settingsAnchorScrollTop(500, 100, 50, 1000, 400)).toBe(450);
+    /* 组在页体上方：不滚过头 */
+    expect(settingsAnchorScrollTop(50, 100, 0, 1000, 400)).toBe(0);
+    /* 组太靠底：最多滚到底，不再借外层画框补 */
+    expect(settingsAnchorScrollTop(950, 100, 600, 1000, 400)).toBe(600);
+  });
+
+  it('手机设置行用类标记，不用 :has（失效会拖累整棵子树）', () => {
+    const css = read('src/review/ui/styles/settings-page.css');
+    const page = read('src/review/ui/settings-page.ts');
+    expect(page).toContain('markMobileSettingRows');
+    expect(css).toContain('bzrv-set-toggle');
+    expect(css).not.toContain(':has(');
+  });
+
+  it('面板画框用 clip 断掉祖先滚动链（hidden 只是不显示滚动条）', () => {
+    const css = read('src/review/styles.css');
+    /* 分两条写：旧内核不认 clip 时保留 hidden；lint 也不允许同一规则重复 overflow。 */
+    const hidden = css.match(/#bzrv-popup\.bzrv-panel-frame\s*\{[^}]*overflow:\s*hidden[^}]*\}/)?.[0] ?? '';
+    const clip = css.match(/#bzrv-popup\.bzrv-panel-frame\s*\{[^}]*overflow:\s*clip[^}]*\}/)?.[0] ?? '';
+    expect(hidden).toContain('overflow: hidden');
+    expect(clip).toContain('overflow: clip');
   });
 });

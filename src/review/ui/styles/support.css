@@ -5,10 +5,11 @@
    顶上一道强调色眉标，手机上从底部升起成抽屉。bz 那张米白描金纸不搬过来
    ——那是一个免费插件的气质，这边是「插件的一部分」。
 
-   作用域：弹窗挂在 body 上（uiModal），**不在 .bzs-shell 里**，所以吃不到
-   壳层的 --t1 / --copper 那套（只定义在 .bzs-shell 内）。这里在
-   .bzs-sup-dialog / .bzs-sup 上立一组 --sup-* 局部令牌，直接读宿主的主题
-   变量——换主题、切明暗都跟着走，也不污染宿主。
+   作用域：弹窗挂在 body 上（uiModal），**不在 .bzs-shell 里**。这里在
+   .bzs-sup-dialog / .bzs-sup 上立一组 --sup-* 局部令牌，但色值统一映射到插件
+   全局 --bzrv-* token（S5，2026-12-04：以前直接读宿主主题变量，自定义主题下
+   弹窗会和插件内其它页面两套色）。只保留 --sup-mono 字体栈，它不是色板；
+   二维码底板必须纯白（扫码识别），也不跟随主题。
 
    选择器一律 .bzs- 开头：壳层样式构建时会被加 .bzs-shell 前缀，只有
    .bzs- 开头的选择器原样保留（见 esbuild.config.mjs 的 scopeShellStyles）。
@@ -16,16 +17,16 @@
 
 .bzs-sup-dialog,
 .bzs-sup {
-  /* 强调色直接吃全局 --bzrv-accent：弹窗虽挂 body，但档位属性也在 body 上，
-     变量会继承下来，换色时已打开的弹窗跟着变；--bzs-accent 只作旧路径兜底。 */
-  --sup-accent: var(--bzrv-accent, var(--bzs-accent, #9a7434));
+  /* S5（2026-12-04）：局部色板只做语义映射，色值统一吃全局 --bzrv-* token，
+     明暗跟随 tokens.css；--sup-mono 是等宽字体栈，不属色板，保留。 */
+  --sup-accent: var(--bzrv-accent);
   --sup-accent-soft: color-mix(in srgb, var(--sup-accent) 12%, transparent);
-  --sup-panel: var(--background-primary, #ffffff);
-  --sup-ink: var(--text-normal, #1f1f23);
-  --sup-ink-2: var(--text-muted, #5a5a63);
-  --sup-ink-3: var(--text-faint, #93939c);
-  --sup-line: var(--background-modifier-border, rgba(0, 0, 0, 0.1));
-  --sup-line-soft: color-mix(in srgb, var(--background-modifier-border, rgba(0, 0, 0, 0.1)) 55%, transparent);
+  --sup-panel: var(--bzrv-surface-3);
+  --sup-ink: var(--bzrv-text-1);
+  --sup-ink-2: var(--bzrv-text-2);
+  --sup-ink-3: var(--bzrv-text-3);
+  --sup-line: var(--bzrv-border);
+  --sup-line-soft: color-mix(in srgb, var(--bzrv-border) 55%, transparent);
   --sup-mono: "Cascadia Code", Consolas, monospace;
 
   font-family: var(--font-interface);
@@ -165,6 +166,7 @@
 .bzs-sup-code-box {
   width: 148px;
   height: 148px;
+  /* 二维码底板例外：必须纯白，不跟随明暗主题（否则扫码识别率下降） */
   background: #fff;
   border-radius: 10px;
   border: 1px solid var(--sup-line);
@@ -308,12 +310,16 @@
   display: grid;
   grid-template-columns: 26px 1fr;
   gap: 10px;
-  padding: 9px 0 8px;
-  border-bottom: 1px solid var(--sup-line-soft);
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-bottom: 0;
+  border-radius: 8px;
 }
 
-.bzs-sup-item:last-child {
-  border-bottom: 0;
+@media (hover: hover) {
+  .bzs-sup-item:hover {
+    background: color-mix(in srgb, var(--sup-ink) 4%, transparent);
+  }
 }
 
 .bzs-sup-no {
@@ -515,7 +521,7 @@
 
   .bzs-sup-ft {
     gap: 10px;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 22px;
+    padding: 10px 16px calc(10px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))) 22px;
   }
 
   .bzs-sup-note {
@@ -564,7 +570,7 @@
   .bzs-sup-empty { font-size: var(--bzrv-font-meta); }
   .bzs-sup-retry { height: 36px; font-size: var(--bzrv-font-meta); }
   .bzs-sup-ft {
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)) 22px;
+    padding: 10px 16px calc(10px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))) 22px;
   }
   .bzs-sup-note { font-size: var(--bzrv-font-caption); }
   .bzs-sup .bzs-sup-done { height: 40px; font-size: var(--bzrv-font-label); }

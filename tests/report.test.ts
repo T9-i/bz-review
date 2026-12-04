@@ -78,29 +78,45 @@ describe('按书报告导出文本', () => {
 });
 
 describe('负荷预测文字版', () => {
+  /* 固定「现在」：日期显示会按是否跨年补年份，注入固定值后结果不随跑测试的日期漂移 */
+  const NOW = new Date(2026, 10, 20, 12, 0, 0);
   const points = [
     { day: '2026-11-15', count: 3 },
     { day: '2026-11-16', count: 0 },
     { day: '2026-11-17', count: 8 },
   ];
 
-  it('说总量、峰值日，并跳过空白天', () => {
-    const text = forecastToText(points);
+  it('说总量、峰值日（本地日期），并跳过空白天', () => {
+    const text = forecastToText(points, 14, NOW);
     expect(text).toContain('共 11 条');
-    expect(text).toContain('2026-11-17（8 条）');
-    expect(text).not.toContain('2026-11-16');
+    expect(text).toContain('11月17日（8 条）');
+    expect(text).not.toContain('11月16日');
   });
 
   it('全空就说没有安排（不输出一张空表）', () => {
-    expect(forecastToText([{ day: '2026-11-15', count: 0 }])).toContain('未来这些天没有安排复习。');
+    expect(forecastToText([{ day: '2026-11-15', count: 0 }], 14, NOW)).toContain('未来这些天没有安排复习。');
   });
 
-  it('峰值要在全部天数里找，不能漏掉显示窗口之外的那天', () => {
+  it('峰值要在全部天数里找，并补进清单（不能只在说明里报一个找不到的日期）', () => {
     const many = Array.from({ length: 25 }, (_, i) => ({
       day: `2026-12-${String(i + 1).padStart(2, '0')}`,
       count: i === 24 ? 99 : 1,
     }));
-    const text = forecastToText(many, 14); // 只显示前 14 天，峰值在第 25 天
-    expect(text).toContain('2026-12-25（99 条）');
+    const text = forecastToText(many, 14, NOW); // 只显示前 14 天，峰值在第 25 天
+    expect(text).toContain('12月25日（99 条）');
+    /* P9：说明之外，清单里也要有峰值那一天（带 ▇ 条与次数，排在按日期顺序的末尾） */
+    const rows = text.split('\n').filter((line) => line.startsWith('12月25日'));
+    expect(rows.some((line) => /▇+ 99/.test(line))).toBe(true);
+  });
+
+  it('窗口内全空、更远的日期有排程：补峰值行，不谎报「没有安排」', () => {
+    const pts = [
+      { day: '2026-12-01', count: 0 },
+      { day: '2026-12-02', count: 0 },
+      { day: '2027-01-05', count: 3 },
+    ];
+    const text = forecastToText(pts, 2, NOW);
+    expect(text).toContain('2027年1月5日'); // 跨年补年份
+    expect(text).not.toContain('没有安排');
   });
 });

@@ -41,7 +41,10 @@ export function typeBucketsOf(items: readonly ReviewItem[]): TypeBucket[] {
     .filter((m) => (counts.get(m.value) ?? 0) > 0)
     .map((m) => ({
       mode: m.value,
-      label: m.label,
+      /* 顶部 chips / 图例用短名（体检 P23）：中文的挖空全名带「（Cloze）」英文
+         括注，和「AI 抽认卡」「AI 做题」排在一起中英混排；短名由 chipLabel 给，
+         没有的方式仍用全名。 */
+      label: m.chipLabel ?? m.label,
       icon: m.icon,
       tone: m.tone,
       count: counts.get(m.value) ?? 0,

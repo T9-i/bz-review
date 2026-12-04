@@ -134,6 +134,46 @@ export function rangesToCloze(plain: string, spans: readonly ClozeSpan[]): { tex
   return { text: out, blanks };
 }
 
+/**
+ * 换了正文之后，把旧空位挪到新正文上（2026-12-04）。
+ *
+ * 编辑卡片允许用户改原文；挖空卡的空位是按旧正文的字符下标记的，直接沿用
+ * 会挖到别的字上。这里按「空位里的原词」在新正文里顺序找回：找得到就重新
+ * 定位，找不到就丢掉并计数，由界面提示用户重挖——宁可少一个空，也不能把
+ * 答案种到不相干的字上。
+ *
+ * @returns 新的挖空文本 / 答案，以及没找回的空位数（lost）
+ */
+export function remapClozeToText(
+  nextPlain: string,
+  prevText: string,
+  prevBlanks: readonly string[],
+): { text: string; blanks: string[]; lost: number } {
+  const plain = String(nextPlain ?? '');
+  const prev = clozeToRanges(prevText, prevBlanks);
+  const spans: ClozeSpan[] = [];
+  let cursor = 0;
+  let lost = 0;
+  for (const s of prev.spans) {
+    const answer = prev.plain.slice(s.start, s.end);
+    if (!answer) {
+      lost += 1;
+      continue;
+    }
+    /* 先按原顺序往后找；正文前面插了字也能接上 */
+    let idx = plain.indexOf(answer, cursor);
+    if (idx < 0) idx = plain.indexOf(answer);
+    if (idx < 0 || idx < cursor) {
+      lost += 1;
+      continue;
+    }
+    spans.push({ start: idx, end: idx + answer.length });
+    cursor = idx + answer.length;
+  }
+  const made = rangesToCloze(plain, spans);
+  return { text: made.text, blanks: made.blanks, lost };
+}
+
 /** 挖完之后还剩多少可见字 */
 export function visibleLength(plain: string, spans: readonly ClozeSpan[]): number {
   const p = String(plain ?? '');
@@ -213,13 +253,25 @@ export function addSpan(
 
   const pieces = rawPieces.flatMap((piece) => splitByLine(p, piece.start, piece.end));
   if (!pieces.length) {
-    return { action: 'removed', spans: removeRangeFromSpans(list, s, e), count: hits.length || 1 };
-  }
-  if (pieces.some((piece) => piece.end - piece.start > MAX_SPAN)) {
-    return { action: 'rejected', spans: list, reason: 'tooLong' };
+    /* 体检 C11：选区只盖住已有空位的一部分时，原来按区间切开会把空位从中间
+       切成两个半截词的空（复习时两边都只能答一半）。这里整段命中即整段还原。 */
+    return { action: 'removed', spans: list.filter((b) => !hits.includes(b)), count: hits.length || 1 };
   }
 
-  const next = mergeAdjacentSpans(p, [...list, ...pieces]);
+  /* 体检 C2：新增空位只在彼此之间合并，不与已有空位合并——混合选区（旧空位 +
+     新补空位）首尾相接时，原来会把旧答案和新挖的字拼成一个长答案，复习时
+     那个空不可能答对。点词挖空（没命中已有空位）仍保留「相邻两词并成一个空」的
+     交互，所以只在 hits 命中时切断合并。 */
+  const added = mergeAdjacentSpans(p, pieces);
+  const next = hits.length
+    ? normalizeSpans(p, [...list, ...added])
+    : mergeAdjacentSpans(p, [...list, ...added]);
+  /* 体检 C12：MAX_SPAN 要在合并之后验——两个各自不超长的片段合并后可能远超
+     30 字（旧空位 29 字 + 新挖 30 字），原来只查合并前，硬规则被绕过。
+     只查覆盖本次选区的空位：历史数据里本来就超长的空位不该挡住别处的编辑。 */
+  if (next.some((sp) => sp.start < e && sp.end > s && sp.end - sp.start > MAX_SPAN)) {
+    return { action: 'rejected', spans: list, reason: 'tooLong' };
+  }
   if (visibleLength(p, next) < MIN_VISIBLE) {
     return { action: 'rejected', spans: list, reason: 'visible' };
   }

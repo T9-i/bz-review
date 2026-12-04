@@ -149,7 +149,7 @@ button.news-close-btn {
 /* 通知 toast（原 core/notice.ts NOTICE_CSS，ADR-0010） */
 #bzrv-notice-container {
   position: fixed;
-  top: calc(56px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  top: calc(56px + max(var(--safe-area-inset-top, 0px), env(safe-area-inset-top)));
   right: 16px;
   display: flex;
   flex-direction: column;
@@ -166,7 +166,7 @@ button.news-close-btn {
 @media (max-width: 768px) {
   #bzrv-notice-container {
     top: auto;
-    bottom: calc(88px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(88px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom)));
     left: 50%;
     right: auto;
     transform: translateX(-50%);
@@ -175,7 +175,7 @@ button.news-close-btn {
   /* 评级条在场时整体再让一条（条子约 140px 高、离底 56px）：不让的话通知正压在
      「暂停」上，点下去落到通知而不是按钮（真机实测）。 */
   body.bzrv-bar-on #bzrv-notice-container {
-    bottom: calc(228px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    bottom: calc(228px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom)));
   }
 }
 /* 桌面四角位置（noticePosition 设置，issue 297；缺省 top-right 不挂类）。
@@ -887,7 +887,7 @@ button.bzrv-flow-dialog-action.bzrv-flow-dialog-danger:not(.bzrv-flow-dialog-cta
   position: fixed; left: 0; right: 0; bottom: 0;
   background: var(--background-primary);
   border-radius: 14px 14px 0 0;
-  padding: 10px 14px calc(var(--bzrv-space-lg) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  padding: 10px 14px calc(var(--bzrv-space-lg) + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom)));
   box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
   animation: bzrv-sheet-in 0.24s cubic-bezier(0.32, 0.72, 0.24, 1);
   transition: transform 0.22s ease; /* 下滑回弹/滑出关闭 */
@@ -1161,7 +1161,7 @@ button.bzrv-flow-dialog-action.bzrv-flow-dialog-danger:not(.bzrv-flow-dialog-cta
    宽度统一 min(calc(100vw - 32px), 440px) 由 openPathPicker 内联设定；仅保留底部安全区适配 */
 @media (max-width: 768px) {
   .bzrv-path-picker-foot {
-    padding-bottom: max(var(--bzrv-space-md), var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+    padding-bottom: max(var(--bzrv-space-md), max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom)));
   }
 }
 
@@ -1483,4 +1483,45 @@ button.bzrv-rowbtn--fail {
     color: #fff;
   }
   .bzrv-dev-panel .pitem:hover .go { color: var(--bzrv-accent); transform: translateX(3px); }
+}
+
+/* ==================== 手机：流程确认框也走底部抽屉 ====================
+   与 uiModal 的 .bzrv-overlay-popup 同一套位置/圆角/键盘避让；靠 --bzrv-kb
+   抬到输入法上方，靠 --bzrv-vvh 限制最大高度。桌面保持居中不动。 */
+@media (max-width: 768px) {
+  #bzrv-confirm-mask {
+    align-items: flex-end;
+    padding: 0;
+  }
+  #bzrv-confirm-popup.bzrv-flow-dialog {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  #bzrv-confirm-popup h4 { font-size: 17px; padding-right: 44px; }
+  #bzrv-confirm-popup p { font-size: 13px; line-height: 1.65; }
+  .bzrv-flow-x { top: 8px; right: 8px; width: 40px; height: 40px; font-size: 18px; }
+  #bzrv-confirm-popup .confirm-actions { gap: 8px; }
+  #bzrv-confirm-cancel,
+  #bzrv-confirm-ok,
+  button.bzrv-flow-dialog-action {
+    flex: 1 1 0;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #bzrv-confirm-popup.bzrv-flow-dialog { animation: none; }
+  }
 }

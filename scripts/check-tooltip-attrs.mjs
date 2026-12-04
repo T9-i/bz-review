@@ -5,11 +5,16 @@
  * 用户看着像「莫名其妙的小弹窗」。本脚本扫 src/ 下所有 TS，发现这些属性写到
  * DOM 上就报错退出；读屏名字一律改用视觉隐藏文本（srText / .bzrv-sr-only）。
  *
+ * 2026-12-04（S1）：data-tip 也是同一类东西——components.css 曾用 [data-tip]::after
+ * 画纯 CSS 悬停气泡，触屏（无 hover）永远看不到。现在 data-tip 同样禁止：
+ * TS 里的 DOM 写法与 CSS 里的属性选择器都拦；说明改用 data-hint + 页面内可见的
+ * aria-live 条（如 analysis 的 .ra-hintbar）。
+ *
  * 数据对象的 .title 字段（book.title / meta.title 等）不算，只拦 DOM 写法：
- *   · 模板字符串里的 aria-label="..." / title="..."
- *   · el.setAttribute('aria-label'|'title', ...)
- *   · DOM 变量的 .title = ... / el.setAttribute('title', ...)
- *   · .setTooltip(...)
+ *   · 模板字符串里的 aria-label="..." / title="..." / data-tip="..."
+ *   · el.setAttribute('aria-label'|'title'|'data-tip', ...)
+ *   · DOM 变量的 .title = ... / el.dataset.tip = ... / .setTooltip(...)
+ *   · CSS 里的 [data-tip] 选择器 / attr(data-tip)
  * 用法：node scripts/check-tooltip-attrs.mjs   （退出码 0=干净，1=有违规）
  * ============================================================ */
 import fs from 'node:fs';
@@ -50,6 +55,10 @@ export function findTooltipAttrs(code) {
     { re: /(?<![\w-])(?:aria-label|title)=["'`]/, why: 'HTML tooltip attr' },
     // .title = 属性赋值同样会冒气泡；只按 DOM 接收者名拦截，book.title / o.title 等数据字段不算
     { re: /\b(?:el|elem|node|btn|button|input|item|\w+El)\.title\s*=/, why: '.title DOM assignment' },
+    // S1（2026-12-04）：data-tip 的 CSS 悬停气泡写法一并禁止（触屏看不到，且绕过本规则）
+    { re: /(?<![\w-])data-tip\s*=\s*["'`]/, why: 'HTML data-tip attr' },
+    { re: /\bsetAttribute\(\s*['"]data-tip['"]\s*,/, why: 'setAttribute data-tip' },
+    { re: /\bdataset\.tip\s*=/, why: 'dataset.tip assignment' },
   ];
   lines.forEach((line, idx) => {
     /* 先剥掉行尾注释再匹配：注释里写的 `// title="x"` 或文档里的示例不该算违规。
@@ -64,25 +73,59 @@ export function findTooltipAttrs(code) {
   return hits;
 }
 
+/** CSS 里的 data-tip 选择器/取值同样在造悬停气泡（S1），单独扫一遍。
+ *  纯函数，供测试直接调用；注释里的示例不算违规。 */
+export function findCssDataTip(css) {
+  const hits = [];
+  const rules = [
+    { re: /\[data-tip(?![\w-])/, why: 'data-tip CSS selector' },
+    { re: /\battr\(\s*['"]?data-tip\b/, why: 'attr(data-tip)' },
+  ];
+  let inComment = false;
+  css.split('\n').forEach((line, idx) => {
+    let code = '';
+    let i = 0;
+    while (i < line.length) {
+      if (inComment) {
+        const end = line.indexOf('*/', i);
+        if (end === -1) break;
+        inComment = false;
+        i = end + 2;
+        continue;
+      }
+      const start = line.indexOf('/*', i);
+      if (start === -1) { code += line.slice(i); break; }
+      code += line.slice(i, start);
+      inComment = true;
+      i = start + 2;
+    }
+    for (const r of rules) {
+      if (r.re.test(code)) hits.push({ line: idx + 1, why: r.why, text: code.trim() });
+    }
+  });
+  return hits;
+}
+
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) walk(p, out);
-    else if (/\.tsx?$/.test(e.name)) out.push(p);
+    else if (/\.(?:tsx?|css)$/.test(e.name)) out.push(p);
   }
   return out;
 }
 
 const violations = [];
 for (const f of walk(SRC)) {
-  const hits = findTooltipAttrs(fs.readFileSync(f, 'utf8'));
+  const src = fs.readFileSync(f, 'utf8');
+  const hits = f.endsWith('.css') ? findCssDataTip(src) : findTooltipAttrs(src);
   for (const h of hits) violations.push({ file: path.relative(process.cwd(), f).replace(/\\/g, '/'), ...h });
 }
 
 if (violations.length) {
-  console.error(`发现 ${violations.length} 处悬停气泡属性（aria-label / title / setTooltip）：`);
+  console.error(`发现 ${violations.length} 处悬停气泡写法（aria-label / title / setTooltip / data-tip）：`);
   for (const v of violations) console.error(`  ${v.file}:${v.line}  [${v.why}]  ${v.text}`);
-  console.error('改用视觉隐藏文本（srText / .bzrv-sr-only），不要给 DOM 挂这些属性。');
+  console.error('改用视觉隐藏文本（srText / .bzrv-sr-only），或页面内可见的说明条（data-hint + aria-live，如 .ra-hintbar）。');
   process.exit(1);
 }
-console.log('悬停气泡属性检查通过：src/ 下无 aria-label / title / setTooltip 的 DOM 写法。');
+console.log('悬停气泡检查通过：src/ 下无 aria-label / title / setTooltip / data-tip 的悬停气泡写法。');

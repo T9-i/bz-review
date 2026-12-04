@@ -18,32 +18,50 @@ function errText(e: unknown): string {
 }
 
 /**
+ * 探测 AI 是否就绪（只探测，不弹引导框）。
+ *
+ * 判据只认 `getAIProvider()`（它内部已处理「共享 bz Reader 的配置」）。
+ * 这是域内唯一的探测实现：aiReadyOrGuide() 与 isAiReady() 都走这里，
+ * 不再让做题面板之类的调用方各写一份 getAIProvider 的 try/catch。
+ */
+export async function probeAi(): Promise<{ ok: boolean; detail: string }> {
+  const { getAIProvider } = await import('../core/ai');
+  try {
+    await getAIProvider();
+    return { ok: true, detail: '' };
+  } catch (e) {
+    return { ok: false, detail: errText(e) };
+  }
+}
+
+/** 只判断 AI 是否就绪，不弹引导（题库 meta 之类「配没配」展示用）；需要引导出口时用 aiReadyOrGuide */
+export async function isAiReady(): Promise<boolean> {
+  return (await probeAi()).ok;
+}
+
+/**
  * AI 就绪检查；没就绪 → 弹引导框并返回 false。
  *
  * @param why 这一步为什么需要 AI（「重新生成要用 AI」这种），拼进提示正文。
  */
 export async function aiReadyOrGuide(why?: string): Promise<boolean> {
-  const { getAIProvider } = await import('../core/ai');
-  try {
-    await getAIProvider();
-    return true;
-  } catch (e) {
-    const detail = errText(e) || t('aig.notConfigured');
-    void openFlowDialog({
-      title: t('aig.notConfiguredShort'),
-      message:
-        `${why ? `${why}，` : ''}${detail}。` +
-        t('aig.howto') +
-        t('aig.shareHint'),
-      actions: [
-        { label: t('aig.goSettings'), value: 'settings', cta: true },
-        { label: t('aig.later'), value: 'cancel' },
-      ],
-    }).then((v) => {
-      if (v !== 'settings') return;
-      /* 设置是本插件主面板里的内置页；anchor='ai' 让页面滚到 AI 组 */
-      requestSettingsPanel('review', 'ai');
-    });
-    return false;
-  }
+  const probe = await probeAi();
+  if (probe.ok) return true;
+  const detail = probe.detail || t('aig.notConfigured');
+  void openFlowDialog({
+    title: t('aig.notConfiguredShort'),
+    message:
+      `${why ? `${why}，` : ''}${detail}。` +
+      t('aig.howto') +
+      t('aig.shareHint'),
+    actions: [
+      { label: t('aig.goSettings'), value: 'settings', cta: true },
+      { label: t('aig.later'), value: 'cancel' },
+    ],
+  }).then((v) => {
+    if (v !== 'settings') return;
+    /* 设置是本插件主面板里的内置页；anchor='ai' 让页面滚到 AI 组 */
+    requestSettingsPanel('review', 'ai');
+  });
+  return false;
 }

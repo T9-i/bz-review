@@ -11,6 +11,7 @@
 import { Plugin, TFile, TFolder } from 'obsidian';
 import { DEFAULT_SETTINGS, applyAccent } from './settings';
 import type BzSettings from './settings';
+import { migrateAutoSettings } from './review/auto/auto-config';
 import { setApp } from './core/app';
 import { setPluginRelDir } from './core/plugin-path';
 import { getSettings, saveSettings, setSettingsProvider, setSettingsSaver, setSettingsPanelOpener, setLicenseClearer } from './core/settings-provider';
@@ -65,7 +66,7 @@ import { defaultCardMethod } from './review/card-mode';
 import { REVIEW_VIEW_TYPE } from './review/panel-mode';
 import { importFromBzWithConfirm } from './data/migrate';
 import { isBzPluginEnabled } from './core/plugin-path';
-import { hostLanguageCode, initLocale, isLocale, t } from './i18n';
+import { hostLanguageCode, initLocale, isLocale, onLocaleChange, t } from './i18n';
 import { bindMobileViewport } from './core/viewport';
 import { BzReviewSettingTab } from './settings-tab';
 import { installScopeGuard, markOwned } from './core/scope';
@@ -301,6 +302,13 @@ export default class ReviewPlugin extends Plugin {
 
     // 原生页形态（reviewPanelMode = native，默认）：面板住在一个普通标签页里
     this.registerView(REVIEW_VIEW_TYPE, (leaf) => new ReviewPanelView(leaf));
+
+    /* P29：切换界面语言后同步已打开复习页的标签标题。
+       标题来自 View#getDisplayText()，Obsidian 只在布局恢复时读一次——设置页切语言
+       后页签会一直停在旧语言，得重开面板才变。这里订阅 i18n 的语言变化就地改名；
+       onLocaleChange 返回退订函数，用 register(() => off()) 交给插件卸载收口。 */
+    const offLocale = onLocaleChange(() => this.syncReviewViewTitles());
+    this.register(() => offLocale());
 
     /* 笔记里选中一段文字 → 右键「加入复习」：独立使用这个插件时的主入口。
        Obsidian 把当前 editor 作为第二个参数交过来，直接用它取选区范围，
@@ -617,6 +625,23 @@ export default class ReviewPlugin extends Plugin {
     });
   }
 
+  /**
+   * P29：把已打开复习页的标签标题改成当前语言。
+   *
+   * Obsidian 的页签标题是布局恢复时读 `getDisplayText()` 的缓存，语言切换不会重读。
+   * 这里直接改页签标题节点的文本（`tabHeaderEl` 是宿主的页签容器，运行时存在）；
+   * 再调一次 `workspace.updateOptions()` 让宿主有机会刷新其它依赖语言的外壳文案。
+   * 拿不到页签节点时不强制重建视图——重建会丢面板状态，宁可不改。
+   */
+  private syncReviewViewTitles(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(REVIEW_VIEW_TYPE)) {
+      const header = (leaf as unknown as { tabHeaderEl?: HTMLElement }).tabHeaderEl;
+      const titleEl = header?.querySelector<HTMLElement>('.workspace-tab-header-inner-title');
+      if (titleEl) titleEl.textContent = t('view.review');
+    }
+    this.app.workspace.updateOptions();
+  }
+
   onunload(): void {
     unloadReview();
     /* 卸载后 entitlement 还活着（模块级单例），它再触发落盘就是对着已卸载的实例
@@ -633,6 +658,12 @@ export default class ReviewPlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded: unknown = await this.loadData();
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded && typeof loaded === 'object' ? loaded : {});
+    /* 自动加入 2026-12-04 重做：旧「目录数组 + 全局排除数组」在这里一次性迁成
+       目录对象（稳定 id）+ 例外记录（挂目录）。迁移结果写回，之后运行期只认新结构；
+       旧字段同步镜像一版，降级回旧版本时不丢目录与例外。 */
+    if (migrateAutoSettings(this.settings)) {
+      await this.saveData(this.settings);
+    }
     /* data.json 被清掉 / 删目录重装时从 localStorage 镜像把码拿回来。
        镜像里只有码原文，启动时仍走 refreshLicense 真验签——塞假码没用。 */
     if (!this.settings.licenseKey) {

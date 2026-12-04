@@ -250,7 +250,12 @@ Note content: ${enNotesBlock}`;
   async generateBatch(notes: { id: string; content: string }[], aiService: AIService, enableMultipleChoice: boolean, questionsPerNote: number, difficulty: string): Promise<Record<string, QuizQuestion[]>> {
     const prompt = this.buildBatchPrompt(notes, enableMultipleChoice, questionsPerNote, difficulty);
     const result = await aiService.json(prompt);
-    const parsed = this.extractJSON(result) as Record<string, unknown>;
+    const parsed: unknown = this.extractJSON(result);
+    /* 体检 C10：与单篇 generate 同口径先收窄。模型偶尔不按「{笔记ID: 题目[]}」
+       回（null / 数组 / 字符串）：null 会在 Object.entries 抛 TypeError，数组则会
+       把下标当键、静默丢整批（下游以为「暂无题目」）。坏形状明确报错，交给上层
+       降级逐篇生成。 */
+    if (!isRecord(parsed)) throw new Error(t('quiz.error.noQuestions'));
     // 返回 { noteId: questions[] } 的映射（键归一：无法映射已知笔记的键丢弃）
     return this.normalizeBatchKeys(parsed, notes.map((n) => n.id));
   }

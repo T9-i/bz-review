@@ -11,6 +11,8 @@ import { deckOf, tagsOf } from './deck';
 import { cardModeLabel } from './card-mode-meta';
 import { isBuried } from './card-manager';
 import { openRichDialog } from './manager-dialog-shell';
+import { cardTitleOf } from './card-title';
+import { formatLocalDayOf } from './format-date';
 import { t } from '../i18n';
 
 const DAY = 86400000;
@@ -24,9 +26,9 @@ function day0(ms: number): number {
 }
 
 function dateText(iso: string | null | undefined): string {
-  const t = new Date(String(iso ?? '')).getTime();
-  if (!Number.isFinite(t)) return '';
-  return new Date(t).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+  /* P28：原来 toLocaleDateString(undefined, …) 跟系统 locale 走——英文界面 + 中文系统
+     会在这里冒出中文日期。统一走 format-date 的本地日格式。 */
+  return formatLocalDayOf(iso ?? '');
 }
 
 function dueLine(it: ReviewItem): string {
@@ -146,12 +148,20 @@ export function openManagerDrawer(opts: {
   const { item, handlers } = opts;
   const card = item.card;
   const mode = card ? cardModeLabel(card.mode ?? 'flashcard') : t('mgr.noteMode');
-  const title = card?.displayTitle || item.name || String(card?.text ?? '').slice(0, 40) || item.filePath;
   const deck = deckOf(item);
-  const sub = [deck, card?.chapterTitle].filter(Boolean).join(' · ');
+  /* 体检 P13：原来大标题与副标题同源（都取「书名 · 章节」），弹窗上同一句写两遍。
+     标题优先用卡上的短标题/问句（cardTitleOf，含挖空句 ___ 回填），副标题只留来源；
+     没有 qa / displayTitle 的老卡会回落到「书名 · 章节」，这时标题改用正面内容截断，
+     保证两行不是同一句。 */
+  const source = card
+    ? [String(card.bookTitle ?? '').trim(), String(card.chapterTitle ?? '').trim()].filter(Boolean).join(' · ')
+    : deck;
   const front = card
     ? card.qa?.q || card.frontHint || String(card.text ?? '').slice(0, 220)
     : item.name;
+  const cardTitle = card ? cardTitleOf(card) : item.name;
+  const title = cardTitle && cardTitle !== source ? cardTitle : front.slice(0, 60) || item.filePath;
+  const sub = source;
   const back = card
     ? card.qa?.a || String(card.text ?? '') || ''
     : '';

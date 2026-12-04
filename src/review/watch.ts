@@ -1,24 +1,43 @@
 /**
- * 复习监听器（ticket 098；ticket 099 修订）：
- *  - 监听文件夹：新建笔记走统一制卡流程（不再直接写库，2026-11-21）
- *  - 删除计划内文件 → 确认「是否同步移除复习记录？」
- *  - 重命名/移动计划内文件 → 自动更新路径（不再确认，ticket 099）
- *  - 监听文件夹添加：选择弹窗后立即确认存量收编（取消=什么都不做，不再写排除名单，ticket 099）
- * 依赖方向：store 层（confirm 为 core，无其它域 DOM）；经 index.ts 事件接线；refresh 函数体延迟解析。
+ * 复习监听器（2026-12-04 重做）
+ *
+ * 只做「Obsidian 事件 → 自动加入动作」的翻译，不再自己读写设置数组：
+ *  - 新建笔记：按目录策略（自动加入 / 先问我 / 只提醒）处理，3 秒合并一批；
+ *  - 删除计划内笔记：确认「是否同步移除复习记录」，移除时写例外记录；
+ *  - 改名 / 移动：文件跟计划、例外一起改道；目录整体跟配置、计划、例外一起改道；
+ *    从目录外移进监控目录，按「新建」处理（原来漏了这条，拖进去不生效）；
+ *  - 目录被删：停止监控它（含子目录），复习记录保留，不做静默删除。
+ *
+ * 依赖方向：配置与动作在 auto/，这里只订事件；UI 刷新延迟解析，避免环。
  */
+import { TFolder, type App, type TAbstractFile } from 'obsidian';
 import { isUnderFolder as isUnderFolderCore, stripMdExt } from '../core/utils';
-import type { App, TFile } from 'obsidian';
-import { notice, notifySaveError, notifyUndo } from '../core/notice';
+import { notice, notifySaveError, notifyUndo, notify } from '../core/notice';
 import { openFlowDialog } from '../core/flow-dialog';
-import { tryGetSettings, saveSettings } from '../core/settings-provider';
+import { tryGetSettings } from '../core/settings-provider';
 import { ReviewDataManager } from './data';
+import { notePathOfItem } from './item-path';
 import { openAddToReviewFlow, pickFolderNotes } from './add-flow';
 import { t } from '../i18n/strings';
-
-/** 设置里的数组字段运行期可能被旧数据写脏：只认数组，再按 string[] 读 */
-function stringArray(v: unknown): string[] {
-  return Array.isArray(v) ? (v as string[]) : [];
-}
+import {
+  commitAutoConfig,
+  recordAutoAdded,
+  addManualExclusions,
+} from './auto/auto-actions';
+import {
+  addExclusionsToConfig,
+  dropOutOfScopeExclusions,
+  effectivePolicy,
+  folderBaseName,
+  folderOfPath,
+  isExcluded,
+  readAutoConfig,
+  removeFolderFromConfig,
+  renameExclusionInConfig,
+  renameFolderInConfig,
+  type AutoConfig,
+  type AutoFolder,
+} from './auto/auto-config';
 
 /** 目录边界判定：path 恰为 folder 或位于其下（递归语义；core isUnderFolder 转发壳） */
 export function isUnderFolder(folder: string, path: string): boolean {
@@ -37,10 +56,14 @@ export function __setRenameMergeMsForTests(ms: number): void {
   RENAME_MERGE_MS = ms;
 }
 
-/**
- * 文件夹加入复习的选择面板已搬到 add-flow.ts（2026-11-21）：
- * 文件树右键的「文件夹加入复习」和监听文件夹的存量收编现在共用同一块面板。
- */
+/** 目录类事件：真 TFolder，或测试/总线里只有 children 的鸭子对象 */
+function isFolderLike(file: TAbstractFile): boolean {
+  return file instanceof TFolder || Array.isArray((file as unknown as { children?: unknown[] }).children);
+}
+
+function isMarkdown(file: TAbstractFile): boolean {
+  return (file as unknown as { extension?: unknown }).extension === 'md';
+}
 
 export class ReviewWatcher {
   app: App;
@@ -49,236 +72,344 @@ export class ReviewWatcher {
   /** 删除确认防抖缓冲（多文件删除合并为一次确认） */
   private deleteQueue: string[] = [];
   private deleteTimer: number | null = null;
-  /** ticket 100：新笔记自动加入提醒合并缓冲（3 秒窗口收集，多条合并一条通知） */
+  /** 新笔记合并缓冲（3 秒窗口收集，按目录分批处理） */
   private autoAddQueue: string[] = [];
   private autoAddTimer: number | null = null;
-  /** ticket n2：改名通知合并缓冲（3 秒窗口收集；列表/文件树更新仍即时） */
+  /** 改名通知合并缓冲 */
   private renameQueue: string[] = [];
   private renameTimer: number | null = null;
+  /** 目录刚改名/移动后的一小段静默期：Obsidian 会给目录里的文件补发 create，
+   *  不挡掉的话「把文件夹改个名」会被当成一次批量新建（真机踩到）。 */
+  private quietFolders = new Map<string, number>();
+  /** 整个目录搬进监控范围后的补扫定时器（等 Obsidian 把子文件索引搬完再扫） */
+  private adoptTimers = new Set<number>();
 
   constructor(app: App, dataManager: ReviewDataManager) {
     this.app = app;
     this.dataManager = dataManager;
   }
 
-  get watchedFolders(): string[] {
-    return stringArray(tryGetSettings().reviewWatchedFolders)
-      .filter((x) => typeof x === 'string' && x.trim().length > 0);
+  private cfg(): AutoConfig {
+    return readAutoConfig(tryGetSettings());
   }
 
-  get excludedNotes(): string[] {
-    return stringArray(tryGetSettings().reviewExcludedNotes);
+  /** 当前配置里这条路径归谁管（暂停的目录也算归属，只是不处理） */
+  private folderOf(path: string): AutoFolder | null {
+    return folderOfPath(this.cfg(), path);
   }
 
   isWatched(path: string): boolean {
-    return this.watchedFolders.some((f) => isUnderFolder(f, path));
+    return this.folderOf(path) !== null;
   }
 
   isExcluded(path: string): boolean {
-    return this.excludedNotes.includes(path);
+    return isExcluded(this.cfg(), path);
   }
 
-  /** 追加排除名单（去重 + 落盘；手动/确认四类表态共用） */
-  async excludePaths(paths: string[]): Promise<void> {
-    const s = tryGetSettings();
-    const cur = stringArray(s?.reviewExcludedNotes);
-    let changed = false;
-    for (const p of paths) {
-      if (p && !cur.includes(p)) {
-        cur.push(p);
-        changed = true;
-      }
-    }
-    if (!changed) return;
-    if (s) s.reviewExcludedNotes = cur;
-    await saveSettings();
+  /** vault create：监控目录内新建 md → 按该目录策略处理；一次多篇走 3 秒合并 */
+  async onVaultCreate(file: TAbstractFile): Promise<void> {
+    if (!isMarkdown(file)) return;
+    if (this.isQuietFolder(file.path)) return;
+    const folder = this.folderOf(file.path);
+    if (!folder || folder.paused) return;
+    if (isExcluded(this.cfg(), file.path)) return;
+    this.queueCreate(file.path);
   }
 
-  /** ticket 57：单条解除排除记录（数据 reviewExcludedNotes 既有；仅补 UI 管理入口） */
-  async removeExcludedNote(path: string): Promise<void> {
-    const s = tryGetSettings();
-    if (!s) return;
-    const cur = stringArray(s.reviewExcludedNotes);
-    const kept = cur.filter((p) => p !== path);
-    if (kept.length === cur.length) return;
-    s.reviewExcludedNotes = kept;
-    await saveSettings();
-  }
-
-  /** vault create：监听目录内新建 md → 走统一流程（未排除、未在计划）；
-   *   一次新建多篇时用 3 秒窗口合并，只开一个窗口。 */
-  async onVaultCreate(file: TFile): Promise<void> {
-    if (file.extension !== 'md') return;
-    if (!this.isWatched(file.path)) return;
-    if (this.isExcluded(file.path)) return;
-    /* 先入合并窗口，再在窗口里一次性读盘查重：一次建 N 篇时旧写法
-       （每个 create 都 loadItems）会排 N 次整文件读，导入大文件夹直接拖慢。 */
-    this.autoAddQueue.push(file.path);
+  private queueCreate(path: string): void {
+    if (!this.autoAddQueue.includes(path)) this.autoAddQueue.push(path);
     if (this.autoAddTimer) return;
     this.autoAddTimer = window.setTimeout(() => {
       this.autoAddTimer = null;
       const batch = this.autoAddQueue;
       this.autoAddQueue = [];
       if (!batch.length) return;
-      void (async () => {
-        const items = await this.dataManager.loadItems();
-        const fresh = batch.filter((p) => !items.some((i) => i.filePath === p));
-        if (!fresh.length) return;
-        void openAddToReviewFlow(this.app, { kind: 'notes', paths: fresh, from: 'watch' });
-      })().catch((e) => console.error('监听加入复习出错:', e));
+      void this.flushCreated(batch).catch((e) => console.error('监听加入复习出错:', e));
     }, REVIEW_AUTO_ADD_MERGE_MS);
   }
 
-  /** vault delete：计划内文件删除 → 防抖合并确认「同步移除复习记录？」 */
-  onVaultDelete(file: TFile): void {
-    this.deleteQueue.push(file.path);
+  /** 一批新建：先按盘上计划过滤，再按目录分组，最后按各自策略处理 */
+  private async flushCreated(batch: readonly string[]): Promise<void> {
+    const cfg = this.cfg();
+    const items = await this.dataManager.loadItems();
+    /* 计划里存的是 `note:<path>`（选段还带范围），比较前先还原成笔记路径 */
+    const planned = new Set(items.map((i) => notePathOfItem(i)).filter((p): p is string => p !== null));
+    const groups = new Map<string, string[]>();
+    for (const path of batch) {
+      if (planned.has(path)) continue;
+      if (isExcluded(cfg, path)) continue;
+      /* 目录改名可能先把子文件的 create 排进队列、rename 事件后到；出队时再挡一次 */
+      if (this.isQuietFolder(path)) continue;
+      const folder = folderOfPath(cfg, path);
+      if (!folder || folder.paused) continue;
+      const list = groups.get(folder.id) ?? [];
+      list.push(path);
+      groups.set(folder.id, list);
+    }
+    for (const [folderId, paths] of groups) {
+      const folder = cfg.folders.find((f) => f.id === folderId);
+      if (!folder || !paths.length) continue;
+      await this.handleNewNotes(folder, paths);
+    }
+  }
+
+  /** 三种策略：直接进流程 / 先问一次 / 只提醒（可点开清单） */
+  private async handleNewNotes(folder: AutoFolder, paths: string[]): Promise<void> {
+    const cfg = this.cfg();
+    const policy = effectivePolicy(cfg, folder);
+    const n = paths.length;
+    if (policy === 'auto') {
+      await this.openFlowFor(folder.id, paths);
+      return;
+    }
+    if (policy === 'ask') {
+      notify(t('watch.autoAsk', { folder: folderBaseName(folder.path) || folder.path, n }), {
+        type: 'info',
+        duration: 15000,
+        dedupeKey: `auto-ask:${folder.id}`,
+        actions: [
+          { label: t('watch.autoAskJoin'), onClick: () => void this.openFlowFor(folder.id, paths) },
+          {
+            label: t('watch.autoAskIgnore'),
+            onClick: () => {
+              void addManualExclusions(paths).then(() => notice(t('watch.autoIgnored', { n }), 'info'));
+            },
+          },
+        ],
+      });
+      return;
+    }
+    notify(t('watch.autoNotify', { folder: folderBaseName(folder.path) || folder.path, n }), {
+      type: 'info',
+      duration: 15000,
+      dedupeKey: `auto-notify:${folder.id}`,
+      action: {
+        label: t('watch.autoNotifyView'),
+        onClick: () => {
+          void (async () => {
+            const picked = await pickFolderNotes(folder.path, paths);
+            if (picked?.length) await this.openFlowFor(folder.id, picked);
+          })().catch((e) => console.error('监听待办打开失败:', e));
+        },
+      },
+    });
+  }
+
+  private async openFlowFor(folderId: string, paths: readonly string[]): Promise<void> {
+    await openAddToReviewFlow(
+      this.app,
+      { kind: 'notes', paths, from: 'watch' },
+      { onAdded: (res) => void recordAutoAdded(folderId, res.added) },
+    );
+  }
+
+  /** vault delete：计划内文件 → 防抖合并确认；目录 → 停止监控（记录保留） */
+  onVaultDelete(file: TAbstractFile): void {
+    if (isFolderLike(file)) {
+      void this.handleFolderDelete(file.path).catch((e) => console.error('监听目录删除处理出错:', e));
+      return;
+    }
+    if (!isMarkdown(file)) return;
+    /* 原生 delete 与总线 md-deleted 可能同发同一条；队列去重，否则确认窗里的
+       篇数会翻倍、removeItems 也会对同一路径跑两遍。 */
+    if (!this.deleteQueue.includes(file.path)) this.deleteQueue.push(file.path);
     if (this.deleteTimer) return;
-    const runDeleteBatch = async (): Promise<void> => {
+    this.deleteTimer = window.setTimeout(() => {
       this.deleteTimer = null;
       const batch = this.deleteQueue;
       this.deleteQueue = [];
       if (!batch.length) return;
-      /* 合并窗口内只读一次盘：旧写法每个 delete 事件都 loadItems，批量删除
-         （同步删目录/多选删）会排 N 次全文件读；不在计划内的路径在这里丢弃。 */
-      const items = await this.dataManager.loadItems();
-      const inPlan = batch.filter((p) => items.some((i) => i.filePath === p));
-      if (!inPlan.length) return;
-      const n = inPlan.length;
-      // C10：口径与 confirmBatchAddForFolder 对齐——展示名剥 .md 扩展名
-      const firstName = stripMdExt((inPlan[0] || '').split('/').pop() || '');
-      void openFlowDialog({
-        title: n > 1 ? t('watch.deleteTitleN', { n }) : t('watch.deleteTitle'),
-        message:
-          n > 1
-            ? t('watch.deleteBodyN', { n })
-            : t('watch.deleteBodyOne', { name: firstName }),
-        actions: [
-          { label: t('watch.keep'), value: 'cancel' },
-          // danger（issue 291 评审补）：移除 = 同步删掉复习里的记录并写入排除名单
-          //（删除类主动作，故主按钮不高亮；「保留」才是无损选项，手册 §9/§10）
-          { label: t('watch.remove'), value: 'ok', cta: true, danger: true },
-        ],
-      }).then(async (v) => {
-        if (v === 'ok') {
-          // C-UX2：先快照待移除条目（撤销原样插回），移除后挂撤销通知——
-          // 连带清理类删除同样有反悔窗口（与全域删除形制对齐）
-          const cur = await this.dataManager.loadItems();
-          const removed = cur.filter((i) => inPlan.includes(i.filePath));
-          // A13：单趟 RMW 批量移除（原逐篇 removeItem = N 次全文件读写）
-          await this.dataManager.removeItems(inPlan);
-          // 仅监听目录内的删除写排除名单（防自动加回；目录外的删除无监听风险）
-          await this.excludePaths(inPlan.filter((p) => this.isWatched(p)));
-          notifyUndo(t('watch.removed', { n }), () => {
-            void (async () => {
-              try {
-                for (const item of removed) await this.dataManager.restoreItem(item);
-                // 撤销移除 = 这些路径不该继续排除，否则恢复回来的笔记会被自动加入挡住
-                for (const path of inPlan.filter((p) => this.isWatched(p))) {
-                  await this.removeExcludedNote(path);
-                }
-                await this.refresh();
-              } catch (e) {
-                notifySaveError(e, t('watch.restored'));
-              }
-            })();
-          });
-          await this.refresh();
-        } else {
-          void this.refresh();
-        }
-      });
-    };
-    this.deleteTimer = window.setTimeout(() => {
-      void runDeleteBatch().catch((e) => console.error('监听删除确认出错:', e));
+      void this.confirmDelete(batch).catch((e) => console.error('监听删除确认出错:', e));
     }, 300);
   }
 
-  /** vault rename：计划内文件改名/移动 → 自动更新路径（ticket 099：不再弹确认）；
-   *   ticket n2：通知改合并窗口（窗口内多条合并一条；列表/文件树刷新仍即时） */
-  onVaultRename(file: TFile, oldPath: string): void {
+  private async confirmDelete(batch: readonly string[]): Promise<void> {
+    /* 合并窗口内只读一次盘：旧写法每个 delete 事件都 loadItems，批量删除
+       （同步删目录/多选删）会排 N 次全文件读；不在计划内的路径在这里丢弃。 */
+    const items = await this.dataManager.loadItems();
+    const inPlan = batch.filter((p) => items.some((i) => notePathOfItem(i) === p));
+    if (!inPlan.length) return;
+    const n = inPlan.length;
+    const firstName = stripMdExt((inPlan[0] || '').split('/').pop() || '');
+    const v = await openFlowDialog({
+      title: n > 1 ? t('watch.deleteTitleN', { n }) : t('watch.deleteTitle'),
+      message: n > 1 ? t('watch.deleteBodyN', { n }) : t('watch.deleteBodyOne', { name: firstName }),
+      actions: [
+        { label: t('watch.keep'), value: 'cancel' },
+        // 危险主动作：焦点反落「保留」，Enter 不会误删
+        { label: t('watch.remove'), value: 'ok', cta: true, danger: true },
+      ],
+    });
+    if (v !== 'ok') {
+      void this.refresh();
+      return;
+    }
+    const cur = await this.dataManager.loadItems();
+    const removed = cur.filter((i) => {
+      const notePath = notePathOfItem(i);
+      return notePath !== null && inPlan.includes(notePath);
+    });
+    await this.dataManager.removeItems(inPlan);
+    /* 仅监控目录内的删除写例外（防自动加回；目录外的删除没有自动加入风险） */
+    const cfg = this.cfg();
+    const watched = inPlan.filter((p) => folderOfPath(cfg, p) !== null);
+    const before = new Set(cfg.excluded.map((e) => e.path));
+    if (watched.length) await commitAutoConfig((c) => addExclusionsToConfig(c, watched, 'delete'));
+    const added = watched.filter((p) => !before.has(p));
+    notifyUndo(t('watch.removed', { n }), () => {
+      void (async () => {
+        try {
+          for (const item of removed) await this.dataManager.restoreItem(item);
+          if (added.length) {
+            await commitAutoConfig((c) => {
+              let next = c;
+              for (const path of added) next = { ...next, excluded: next.excluded.filter((e) => e.path !== path) };
+              return next;
+            });
+          }
+          await this.refresh();
+        } catch (e) {
+          notifySaveError(e, t('watch.restored'));
+        }
+      })();
+    });
+    await this.refresh();
+  }
+
+  private async handleFolderDelete(path: string): Promise<void> {
+    const cfg = this.cfg();
+    const gone = cfg.folders.filter((f) => isUnderFolder(path, f.path));
+    if (!gone.length) {
+      /* 不是监控目录，但可能是例外记录的旧家；顺手清掉，避免悬空记录堆着 */
+      const under = cfg.excluded.filter((e) => isUnderFolder(path, e.path));
+      if (under.length) {
+        await commitAutoConfig((c) => ({ ...c, excluded: c.excluded.filter((e) => !isUnderFolder(path, e.path)) }));
+      }
+      return;
+    }
+    await commitAutoConfig((c) => gone.reduce((acc, f) => removeFolderFromConfig(acc, f.id).config, c));
+    notice(t('watch.folderRemoved', { folder: folderBaseName(path) || path }), 'info');
+  }
+
+  private isQuietFolder(path: string): boolean {
+    const now = Date.now();
+    for (const [prefix, until] of this.quietFolders) {
+      if (until <= now) this.quietFolders.delete(prefix);
+      else if (isUnderFolder(prefix, path)) return true;
+    }
+    return false;
+  }
+
+  /** vault rename：文件与目录都跟；计划、例外、配置三处一起改道 */
+  onVaultRename(file: TAbstractFile, oldPath: string): void {
     void (async () => {
-      if (file.extension !== 'md') return;
       if (oldPath === file.path) return;
-      const items = await this.dataManager.loadItems();
-      if (!items.some((i) => i.filePath === oldPath)) return;
-      const updated = await this.dataManager.updateFilePath(oldPath, file.path, file.basename);
+      if (isFolderLike(file)) {
+        /* 先落静默期再等异步落盘：目录里文件的 create 紧随 rename 事件 */
+        this.quietFolders.set(file.path, Date.now() + 4000);
+        await this.handleFolderRename(oldPath, file.path);
+        return;
+      }
+      if (!isMarkdown(file)) return;
+      await this.handleFileRename(file, oldPath);
+    })().catch((e) => console.error('监听改名处理出错:', e));
+  }
+
+  private async handleFolderRename(oldPath: string, newPath: string): Promise<void> {
+    const cfg = this.cfg();
+    /* 三种身份分开判断：
+       - watched：被监控目录自己（或在它下面的子目录）改名 → 配置路径要改；
+       - insideWatched：只是监控目录里的普通子目录改名 → 配置不用改，但计划/例外路径要跟；
+       - targetWatched：从监控外整个搬进来 → 里面的笔记按新建处理。
+       旧写法只看 watched/hasEx，子目录改名会漏掉复习条目路径，子目录搬进来则完全不触发。 */
+    const watched = cfg.folders.some((f) => isUnderFolder(oldPath, f.path));
+    const hasEx = cfg.excluded.some((e) => isUnderFolder(oldPath, e.path));
+    const insideWatched = cfg.folders.some((f) => isUnderFolder(f.path, oldPath));
+    const targetWatched = cfg.folders.some((f) => isUnderFolder(f.path, newPath));
+    if (!watched && !hasEx && !insideWatched && !targetWatched) return;
+    if (watched || hasEx) await commitAutoConfig((c) => renameFolderInConfig(c, oldPath, newPath));
+    const moved = await this.dataManager.updateFolderPath(oldPath, newPath);
+    if (watched) {
+      notice(t('watch.folderRenamed', { n: moved }), 'success');
+      await this.refresh();
+    } else if (moved) {
+      await this.refresh();
+    }
+    if (targetWatched && !insideWatched) {
+      /* 整个目录搬进监控范围：Obsidian 只会补发子文件 rename，且被静默期挡掉。
+         等索引搬完、静默期过去再主动扫一遍，把里面的 md 当新建处理。 */
+      this.scheduleAdoptMovedFolder(newPath);
+    }
+  }
+
+  private scheduleAdoptMovedFolder(path: string): void {
+    const timer = window.setTimeout(() => {
+      this.adoptTimers.delete(timer);
+      void this.adoptMovedFolder(path).catch((e) => console.error('目录搬入补扫出错:', e));
+    }, 4200);
+    this.adoptTimers.add(timer);
+  }
+
+  /** 静默期结束后扫一次新搬入的目录：只处理没进计划、没被排除的笔记 */
+  private async adoptMovedFolder(path: string): Promise<void> {
+    const cfg = this.cfg();
+    if (!cfg.folders.some((f) => isUnderFolder(f.path, path))) return;
+    if (!this.app.vault.getAbstractFileByPath(path)) return;
+    const paths = this.app.vault
+      .getMarkdownFiles()
+      .map((f) => f.path)
+      .filter((p) => isUnderFolder(path, p));
+    if (paths.length) await this.flushCreated(paths);
+  }
+
+  private async handleFileRename(file: TAbstractFile, oldPath: string): Promise<void> {
+    /* 目录整体改名时 Obsidian 会为每个子文件补发 rename；路径已由
+       updateFolderPath 统一改道，再逐条跑会误报「新路径已存在」 */
+    if (this.isQuietFolder(file.path)) return;
+    const before = this.cfg();
+    const wasExcluded = isExcluded(before, oldPath);
+    if (wasExcluded) {
+      await commitAutoConfig((c) => dropOutOfScopeExclusions(renameExclusionInConfig(c, oldPath, file.path)));
+    }
+    const items = await this.dataManager.loadItems();
+    const planned = items.some((i) => notePathOfItem(i) === oldPath);
+    if (planned) {
+      const updated = await this.dataManager.updateFilePath(oldPath, file.path, stripMdExt(file.name));
       if (!updated) {
         // F11：新路径已被另一条目占用 → 条目悬挂旧路径成删除线，给人话提示而非静默
         notice(t('watch.pathExists'));
         return;
       }
       await this.refresh(); // 列表自动更新（即时）
-      this.renameQueue.push(file.basename);
-      if (this.renameTimer) return;
-      this.renameTimer = window.setTimeout(() => {
-        this.renameTimer = null;
-        const batch = this.renameQueue;
-        this.renameQueue = [];
-        if (!batch.length) return;
-        const shown = batch.slice(0, 3).join('、');
-        const tail = batch.length > 3 ? t('watch.andMore', { n: batch.length - 3 }) : '';
-        notice(
-          batch.length > 1
-            ? t('watch.pathsUpdated', { n: batch.length, shown, tail })
-            : t('watch.pathsUpdatedShort'),
-          'success'
-        );
-      }, RENAME_MERGE_MS);
-    })();
-  }
-
-  /** 未加入候选：目录内全部 md − 已加入 − 已排除（递归；挂起记录占位路径天然排除） */
-  collectAutoaddCandidates(folder: string, items: Array<{ filePath: string }>): string[] {
-    return this.app.vault
-      .getMarkdownFiles()
-      .map((f) => f.path)
-      .filter((p) => isUnderFolder(folder, p))
-      .filter((p) => !items.some((i) => i.filePath === p))
-      .filter((p) => !this.isExcluded(p));
-  }
-
-  /** 选择监听文件夹后的存量收编确认（ticket 099）：确认 → 批量全部加入并返回 true；取消 → 什么都不做返回 false（不写排除名单） */
-  async confirmBatchAddForFolder(folder: string): Promise<boolean> {
-    const items = await this.dataManager.loadItems();
-    const candidates = this.collectAutoaddCandidates(folder, items);
-    if (!candidates.length) return true; // 无存量候选：直接接受
-    const v = await openFlowDialog({
-      title: t('watch.batchAddTitle'),
-      message: t('watch.batchAddBody', { folder, n: candidates.length }),
-      actions: [
-        { label: t('common.cancel'), value: 'cancel' },
-        { label: t('common.add'), value: 'ok', cta: true },
-      ],
-    });
-    if (v !== 'ok') return false;
-    /* 二次确认之后走「文件夹加入复习」的选择面板：用户勾完再进统一制卡流程
-       （2026-11-21 起不再勾完直接写库）。面板取消 = 整个文件夹不加入监听。 */
-    const picked = await pickFolderNotes(folder, candidates);
-    if (picked === null) return false;
-    if (picked.length === 0) {
-      notice(t('watch.noneChosen'), 'info');
-      return true;
+      this.renameQueue.push(stripMdExt(file.name));
+      this.scheduleRenameNotice();
     }
-    await openAddToReviewFlow(this.app, { kind: 'notes', paths: picked, from: 'folder' });
-    return true;
+    /* 从监控目录外移进来 = 新笔记（原来只认 create，拖进来不生效） */
+    const after = this.cfg();
+    const source = folderOfPath(before, oldPath);
+    const target = folderOfPath(after, file.path);
+    if (!planned && !wasExcluded && !source && target && !target.paused && !isExcluded(after, file.path)) {
+      this.queueCreate(file.path);
+    }
   }
 
-  /** 移除监听文件夹（ticket 099 追加）：同时清空该目录下全部排除记录——否则二次添加时存量被旧黑名单挡住。
-   *  返回清理的排除条数（仅用于提示文案）。 */
-  async removeWatchedFolder(folder: string): Promise<number> {
-    const s = tryGetSettings();
-    if (!s) return 0;
-    const folders = stringArray(s.reviewWatchedFolders);
-    const idx = folders.indexOf(folder);
-    if (idx !== -1) folders.splice(idx, 1);
-    s.reviewWatchedFolders = folders;
-    const before = stringArray(s.reviewExcludedNotes);
-    const kept = before.filter((p) => !isUnderFolder(folder, p));
-    s.reviewExcludedNotes = kept;
-    await saveSettings();
-    return before.length - kept.length;
+  private scheduleRenameNotice(): void {
+    if (this.renameTimer) return;
+    this.renameTimer = window.setTimeout(() => {
+      this.renameTimer = null;
+      const batch = this.renameQueue;
+      this.renameQueue = [];
+      if (!batch.length) return;
+      const shown = batch.slice(0, 3).join('、');
+      const tail = batch.length > 3 ? t('watch.andMore', { n: batch.length - 3 }) : '';
+      notice(
+        batch.length > 1 ? t('watch.pathsUpdated', { n: batch.length, shown, tail }) : t('watch.pathsUpdatedShort'),
+        'success'
+      );
+    }, RENAME_MERGE_MS);
   }
 
+  /** 计划面板 + 文件树染色刷新（失败不影响已经落定的数据） */
   private async refresh(): Promise<void> {
     const { uiManager } = await import('./index');
     await uiManager?.refreshPanel();
@@ -303,5 +434,8 @@ export class ReviewWatcher {
       this.renameTimer = null;
     }
     this.renameQueue = [];
+    this.quietFolders.clear();
+    for (const timer of this.adoptTimers) window.clearTimeout(timer);
+    this.adoptTimers.clear();
   }
 }

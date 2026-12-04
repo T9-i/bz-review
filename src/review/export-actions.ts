@@ -11,6 +11,7 @@ import { cardsToMarkdown, statsToCsv } from './report';
 import { bookReportMarkdown, bookSummariesOf } from './book-summary';
 import { exportDir } from './backup-io';
 import { reviewApp } from './app';
+import { t } from '../i18n/strings';
 
 function stamp(now: Date): string {
   const p = (n: number): string => String(n).padStart(2, '0');
@@ -37,9 +38,10 @@ export async function exportStatsCsv(app: App, items: readonly ReviewItem[]): Pr
 
 /** 划线卡导出成 Markdown（写在库里的「复习卡片」文件夹，可直接打开） */
 export async function exportCardsMarkdown(app: App, items: readonly ReviewItem[]): Promise<string> {
-  const dir = '复习卡片';
+  /* S9：目录 / 文件名跟着界面语言走（中文用户路径与旧版完全一致） */
+  const dir = t('export.cardsDir');
   await ensureDir(app, dir);
-  const path = `${dir}/划线卡.md`;
+  const path = `${dir}/${t('export.cardsFile')}.md`;
   await app.vault.adapter.write(path, cardsToMarkdown(items));
   return path;
 }

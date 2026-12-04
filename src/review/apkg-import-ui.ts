@@ -13,7 +13,7 @@ import { uiModal } from '../core/ui/modal';
 import { AutoList } from '../core/ui/autolist';
 import { ANKI_DECK_BATCH } from './list-window';
 import { esc } from './ui/html-bridge';
-import { isPaid } from '../data/entitlement';
+import { isPaid, batchQuota } from '../data/entitlement';
 import { t } from '../i18n/strings';
 import {
   attachApkgMedia,
@@ -27,7 +27,7 @@ import {
 } from './apkg-model';
 import { ApkgError, readApkgMedia, readApkgPackage, type ApkgPackage } from './apkg-package';
 import { ankiMediaDir, chooseApkgMediaTarget } from './anki-media';
-import type { ReviewDataManager } from './data';
+import { planCounts, type ReviewDataManager } from './data';
 
 /** 受控 HTML 装载：DOMParser 解析后导入节点，不直接写 innerHTML/outerHTML/insertAdjacentHTML。 */
 function appendMarkup(el: HTMLElement, html: string): void {
@@ -60,9 +60,13 @@ interface SetupState {
 
 const MAX_DECK_NAMES = 3;
 
+import { listSep } from './add-flow-model';
+
 function deckNames(col: ApkgCollection): string {
   const names = col.decks.slice(0, MAX_DECK_NAMES).map((d) => d.name);
-  return names.join('、') + (col.decks.length > MAX_DECK_NAMES ? ` 等 ${col.decks.length} 个` : '');
+  const rest = col.decks.length - names.length;
+  /* C18：说「等剩余 N 个」而不是总数——列 3 个名字却说「等 8 个」会让人以为还有 8 个没列 */
+  return names.join(listSep()) + (rest > 0 ? t('apkg.deckMore', { n: rest }) : '');
 }
 
 function selectedCollection(state: SetupState): ApkgCollection {
@@ -115,9 +119,11 @@ function settingCard(opts: {
   body: string;
   hint: string;
   hintAttr?: string;
+  /** 这一项当前是否可用（无遮罩图 / 无进度时显示「无」占位）；勾选牌组后可能变化 */
+  ready?: boolean;
 }): string {
   return `
-    <div class="bzrv-apkg-setting" data-setting="${opts.key}">
+    <div class="bzrv-apkg-setting" data-setting="${opts.key}" data-ready="${opts.ready === false ? '0' : '1'}">
       <span class="bzrv-apkg-setting-icon" aria-hidden="true">${opts.icon}</span>
       <div class="bzrv-apkg-setting-body">
         <div class="bzrv-apkg-setting-top">
@@ -127,6 +133,62 @@ function settingCard(opts: {
         <div class="bzrv-apkg-setting-hint"${opts.hintAttr ?? ''}>${opts.hint}</div>
       </div>
     </div>`;
+}
+
+/** 遮罩卡（可用性随选中牌组变化，C4：refreshOptions 会整卡重建） */
+function maskSettingCard(state: SetupState, stats: ApkgStats): string {
+  const flags = effective(state, stats);
+  const ready = stats.maskImages > 0;
+  return settingCard({
+    key: 'mask',
+    icon: APKG_ICON.mask,
+    label: t('apkg.labelMask'),
+    body: ready
+      ? settingSeg('apkg-mask', t('apkg.maskTitle'), [
+          { value: 'keep', label: t('apkg.maskKeepShort'), on: flags.masks },
+          { value: 'drop', label: t('apkg.maskDropShort'), on: !flags.masks },
+        ])
+      : `<span class="bzrv-apkg-setting-value is-muted">${esc(t('apkg.maskNone'))}</span>`,
+    hint: esc(maskHint(stats, flags.masks)),
+    hintAttr: ' data-apkg-mask-hint',
+    ready,
+  });
+}
+
+/** 进度卡（可用性随选中牌组变化，C4：refreshOptions 会整卡重建） */
+function progressSettingCard(state: SetupState, stats: ApkgStats): string {
+  const flags = effective(state, stats);
+  const ready = stats.scheduledCards > 0 || stats.history > 0;
+  return settingCard({
+    key: 'progress',
+    icon: APKG_ICON.progress,
+    label: t('apkg.labelProgress'),
+    body: ready
+      ? settingSeg('apkg-progress', t('apkg.progressTitle'), [
+          { value: 'keep', label: t('apkg.progressKeep'), on: flags.progress },
+          { value: 'drop', label: t('apkg.progressDropShort'), on: !flags.progress },
+        ])
+      : `<span class="bzrv-apkg-setting-value is-muted">${esc(t('apkg.progressNone'))}</span>`,
+    hint: esc(ready ? progressHint(stats, flags.progress) : t('apkg.progressNoneHint')),
+    hintAttr: ' data-apkg-progress-hint',
+    ready,
+  });
+}
+
+/** 归属卡（只跟用户选择有关，不随牌组勾选变化） */
+function placeSettingCard(state: SetupState): string {
+  return settingCard({
+    key: 'place',
+    icon: APKG_ICON.place,
+    label: t('apkg.labelPlace'),
+    body: settingSeg('apkg-place', t('apkg.placement'), [
+      { value: 'original', label: t('apkg.placeOriginalShort'), on: state.placement === 'original' },
+      { value: 'merge', label: t('apkg.placeMergeShort'), on: state.placement === 'merge' },
+    ]),
+    hint: placementExtraHtml(state),
+    hintAttr: ' data-place-extra',
+    ready: true,
+  });
 }
 
 function progressHint(stats: ApkgStats, keep: boolean): string {
@@ -164,59 +226,39 @@ function placementExtraHtml(state: SetupState): string {
     : `<span>${esc(t('apkg.placeHint'))}</span>`;
 }
 
+/**
+ * 设置屏「预览 N 张」的 N：O(notes) 轻量估算。
+ *
+ * C18：页面渲染/勾选牌组时不调用 buildApkgCards（97 牌组 / 上千卡全量建卡会明显卡顿），
+ * 只按「每条笔记的卡槽数」累加（Anki 一条笔记可拆多张卡；没有卡槽时按 1 张算——
+ * buildApkgCards 也会给它兜底造一张）。所以这是**估算**：空笔记 / 无内容笔记在
+ * 真正构建时会被丢掉，按钮上只显示「可导入张数（约）」，准确张数以预览屏为准。
+ * 若估算 > 0 而构建结果确实 0 张，next() 会先拦下并提示，不会出现「能点但预览 0 张」。
+ */
+function estimatedCardCount(state: SetupState): number {
+  let n = 0;
+  for (const note of state.col.notes) {
+    if (!state.selected.has(note.deckId)) continue;
+    n += Math.max(1, note.cards.length);
+  }
+  return n;
+}
+
 function setupHtml(state: SetupState): string {
   const col = selectedCollection(state);
   const stats = col.stats;
-  const cards = cardsFor(state, col, stats);
-  const flags = effective(state, stats);
   const allOn = state.selected.size === state.col.decks.length;
-  const maskReady = stats.maskImages > 0;
-  const progressReady = stats.scheduledCards > 0 || stats.history > 0;
+  /* C18：卡数走上面的轻量估算，不在设置屏构建整批卡片（准确张数留给预览屏）。 */
+  const cardCount = estimatedCardCount(state);
 
   const firstDecks = state.col.decks.slice(0, ANKI_DECK_BATCH);
   const deckRows = deckRowsHtml(firstDecks, state.selected);
   const deckMore =
     state.col.decks.length > firstDecks.length ? `<div class="bzrv-auto-sentinel" data-deck-sentinel></div>` : '';
 
-  const maskCard = settingCard({
-    key: 'mask',
-    icon: APKG_ICON.mask,
-    label: t('apkg.labelMask'),
-    body: maskReady
-      ? settingSeg('apkg-mask', t('apkg.maskTitle'), [
-          { value: 'keep', label: t('apkg.maskKeepShort'), on: flags.masks },
-          { value: 'drop', label: t('apkg.maskDropShort'), on: !flags.masks },
-        ])
-      : `<span class="bzrv-apkg-setting-value is-muted">${esc(t('apkg.maskNone'))}</span>`,
-    hint: esc(maskHint(stats, flags.masks)),
-    hintAttr: ' data-apkg-mask-hint',
-  });
-
-  const progressCard = settingCard({
-    key: 'progress',
-    icon: APKG_ICON.progress,
-    label: t('apkg.labelProgress'),
-    body: progressReady
-      ? settingSeg('apkg-progress', t('apkg.progressTitle'), [
-          { value: 'keep', label: t('apkg.progressKeep'), on: flags.progress },
-          { value: 'drop', label: t('apkg.progressDropShort'), on: !flags.progress },
-        ])
-      : `<span class="bzrv-apkg-setting-value is-muted">${esc(t('apkg.progressNone'))}</span>`,
-    hint: esc(progressReady ? progressHint(stats, flags.progress) : t('apkg.progressNoneHint')),
-    hintAttr: ' data-apkg-progress-hint',
-  });
-
-  const placeCard = settingCard({
-    key: 'place',
-    icon: APKG_ICON.place,
-    label: t('apkg.labelPlace'),
-    body: settingSeg('apkg-place', t('apkg.placement'), [
-      { value: 'original', label: t('apkg.placeOriginalShort'), on: state.placement === 'original' },
-      { value: 'merge', label: t('apkg.placeMergeShort'), on: state.placement === 'merge' },
-    ]),
-    hint: placementExtraHtml(state),
-    hintAttr: ' data-place-extra',
-  });
+  const maskCard = maskSettingCard(state, stats);
+  const progressCard = progressSettingCard(state, stats);
+  const placeCard = placeSettingCard(state);
 
   return `
     <div class="bzrv-apkg bzrv-apkg--setup">
@@ -264,7 +306,7 @@ function setupHtml(state: SetupState): string {
 
       <div class="bzrv-apkg-actions">
         <button type="button" class="bzrv-btn bzrv-btn--ghost" data-act="apkg-cancel">${t('apkg.cancel')}</button>
-        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-next" data-apkg-next ${cards.length ? '' : 'disabled'}>${t('apkg.next', { n: cards.length })}</button>
+        <button type="button" class="bzrv-btn bzrv-btn--primary" data-act="apkg-next" data-apkg-next ${cardCount ? '' : 'disabled'}>${cardCount ? t('apkg.next', { n: cardCount }) : t('apkg.nextShort')}</button>
       </div>
     </div>`;
 }
@@ -314,13 +356,24 @@ function typeChips(cards: ParsedApkgCard[]): string {
     .join('');
 }
 
-function previewHtml(state: SetupState, col: ApkgCollection, cards: ParsedApkgCard[]): string {
+/**
+ * 预览屏。
+ *
+ * `overLimit`：导入后合计越过基础版上限（C13）——按「已有条目 + 本批」判断，
+ * 而不是只看本批 > 50（已有 40 条再导 20 张也会超）。由调用方异步读盘后传入。
+ */
+function previewHtml(
+  state: SetupState,
+  col: ApkgCollection,
+  cards: ParsedApkgCard[],
+  overLimit: boolean,
+): string {
   const stats = col.stats;
   const flags = effective(state, stats);
   const warnings: string[] = [];
   const srcCards = stats.cards;
   if (cards.length !== srcCards) warnings.push(t('apkg.warnExtraCards', { src: srcCards, out: cards.length }));
-  if (!isPaid() && cards.length > 50) warnings.push(t('apkg.warnQuota', { n: cards.length }));
+  if (!isPaid() && overLimit) warnings.push(t('apkg.warnQuota', { n: cards.length }));
 
   const deck =
     state.placement === 'merge'
@@ -500,12 +553,22 @@ function openDone(res: Awaited<ReturnType<typeof commitApkg>>): void {
   void import('./app').then(({ reviewApp }) => reviewApp.refreshPanel());
 }
 
-function openPreview(state: SetupState): void {
+async function openPreview(state: SetupState): Promise<void> {
   const col = selectedCollection(state);
   const stats = col.stats;
   const cards = cardsFor(state, col, stats);
+  /* C13：配额按「已有条目 + 本批」判断（导入后合计），不是只看本批 > 50 */
+  let overLimit = false;
+  if (!isPaid() && cards.length) {
+    try {
+      const items = await state.dm.loadItems();
+      overLimit = batchQuota(planCounts(items), cards.length).overLimit;
+    } catch {
+      overLimit = cards.length > 50; // 读盘失败退回旧口径，不挡导入
+    }
+  }
   const modal = uiModal({
-    content: previewHtml(state, col, cards),
+    content: previewHtml(state, col, cards, overLimit),
     title: t('apkg.previewTitle'),
     head: true,
     size: 'lg',
@@ -582,17 +645,53 @@ export function openSetup(state: SetupState): void {
     });
   };
 
+  /** 设置卡整卡原地重建（可用性变化时用）：不重建牌组列表，滚动位置保留 */
+  const replaceSettingCard = (selector: string, html: string): void => {
+    const old = root.querySelector<HTMLElement>(selector);
+    if (!old) return;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const next = doc.body.firstElementChild;
+    if (next) old.replaceWith(document.importNode(next, true));
+  };
+
+  const refreshOptions = (): void => {
+    const col = selectedCollection(state);
+    const stats = col.stats;
+    const flags = effective(state, stats);
+    /* C4：遮罩 / 进度两项的可用性与 hint 都依赖选中牌组的 stats，勾选牌组后一起刷新。
+       可用性变了要整卡重建（body 从分段控件变成「无」占位，结构不同），
+       没变则只改分段与 hint，避免重绘打断滚动与焦点。 */
+    const maskReady = stats.maskImages > 0;
+    const progressReady = stats.scheduledCards > 0 || stats.history > 0;
+    const maskCardEl = root.querySelector<HTMLElement>('[data-setting="mask"]');
+    if (maskCardEl && maskCardEl.dataset.ready !== (maskReady ? '1' : '0')) {
+      replaceSettingCard('[data-setting="mask"]', maskSettingCard(state, stats));
+    } else {
+      setSeg('apkg-mask', flags.masks ? 'keep' : 'drop');
+      const maskHintEl = root.querySelector<HTMLElement>('[data-apkg-mask-hint]');
+      if (maskHintEl) maskHintEl.textContent = maskHint(stats, flags.masks);
+    }
+    const progressCardEl = root.querySelector<HTMLElement>('[data-setting="progress"]');
+    if (progressCardEl && progressCardEl.dataset.ready !== (progressReady ? '1' : '0')) {
+      replaceSettingCard('[data-setting="progress"]', progressSettingCard(state, stats));
+    } else {
+      setSeg('apkg-progress', flags.progress ? 'keep' : 'drop');
+      const progressHintEl = root.querySelector<HTMLElement>('[data-apkg-progress-hint]');
+      if (progressHintEl) progressHintEl.textContent = progressHint(stats, flags.progress);
+    }
+  };
+
   /** 只改选择结果和数字，不重建牌组列表：滚动位置、已加载批次都留在原地。 */
   const refreshSelection = (): void => {
-    const col = selectedCollection(state);
-    const cards = cardsFor(state, col, col.stats);
     root.querySelectorAll<HTMLInputElement>('input[data-act="apkg-deck"]').forEach((input) => {
       input.checked = state.selected.has(Number(input.dataset.id));
     });
     const nextBtn = root.querySelector<HTMLButtonElement>('[data-apkg-next]');
     if (nextBtn) {
-      nextBtn.disabled = cards.length === 0;
-      nextBtn.textContent = t('apkg.next', { n: cards.length });
+      /* C18：不重建卡片，只重算 O(notes) 估算张数；数字与可点性同源（估算 0 → 禁用）。 */
+      const cardCount = estimatedCardCount(state);
+      nextBtn.disabled = cardCount === 0;
+      nextBtn.textContent = cardCount ? t('apkg.next', { n: cardCount }) : t('apkg.nextShort');
     }
     const allBtn = root.querySelector<HTMLElement>('[data-apkg-all]');
     if (allBtn) {
@@ -606,18 +705,8 @@ export function openSetup(state: SetupState): void {
         total: state.col.decks.length,
       });
     }
-  };
-
-  const refreshOptions = (): void => {
-    const col = selectedCollection(state);
-    const stats = col.stats;
-    const flags = effective(state, stats);
-    setSeg('apkg-mask', flags.masks ? 'keep' : 'drop');
-    setSeg('apkg-progress', flags.progress ? 'keep' : 'drop');
-    const maskEl = root.querySelector<HTMLElement>('[data-apkg-mask-hint]');
-    if (maskEl) maskEl.textContent = maskHint(stats, flags.masks);
-    const progressEl = root.querySelector<HTMLElement>('[data-apkg-progress-hint]');
-    if (progressEl) progressEl.textContent = progressHint(stats, flags.progress);
+    /* C4：勾选牌组会改变「保留遮罩 / 保留进度」的可用性与 hint，一并刷新 */
+    refreshOptions();
   };
 
   const refreshPlacement = (): void => {
@@ -694,7 +783,7 @@ export function openSetup(state: SetupState): void {
       return;
     }
     modal.close();
-    openPreview(state);
+    void openPreview(state);
   };
 
   bind();

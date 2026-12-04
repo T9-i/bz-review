@@ -9,11 +9,14 @@ import type { CardMode } from './card-mode';
 import { t, type MsgKey } from '../i18n/strings';
 
 /** 方式名与说明的文案 key：模块级常量 CARD_MODE_META 仍是中文基准（测试与结构查询用），
- *  界面上一律走 cardModeMetaList() 现取当前语言。 */
-const MODE_KEYS: Record<CardMode, { label: MsgKey; hint: MsgKey }> = {
+ *  界面上一律走 cardModeMetaList() 现取当前语言。
+ *  chip：类型 chips / 图例上的短名。中文的挖空名带「（Cloze）」英文括注，和
+ *  「AI 抽认卡」「AI 做题」这些全中文 chip 排在一起中英混排（体检 P23）；短名
+ *  只放中文，术语说明留在 hint 里。没有 chip 的方式沿用 label。 */
+const MODE_KEYS: Record<CardMode, { label: MsgKey; hint: MsgKey; chip?: MsgKey }> = {
   flashcard: { label: 'mode.flashcard', hint: 'mode.flashcard.hint' },
   quiz: { label: 'mode.quiz', hint: 'mode.quiz.hint' },
-  cloze: { label: 'mode.cloze', hint: 'mode.cloze.hint' },
+  cloze: { label: 'mode.cloze', hint: 'mode.cloze.hint', chip: 'mode.clozeShort' },
   media: { label: 'mode.media', hint: 'mode.media.hint' },
   occlusion: { label: 'mode.occlusion', hint: 'mode.occlusion.hint' },
   context: { label: 'mode.context', hint: 'mode.context.hint' },
@@ -24,6 +27,9 @@ export interface CardModeMeta {
   value: CardMode;
   label: string;
   hint: string;
+  /** 类型 chips / 图例上的短名（缺省用 label）；只影响「列表里的叫法」，
+   *  详情与设置仍用全名 label（体检 P23：挖空卡的中文全名带英文括注） */
+  chipLabel?: string;
   /** 工作台徽标用的单字符图标 */
   icon: string;
   /** 工作台色档（对应 CSS 的 [data-tone]） */
@@ -41,7 +47,7 @@ export interface CardModeMeta {
 export const CARD_MODE_META: readonly CardModeMeta[] = [
   { value: 'flashcard', label: 'AI 抽认卡', hint: '先给一句不能照抄原文的问句，想不起来再看原文', icon: '◆', tone: 'purple' },
   { value: 'quiz', label: 'AI 做题', hint: '按内容生成四选一，每轮只抽其中一部分', icon: '◇', tone: 'orange' },
-  { value: 'cloze', label: '挖空卡（Cloze）', hint: '把关键短语挖掉，自己填回去（社区正名 Cloze，读作「克洛兹」）', icon: '▣', tone: 'blue' },
+  { value: 'cloze', label: '挖空卡（Cloze）', chipLabel: '挖空卡', hint: '把关键短语挖掉，自己填回去（社区正名 Cloze，读作「克洛兹」）', icon: '▣', tone: 'blue' },
   { value: 'media', label: '媒体卡', hint: '把图片或音频放进卡里，复习时直接看、直接听', icon: '▧', tone: 'cyan' },
   { value: 'occlusion', label: '图片遮挡', hint: '图片上盖住几处，先回忆再点开对照（Anki 的 Image Occlusion）', icon: '▦', tone: 'pink' },
   { value: 'context', label: '上下文', hint: '只给前后几句，回忆被藏起来的那段', icon: '▤', tone: 'green', hidden: true },
@@ -50,7 +56,15 @@ export const CARD_MODE_META: readonly CardModeMeta[] = [
 
 /** 当前语言的全量元数据（图标 / 色调 / hidden 与基准一致，只换文案） */
 export function cardModeMetaList(): CardModeMeta[] {
-  return CARD_MODE_META.map((m) => ({ ...m, label: t(MODE_KEYS[m.value].label), hint: t(MODE_KEYS[m.value].hint) }));
+  return CARD_MODE_META.map((m) => {
+    const keys = MODE_KEYS[m.value];
+    return {
+      ...m,
+      label: t(keys.label),
+      hint: t(keys.hint),
+      ...(keys.chip ? { chipLabel: t(keys.chip) } : {}),
+    };
+  });
 }
 
 /**

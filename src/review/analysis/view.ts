@@ -6,6 +6,9 @@
  * 颜色只走 `--ra-*`（styles.css 变量层，明暗两套），幕内不写死颜色。
  * 动效一律由 motions.ts 驱动，这里只出静态 DOM 与 data-r 引用点 / data-cv 画布；
  * 排版目标量（--x / --ph / --h …）在 build 期算好写进内联——表演层逐帧只写不读。
+ *
+ * 数据点说明（S1）：一律挂 `data-hint`，由 index.ts 的点击 / Enter·Space 委托写进
+ * `.ra-hintbar`——不在悬停气泡里，触屏与键盘也看得到；属性名不再是 data-tip。
  */
 import { escapeHtml as esc } from '../../core/utils';
 import type { RaData } from './data';
@@ -142,7 +145,7 @@ export function analysisHtml(data: RaData): string {
     const x = 8 + ((i * 29) % 84);
     const y = 14 + (Math.round(d.days) / debtMaxDays) * 44;
     const rot = -9 + ((i * 53) % 19);
-    return `<span class="ra-debt" data-r="debt" data-i="${i}" data-tip="${t('an.draggedTip', { name: d.name, n: Math.round(d.days) })}"
+    return `<span class="ra-debt" data-r="debt" data-i="${i}" data-hint="${esc(t('an.draggedTip', { name: d.name, n: Math.round(d.days) }))}"
       style="--x:${x.toFixed(1)}%;--y:${y.toFixed(1)}%;--rot:${rot}deg;--sw:${((i * 17) % 10) / 10}"><b>${esc(d.name)}</b><i>${t('an.debtTag', { n: Math.round(d.days) })}</i></span>`;
   }).join('');
   S.push(frame(5, `
@@ -158,7 +161,7 @@ export function analysisHtml(data: RaData): string {
     const last = i === data.stageDist.length - 1;
     const label = MATURITY_LABELS[i] ?? String(i + 1);
     const tip = t('an.tipNotes', { label, n });
-    return `<div class="ra-step${last ? ' is-last' : ''}${i === data.stagePeak ? ' is-peak' : ''}" data-r="step" data-i="${i}" data-tip="${esc(tip)}">
+    return `<div class="ra-step${last ? ' is-last' : ''}${i === data.stagePeak ? ' is-peak' : ''}" data-r="step" data-i="${i}" data-hint="${esc(tip)}">
       <span class="ra-step-n" data-r="stepn">${n}</span>
       <span class="ra-step-bar" data-r="stepbar" style="--ph:${(n / stepMax * 100).toFixed(1)}%"></span>
       <span class="ra-step-lb">${label}</span></div>`;
@@ -171,7 +174,7 @@ export function analysisHtml(data: RaData): string {
   const crystals = data.sBuckets.map((b, i) => {
     const w = b.n / crystalMax;
     return `<div class="ra-crystal${i === data.sBuckets.length - 1 ? ' is-last' : ''}" data-r="crystal" data-i="${i}"
-      data-tip="${t('an.tipStability', { label: b.label, n: b.n })}" style="--w:${w.toFixed(3)};--i:${i}">
+      data-hint="${esc(t('an.tipStability', { label: b.label, n: b.n }))}" style="--w:${w.toFixed(3)};--i:${i}">
       <canvas data-cv="crystal${i}" aria-hidden="true"></canvas>
       <div class="ra-crystal-meta"><b data-r="cn">${b.n}</b><span>${esc(b.label)}</span></div>
     </div>`;
@@ -189,7 +192,7 @@ export function analysisHtml(data: RaData): string {
   const strataMax = Math.max(1, ...data.dBuckets.map((b) => b.n));
   const STRATA_C = ['var(--ra-jade)', 'var(--ra-indigo)', 'var(--ra-amber)', 'var(--ra-ember)'];
   const strata = data.dBuckets.map((b, i) =>
-    `<div class="ra-stratum" data-r="stratum" data-i="${i}" data-tip="${t('an.tipDifficulty', { label: b.label, n: b.n })}" style="--ph:${(b.n / strataMax * 100).toFixed(1)}%;--sc:${STRATA_C[i]}">
+    `<div class="ra-stratum" data-r="stratum" data-i="${i}" data-hint="${esc(t('an.tipDifficulty', { label: b.label, n: b.n }))}" style="--ph:${(b.n / strataMax * 100).toFixed(1)}%;--sc:${STRATA_C[i]}">
       <span class="ra-st-name">${esc(b.label)}</span><span class="ra-st-n" data-r="stn">${b.n}</span></div>`).join('');
   S.push(frame(8, `
     <div class="ra-strata">
@@ -203,7 +206,7 @@ export function analysisHtml(data: RaData): string {
   /* 09 添柴志 —— 最近 14 天每日添柴（柴束生长 + 顶端火苗常驻） */
   const woodMax = Math.max(1, ...data.daily14.map((d) => d.count));
   const woodRows = data.daily14.map((d, i) =>
-    `<div class="ra-wood${i === 13 ? ' is-today' : ''}" data-r="wood" data-i="${i}" data-tip="${t('an.tipTimes', { date: zhDay(d.date), n: d.count })}" style="--ph:${(d.count / woodMax * 100).toFixed(1)}%">
+    `<div class="ra-wood${i === 13 ? ' is-today' : ''}" data-r="wood" data-i="${i}" data-hint="${esc(t('an.tipTimes', { date: zhDay(d.date), n: d.count }))}" style="--ph:${(d.count / woodMax * 100).toFixed(1)}%">
       <span class="ra-wood-flame" data-r="flame"></span>
       <span class="ra-wood-bar" data-r="woodbar"></span>
       <span class="ra-wood-lb">${slashDay(d.date)}</span></div>`).join('');
@@ -246,7 +249,7 @@ export function analysisHtml(data: RaData): string {
   const bedMax = Math.max(1, ...data.bedrock.map((b) => b.s));
   const bedRows = data.bedrock.map((b, i) => {
     const tone = emberTone(b.r);
-    return `<div class="ra-bed" data-r="bedrow" data-i="${i}" data-tip="${t('an.bedrockTip', { name: b.name, s: sText(b.s), r: b.r != null ? ` · R ${Math.round(b.r * 100)}%` : '' })}" style="--ph:${(b.s / bedMax * 100).toFixed(1)}%">
+    return `<div class="ra-bed" data-r="bedrow" data-i="${i}" data-hint="${esc(t('an.bedrockTip', { name: b.name, s: sText(b.s), r: b.r != null ? ` · R ${Math.round(b.r * 100)}%` : '' }))}" style="--ph:${(b.s / bedMax * 100).toFixed(1)}%">
       <span class="ra-bed-rank">${i + 1}</span>
       <span class="ra-bed-bar tone-${tone}" data-r="bedbar"><i class="ra-bed-shine" data-r="shine"></i></span>
       <span class="ra-bed-name">${esc(b.name)}</span>
@@ -264,7 +267,7 @@ export function analysisHtml(data: RaData): string {
   /* 13 来潮 —— 未来 8 天排程潮汐：柱高 = 当日到期篇数，柱顶萤点预告 */
   const tideMax = Math.max(1, ...data.next8.map((d) => d.count));
   const tideBars = data.next8.map((d, i) =>
-    `<div class="ra-tidebar${i === 0 ? ' is-today' : i === 1 ? ' is-tmr' : ''}" data-r="tidebar" data-i="${i}" data-tip="${t('an.tipNotesCount', { date: zhDay(d.date), n: d.count })}" style="--ph:${(d.count / tideMax * 100).toFixed(1)}%">
+    `<div class="ra-tidebar${i === 0 ? ' is-today' : i === 1 ? ' is-tmr' : ''}" data-r="tidebar" data-i="${i}" data-hint="${esc(t('an.tipNotesCount', { date: zhDay(d.date), n: d.count }))}" style="--ph:${(d.count / tideMax * 100).toFixed(1)}%">
       <i class="ra-tidefly" data-r="tidefly"></i>
       <span class="ra-tidebar-bar" data-r="tidebar"></span>
       <span class="ra-tidebar-n" data-r="tidebarN">${d.count}</span>
@@ -287,7 +290,7 @@ export function analysisHtml(data: RaData): string {
   ];
   const qMax = Math.max(1, ...QCOLS.map(([, n]) => n));
   const quarters = QCOLS.map(([label, n, color], i) =>
-    `<div class="ra-quarter" data-r="quarter" data-i="${i}" data-tip="${t('an.tipNotes', { label, n })}" style="--ph:${(n / qMax * 100).toFixed(1)}%;--qc:${color}">
+    `<div class="ra-quarter" data-r="quarter" data-i="${i}" data-hint="${esc(t('an.tipNotes', { label, n }))}" style="--ph:${(n / qMax * 100).toFixed(1)}%;--qc:${color}">
       <span class="ra-quarter-lamp" data-r="qlamp"></span>
       <span class="ra-quarter-n" data-r="qn">0</span>
       <span class="ra-quarter-lb">${label}</span></div>`).join('');
@@ -298,7 +301,7 @@ export function analysisHtml(data: RaData): string {
   const markMax = Math.max(1, ...RA_RATING_ORDER.map((k) => data.lastDiffDist[k] || 0));
   const marks = RA_RATING_ORDER.map((k, i) => {
     const n = data.lastDiffDist[k] || 0;
-    return `<div class="ra-mark tone-${k === 'again' ? 'low' : k === 'hard' ? 'mid' : 'hi'}" data-r="mark" data-i="${i}" data-tip="${t('an.tipLastRating', { rating: ratingName(k), n })}" style="--ph:${(n / markMax * 100).toFixed(1)}%;--mi:${i}">
+    return `<div class="ra-mark tone-${k === 'again' ? 'low' : k === 'hard' ? 'mid' : 'hi'}" data-r="mark" data-i="${i}" data-hint="${esc(t('an.tipLastRating', { rating: ratingName(k), n }))}" style="--ph:${(n / markMax * 100).toFixed(1)}%;--mi:${i}">
       <span class="ra-mark-cut" data-r="cut"></span>
       <span class="ra-mark-n" data-r="markn">${n}</span>
       <span class="ra-mark-lb">${ratingName(k)}</span></div>`;

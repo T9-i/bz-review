@@ -7,7 +7,8 @@
  * 留档降级（原语 3）。read/saveItems 保持无锁原语（队列内调用，勿再入队——不可重入）。
  */
 import { hasMediaContent, hasOcclusionContent } from './card-input';
-import { stripMdExt } from '../core/utils';
+import { isUnderFolder, stripMdExt } from '../core/utils';
+import { itemBelongsTo, notePathOfItem, renameItemKey } from './item-path';
 import { TFile, type App } from 'obsidian';
 import { cardTitleOf } from './card-title';
 import { backupOriginal, diskReadText, enqueueFileTask, jsonFileStore, storageFile } from '../core/storage';
@@ -773,7 +774,12 @@ export class ReviewDataManager {
     return this.mutate(async (items) => {
       const removed: ReviewItem[] = [];
       for (let i = items.length - 1; i >= 0; i--) {
-        if (set.has(items[i].filePath)) removed.push(items.splice(i, 1)[0]);
+        const item = items[i];
+        /* 传进来的是笔记路径时，`note:<path>` / `note:<path>:from:to` 都算命中 */
+        const notePath = notePathOfItem(item);
+        if (set.has(item.filePath) || (notePath !== null && set.has(notePath))) {
+          removed.push(items.splice(i, 1)[0]);
+        }
       }
       if (removed.length) await pushTrash(this.app, removed);
       return removed.length;
@@ -899,13 +905,48 @@ export class ReviewDataManager {
   /** 文件重命名时更新路径 */
   updateFilePath(oldPath: string, newPath: string, newName: string): Promise<boolean> {
     return this.mutate((items) => {
-      const item = items.find((i) => i.filePath === oldPath);
-      if (!item) return false;
-      if (items.some((i) => i.filePath === newPath && i.filePath !== oldPath)) return false;
-      item.filePath = newPath;
-      item.name = newName;
-      return true;
+      const hits = items.filter((i) => itemBelongsTo(i, oldPath));
+      if (!hits.length) return false;
+      let moved = 0;
+      for (const item of hits) {
+        const nextKey = renameItemKey(item.filePath, oldPath, newPath);
+        if (!nextKey) continue;
+        if (items.some((i) => i !== item && i.filePath === nextKey)) continue;
+        /* 旧版整篇条目把文件名当标题；新流程的卡标题是生成的，不跟着改 */
+        if (item.filePath === oldPath) item.name = newName;
+        item.filePath = nextKey;
+        moved++;
+      }
+      return moved > 0;
     });
+  }
+
+  /**
+   * 文件夹整体改名 / 移动：前缀路径下的条目一起改道（2026-12-04）。
+   *
+   * 旧版只处理单文件，目录改名后计划里全是旧路径：条目变删除线、从队列消失。
+   * 目标路径已被另一条目占用时这一条跳过（不覆盖），其余照改；返回改动条数。
+   */
+  async updateFolderPath(oldFolder: string, newFolder: string): Promise<number> {
+    const from = String(oldFolder ?? '').replace(/\/+$/, '');
+    const to = String(newFolder ?? '').replace(/\/+$/, '');
+    if (!from || from === to) return 0;
+    let moved = 0;
+    await this.mutate((items) => {
+      for (const item of items) {
+        const notePath = notePathOfItem(item);
+        if (!notePath || !isUnderFolder(from, notePath)) continue;
+        const nextNote = to + notePath.slice(from.length);
+        const next =
+          item.filePath === notePath
+            ? nextNote
+            : `note:${nextNote}${item.filePath.slice(notePath.length + 'note:'.length)}`;
+        if (items.some((i) => i !== item && i.filePath === next)) continue;
+        item.filePath = next;
+        moved++;
+      }
+    });
+    return moved;
   }
 }
 

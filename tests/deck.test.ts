@@ -89,6 +89,15 @@ describe('筛选', () => {
     expect(describeFilter({})).toBe('');
   });
 
+  /* P24（2026-12-04）：「筛选是否为空」原来只看 query/kind/deck/status，tag 是 ui.ts
+     外面临时补判的——于是「只按标签筛」时这里说没筛选，两套真相。tag 已纳入 deck.ts。 */
+  it('标签筛选算进「筛选是否为空」与描述（P24 单一真相）', () => {
+    expect(isEmptyFilter({ tag: '#数学' })).toBe(false);
+    expect(isEmptyFilter({ tag: '   ' })).toBe(true);
+    expect(describeFilter({ tag: '#难点' })).toBe('#难点');
+    expect(describeFilter({ deck: '课程/数学', tag: '难点', kind: 'card' })).toBe('课程/数学 · #难点 · 只看划线');
+  });
+
   /* 「状态」下拉以前是空转的：能选、能显示，但 applyFilter 不看它 —— 用户选完
      列表一点变化都没有。这里按三区列同一套口径钉住三种状态。 */
   it('按状态筛：走三区列的口径，逾期 / 今天 / 未来各取各的', () => {

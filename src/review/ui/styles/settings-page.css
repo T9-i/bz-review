@@ -34,33 +34,25 @@
   overflow: visible;
 }
 
-body.theme-dark .bzrv-settings-content.bzs-set-page {
-  --bzsp-bg: #1b1b21;
-  --bzsp-bg-2: #23232b;
-  --bzsp-sunken: #191920;
-  --bzsp-surface: #23232b;
-  --bzsp-line: rgba(255, 255, 255, .11);
-  --bzsp-line-2: rgba(255, 255, 255, .19);
-  --bzsp-t1: #ececf0;
-  --bzsp-t2: #a2a2ad;
-  --bzsp-t3: #71717d;
-  /* 交互色必须跟着插件的强调色档位走（body[data-bzaccent]），不是宿主主题色；
-     这一层以前单开了一条宿主 accent 的线，导致换色后整页不动。 */
-  --bzsp-accent: var(--bzrv-accent, #c8a464);
+/* S5（2026-12-04）：颜色统一消费全局 --bzrv-* token。本页原先单开 --bzsp 明暗两套
+   色值（暗底 #1b1b21 / 米白 #faf8f2），与插件其余页面互不一致；现在只做语义映射，
+   明暗跟随 tokens.css，不再逐主题抄两份。保留的例外只有 --bzsp-sheen（白色高光叠层，
+   全局无对应 token）与字体族 --bzsp-ui/--bzsp-serif（版式字体，不是色板）。 */
+.bzrv-settings-content.bzs-set-page {
+  --bzsp-bg: var(--bzrv-surface-1);
+  --bzsp-bg-2: var(--bzrv-surface-2);
+  --bzsp-sunken: var(--bzrv-surface-0);
+  --bzsp-surface: var(--bzrv-surface-2);
+  --bzsp-line: var(--bzrv-border);
+  --bzsp-line-2: var(--bzrv-border-strong);
+  --bzsp-t1: var(--bzrv-text-1);
+  --bzsp-t2: var(--bzrv-text-2);
+  --bzsp-t3: var(--bzrv-text-3);
+  --bzsp-accent: var(--bzrv-accent);
   --bzsp-sheen: rgba(255, 255, 255, .04);
 }
-
 body.theme-light .bzrv-settings-content.bzs-set-page {
-  --bzsp-bg: #faf8f2;
-  --bzsp-bg-2: #fff;
-  --bzsp-sunken: #f3f1ea;
-  --bzsp-surface: #fff;
-  --bzsp-line: rgba(23, 21, 18, .11);
-  --bzsp-line-2: rgba(23, 21, 18, .2);
-  --bzsp-t1: #16140f;
-  --bzsp-t2: #5c564b;
-  --bzsp-t3: #918a79;
-  --bzsp-accent: var(--bzrv-accent, #9a7434);
+  /* 亮色高光：全局无对应 token，例外保留 */
   --bzsp-sheen: rgba(255, 255, 255, .7);
 }
 
@@ -240,9 +232,10 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   }
 }
 
-/* 窄屏兜底：容器查询之外，视口窄时也不让整页贴边（手机 / 分栏） */
+/* 窄屏兜底：容器查询之外，视口窄时也不让整页贴边（手机 / 分栏）
+   S7（报告外同型补齐）：安全区变量优先 + env 兜底双写 */
 @media (max-width: 820px) {
-  .bzrv-settings-content.bzs-set-page { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+  .bzrv-settings-content.bzs-set-page { padding-bottom: calc(140px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
 }
 
 @media (max-width: 520px) {
@@ -1013,14 +1006,32 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   .bzrv-settings-content .bzs-foldpad { padding: 0 16px 16px; }
 
   .bzrv-settings-content .bzs-setgrp .setting-item {
-    gap: 14px;
-    padding: 10px 0;
-    min-height: 52px;
+    gap: 10px;
+    padding: 12px 0;
+    min-height: 0;
+  }
+  /* 手机：除开关行外一律上下排。桌面双列在 390px 上会把信息列压到 0 宽
+     （设置 > 自动化 > 监听文件夹真机复现：描述被挤成一条竖线，行高 310px），
+     同时长说明也不会再挤在左半栏里反复折行。
+     行型由 settings-page.ts 的 markMobileSettingRows 打标，不用 :has 选择器
+     （仓库 CSS 禁令：宿主 :has 失效会拖累整棵子树）。 */
+  .bzrv-settings-content .bzs-setgrp .setting-item:not(.bzrv-set-toggle) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item:not(.bzrv-set-toggle) .setting-item-control {
+    flex: 1 1 auto;
+    width: 100%;
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-info {
     min-width: 0;
-    max-width: 52%;
+    max-width: 100%;
     gap: 4px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-toggle .setting-item-info {
+    flex: 1 1 auto;
+    max-width: calc(100% - 64px);
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-name {
     font-size: var(--bzrv-font-label);
@@ -1033,7 +1044,64 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   .bzrv-settings-content .bzs-setgrp .setting-item-control {
     gap: 8px;
     flex-wrap: wrap;
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+  /* 纯按钮行把动作靠右，和上下排的说明拉开层级；带输入/分段控件的行从左侧铺开。 */
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-buttons .setting-item-control {
     justify-content: flex-end;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-toggle {
+    flex-direction: row;
+    align-items: center;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-toggle .setting-item-control {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 64px;
+    justify-content: flex-end;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > input:not([type='checkbox']):not([type='range']),
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > select,
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > textarea,
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > .bzrv-segmented {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  /* 同一行还有按钮（测试 / 获取模型名 / 显示密钥）时，输入框别独占整行，
+     留出按钮位；只有输入框自己时才铺满。 */
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-input.bzrv-set-action .setting-item-control > input:not([type='number']):not([type='checkbox']):not([type='range']),
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-input.bzrv-set-action .setting-item-control > select {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > input[type='number'] {
+    flex: 0 0 104px;
+    width: 104px;
+  }
+  /* Obsidian 的 extra-setting-button（密码框眼睛）与路径删除钮是裸 svg 容器，
+     宿主没给 .svg-icon 尺寸时会被压成 0×0：补到可点、可见。 */
+  .bzrv-settings-content .bzs-setgrp .extra-setting-button .svg-icon,
+  .bzrv-settings-content .bzs-setgrp .bzrv-path-pick-remove .svg-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .bzrv-settings-content .bzs-setgrp .extra-setting-button {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+  .bzrv-settings-content .bzs-setgrp .bzrv-path-pick-remove {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-control input,
   .bzrv-settings-content .bzs-setgrp .setting-item-control select,
@@ -1043,9 +1111,34 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     font: var(--bzrv-font-label) var(--bzsp-ui);
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-control button {
-    min-height: 36px;
+    min-height: 40px;
     padding: 8px 14px;
     font-size: var(--bzrv-font-meta);
+  }
+  /* 分段控件铺满后给长标签留出换行空间；否则「跟随 Obsidian」在四档色板里被裁字。
+     这里带上 .bzrv-segmented-btn，压过 core 设置行按钮的 nowrap。 */
+  .bzrv-settings-content .bzrv-segmented { width: 100%; }
+  /* 强调色四档在手机上排 2×2，避免 3+1 落单（只认 swatch-row，语言行不跟着变 2 列）。 */
+  .bzrv-settings-content .setting-item.bzrv-swatch-row .bzrv-segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* 语言三档：长标签「跟随 Obsidian」独占一行，中文/English 并排。
+     三列等分会在 390px 上把长标签折成两行；2+1 留白更稳。 */
+  .bzrv-settings-content .setting-item.bzrv-lang-row .bzrv-segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bzrv-settings-content .setting-item.bzrv-lang-row .bzrv-segmented .bzrv-segmented-btn:first-of-type {
+    grid-column: 1 / -1;
+  }
+  .bzrv-settings-content .bzrv-segmented button.bzrv-segmented-btn {
+    height: auto;
+    min-height: 40px;
+    padding: 6px 4px;
+    white-space: normal;
+    line-height: 1.25;
+    text-overflow: clip;
   }
 
   .bzrv-settings-content .bzrv-pickdir-row .bzs-pickdir,
@@ -1055,9 +1148,18 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     font-size: var(--bzrv-font-meta);
   }
 
-  .bzrv-settings-content .bzs-keys { gap: 4px; }
-  .bzrv-settings-content .bzs-keyrow { min-height: 44px; padding: 10px 0; font-size: var(--bzrv-font-meta); }
+  .bzrv-settings-content .bzs-keys { gap: 2px; }
+  .bzrv-settings-content .bzs-keyrow {
+    min-height: 44px;
+    padding: 10px 8px;
+    margin: 0 -8px;
+    border-bottom: 0;
+    border-radius: 8px;
+    font-size: var(--bzrv-font-meta);
+  }
+  .bzrv-settings-content .bzs-keyrow + .bzs-keyrow { margin-top: 2px; }
   .bzrv-settings-content .bzs-keyrow kbd { font-size: var(--bzrv-font-caption); padding: 4px 9px; }
+  .bzrv-settings-content .bzs-setgrp[data-group="插件"] .bzs-cap p { overflow-wrap: anywhere; }
 
   .bzrv-settings-content .bzsp-about,
   .bzrv-settings-content .bzs-about { font-size: var(--bzrv-font-meta); }
@@ -1090,4 +1192,572 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   }
   .bzrv-settings-content .bzrv-license-code { width: 100%; min-width: 0; }
   .bzrv-settings-content .bzrv-license-input { width: 100%; min-width: 0; }
+}
+
+/* ══ 自动加入（2026-12-04 重做） ══════════════════════════════
+   三段式：监控目录 / 新笔记策略 / 例外清单。
+   只用流式排版：不设固定高度，不靠百分比宽度互相打架；窄屏整行换行。
+   列表靠留白与悬停区分，不加全宽分隔线。 */
+.bzrv-settings-content .bzrv-auto {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 2px 0;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-sechead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-title {
+  font: 600 13px/1.35 var(--bzsp-ui);
+  color: var(--bzsp-t2);
+  letter-spacing: .01em;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-count {
+  flex: none;
+  font: 400 11.5px/1.3 var(--bzsp-ui);
+  color: var(--bzsp-t3);
+}
+
+.bzrv-settings-content .bzrv-auto-sub {
+  margin: 0;
+  font: 400 12px/1.6 var(--bzsp-ui);
+  color: var(--bzsp-t3);
+  overflow-wrap: anywhere;
+}
+
+/* 分段按钮 */
+.bzrv-settings-content .bzrv-auto-segs {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--bzsp-sunken);
+  border: 1px solid var(--bzsp-line);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-seg {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--bzsp-t2);
+  font: 500 12px/1.3 var(--bzsp-ui);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background var(--bzsp-dur) var(--bzsp-ease), color var(--bzsp-dur) var(--bzsp-ease);
+}
+
+.bzrv-settings-content .bzrv-auto-seg.is-on {
+  background: var(--bzsp-surface);
+  color: var(--bzsp-accent);
+  font-weight: 600;
+}
+
+/* 目录里的策略四选一：桌面一行四段（窄屏才折两行，见 520px 断点） */
+.bzrv-settings-content .bzrv-auto-segs.is-small {
+  flex-wrap: nowrap;
+}
+
+.bzrv-settings-content .bzrv-auto-segs.is-small .bzrv-auto-seg {
+  flex: 1 1 0;
+  padding-inline: 6px;
+}
+
+/* 目录列表 */
+.bzrv-settings-content .bzrv-auto-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-folder {
+  border: 1px solid var(--bzsp-line);
+  border-radius: 9px;
+  background: var(--bzsp-surface);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-frow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-fico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--bzsp-sunken);
+  color: var(--bzsp-t2);
+}
+
+.bzrv-settings-content .bzrv-auto-fico svg {
+  width: 15px;
+  height: 15px;
+}
+
+.bzrv-settings-content .bzrv-auto-fmain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-fname {
+  font: 600 13px/1.35 var(--bzsp-ui);
+  color: var(--bzsp-t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bzrv-settings-content .bzrv-auto-fsub {
+  font: 400 11px/1.45 var(--bzsp-ui);
+  color: var(--bzsp-t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bzrv-settings-content .bzrv-auto-fsub:empty {
+  display: none;
+}
+
+.bzrv-settings-content .bzrv-auto-folder.is-paused .bzrv-auto-fname,
+.bzrv-settings-content .bzrv-auto-folder.is-paused .bzrv-auto-fico {
+  color: var(--bzsp-t3);
+}
+
+.bzrv-settings-content .bzrv-auto-badge {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: var(--bzsp-r-pill);
+  background: var(--bzsp-sunken);
+  color: var(--bzsp-t2);
+  font: 500 10.5px/1.4 var(--bzsp-ui);
+}
+
+.bzrv-settings-content .bzrv-auto-badge.is-warn {
+  color: var(--bzrv-warning);
+  background: color-mix(in srgb, var(--bzrv-warning) 14%, transparent);
+}
+
+.bzrv-settings-content .bzrv-auto-chev {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--bzsp-t3);
+  transition: transform var(--bzsp-dur) var(--bzsp-ease);
+}
+
+.bzrv-settings-content .bzrv-auto-chev svg {
+  width: 15px;
+  height: 15px;
+}
+
+.bzrv-settings-content .bzrv-auto-folder.is-open > .bzrv-auto-frow .bzrv-auto-chev,
+.bzrv-settings-content .bzrv-auto-sec.is-open > .bzrv-auto-exhead .bzrv-auto-chev,
+.bzrv-settings-content .bzrv-auto-exgroup.is-open > .bzrv-auto-exghead .bzrv-auto-chev {
+  transform: rotate(180deg);
+}
+
+/* 目录详情：展开才占位，收起零高度（不用固定高度，避免整行被撑开） */
+.bzrv-settings-content .bzrv-auto-fbody {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 12px 12px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-folder.is-open .bzrv-auto-fbody {
+  display: flex;
+}
+
+.bzrv-settings-content .bzrv-auto-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-line.is-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.bzrv-settings-content .bzrv-auto-k {
+  flex: none;
+  font: 500 11px/1.4 var(--bzsp-ui);
+  color: var(--bzsp-t3);
+}
+
+.bzrv-settings-content .bzrv-auto-v {
+  min-width: 0;
+  font: 400 12px/1.5 var(--bzsp-ui);
+  color: var(--bzsp-t2);
+  overflow-wrap: anywhere;
+}
+
+.bzrv-settings-content .bzrv-auto-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 按钮：默认描边轻按钮；primary 填主色；danger 只染字与边 */
+.bzrv-settings-content .bzrv-auto-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--bzsp-line);
+  border-radius: var(--bzsp-r-ctl);
+  background: var(--bzsp-surface);
+  color: var(--bzsp-t2);
+  font: 500 12px/1.3 var(--bzsp-ui);
+  cursor: pointer;
+  transition: border-color var(--bzsp-dur) var(--bzsp-ease), color var(--bzsp-dur) var(--bzsp-ease),
+    background var(--bzsp-dur) var(--bzsp-ease);
+}
+
+.bzrv-settings-content .bzrv-auto-btn.is-primary {
+  border-color: transparent;
+  background: var(--bzsp-accent);
+  color: var(--bzrv-on-accent);
+  font-weight: 600;
+}
+
+.bzrv-settings-content .bzrv-auto-btn.is-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--bzsp-accent);
+}
+
+.bzrv-settings-content .bzrv-auto-btn.is-danger {
+  border-color: color-mix(in srgb, var(--bzrv-danger) 30%, var(--bzsp-line));
+  color: var(--bzrv-danger);
+  background: transparent;
+}
+
+.bzrv-settings-content .bzrv-auto-btnico {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+
+.bzrv-settings-content .bzrv-auto-btnico svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) {
+  .bzrv-settings-content .bzrv-auto-frow:hover,
+  .bzrv-settings-content .bzrv-auto-exghead:hover {
+    background: var(--bzsp-sunken);
+  }
+
+  .bzrv-settings-content .bzrv-auto-btn:hover {
+    border-color: var(--bzsp-line-2);
+    color: var(--bzsp-t1);
+  }
+
+  .bzrv-settings-content .bzrv-auto-btn.is-primary:hover {
+    border-color: transparent;
+    color: var(--bzrv-on-accent);
+    background: color-mix(in srgb, var(--bzsp-accent) 88%, var(--bzrv-on-accent));
+  }
+
+  .bzrv-settings-content .bzrv-auto-seg:not(.is-on):hover {
+    color: var(--bzsp-t1);
+  }
+
+  .bzrv-settings-content .bzrv-auto-addedrow:hover {
+    color: var(--bzsp-accent);
+  }
+}
+
+/* 已加入的笔记 */
+.bzrv-settings-content .bzrv-auto-added {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-addedlist {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-addedrow {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--bzsp-t2);
+  font: 400 12px/1.4 var(--bzsp-ui);
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* 空态 */
+.bzrv-settings-content .bzrv-auto-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 14px;
+  border: 1px dashed var(--bzsp-line-2);
+  border-radius: 9px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-emptytx {
+  margin: 0;
+  font: 400 12px/1.65 var(--bzsp-ui);
+  color: var(--bzsp-t2);
+}
+
+.bzrv-settings-content .bzrv-auto-foot {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* 例外清单 */
+.bzrv-settings-content .bzrv-auto-exhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bzrv-settings-content .bzrv-auto-extitle {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-exbody {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-sec.is-open .bzrv-auto-exbody {
+  display: flex;
+}
+
+.bzrv-settings-content .bzrv-auto-exgroup {
+  border: 1px solid var(--bzsp-line);
+  border-radius: 8px;
+  padding: 2px 10px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-exghead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.bzrv-settings-content .bzrv-auto-exgleft {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-exgname {
+  font: 600 12px/1.4 var(--bzsp-ui);
+  color: var(--bzsp-t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bzrv-settings-content .bzrv-auto-exgpath {
+  margin: 0 0 4px;
+  font: 400 10.5px/1.5 var(--bzsp-ui);
+  color: var(--bzsp-t3);
+  overflow-wrap: anywhere;
+}
+
+.bzrv-settings-content .bzrv-auto-exlist {
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  padding-bottom: 8px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-exgroup.is-open .bzrv-auto-exlist {
+  display: flex;
+}
+
+.bzrv-settings-content .bzrv-auto-exrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 6px;
+  border-radius: 6px;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-exmain {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bzrv-settings-content .bzrv-auto-exname {
+  font: 500 12px/1.4 var(--bzsp-ui);
+  color: var(--bzsp-t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bzrv-settings-content .bzrv-auto-exmeta {
+  font: 400 10.5px/1.5 var(--bzsp-ui);
+  color: var(--bzsp-t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 键盘焦点：一律用强调色环（AGENTS「强调色是交互色」）；卡片内用 inset 避免被 overflow 裁掉 */
+.bzrv-settings-content .bzrv-auto-btn:focus-visible,
+.bzrv-settings-content .bzrv-auto-seg:focus-visible,
+.bzrv-settings-content .bzrv-auto-exhead:focus-visible,
+.bzrv-settings-content .bzrv-auto-exghead:focus-visible,
+.bzrv-settings-content .bzrv-auto-addedrow:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--bzsp-accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+.bzrv-settings-content .bzrv-auto-frow:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--bzsp-accent) 55%, transparent);
+  outline-offset: -2px;
+}
+
+/* 窄屏：整行换行、按钮铺满，不出现横向溢出 */
+@media (max-width: 520px) {
+  .bzrv-settings-content .bzrv-auto {
+    gap: 16px;
+  }
+
+  /* 四段策略在手机上两列两行，按钮够大不挤成一条 */
+  .bzrv-settings-content .bzrv-auto-segs.is-small {
+    flex-wrap: wrap;
+  }
+
+  .bzrv-settings-content .bzrv-auto-segs.is-small .bzrv-auto-seg {
+    flex: 1 1 calc(50% - 2px);
+  }
+
+  .bzrv-settings-content .bzrv-auto-seg {
+    min-height: 40px;
+  }
+
+  .bzrv-settings-content .bzrv-auto-frow {
+    min-height: 56px;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .bzrv-settings-content .bzrv-auto-fbody {
+    padding: 0 10px 12px;
+  }
+
+  .bzrv-settings-content .bzrv-auto-acts .bzrv-auto-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+
+  .bzrv-settings-content .bzrv-auto-exrow {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .bzrv-settings-content .bzrv-auto-exrow .bzrv-auto-btn {
+    min-height: 40px;
+    margin-left: auto;
+  }
+
+  .bzrv-settings-content .bzrv-auto-exgpath {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

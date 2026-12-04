@@ -3,7 +3,7 @@
  * 命令（review-*）由 main.ts 裸注册（含 review-mark-again/hard/good/easy）。
  */
 import { stripMdExt } from '../core/utils';
-import type { App, EventRef, Events, TFile } from 'obsidian';
+import type { App, EventRef, Events, TAbstractFile, TFile } from 'obsidian';
 import { notice, notifyUndo, notifySaveError } from '../core/notice';
 import { onDomainEvent, emitDomainEvent } from '../core/domain-bus';
 import { ReviewDataManager, isCardItem } from './data';
@@ -37,7 +37,8 @@ import {
   type CardPrepareContext,
 } from './card-ai';
 import { openCardWizard, type CardWizardOptions } from './card-wizard';
-import { WIZARD_MODES, type WizardMode } from './card-wizard-model';
+import { WIZARD_MODES, wizardDraftForEdit, type WizardMode } from './card-wizard-model';
+import { remapClozeToText } from './cloze-edit';
 import { openAddToReviewFlow } from './add-flow';
 import { getCardQuiz, saveCardQuiz } from './card-quiz-store';
 import { cardQuota, quizOf, withoutPrepared } from './reader-input';
@@ -298,6 +299,114 @@ export function openCardWizardForRegen(
   });
 }
 
+export interface CardWizardEditOptions {
+  /** 创建面板里改过的正文（没改就是卡上原文） */
+  text?: string;
+  /** 创建面板里改过的「我的想法」（没改就是卡上原值） */
+  comment?: string;
+  /** 保存成功后的收尾（刷新列表/面板） */
+  after?: () => void | Promise<void>;
+}
+
+/**
+ * 「编辑卡片」入口（2026-12-04）。
+ *
+ * 与「重新生成」严格分开：编辑只把卡上现成的内容摆到确认题面，不选方式、
+ * 不调 AI、不出候选；用户点保存就整份写回原卡，排期与复习历史一个字节不动。
+ *
+ * 想换方式、想让 AI 重出一版，走 `openCardWizardForRegen`——那条才有四选一。
+ */
+export async function openCardWizardForEdit(
+  app: App,
+  card: ReviewCard,
+  opts: CardWizardEditOptions = {},
+): Promise<void> {
+  const dm = dataManager;
+  if (!dm) return;
+  const text = String(opts.text ?? card.text ?? '');
+  const comment = String(opts.comment ?? card.comment ?? '');
+  const raw = modeOfCard(card);
+  const mode: WizardMode = (WIZARD_MODES as readonly string[]).includes(raw)
+    ? (raw as WizardMode)
+    : 'plain';
+  let content: CardContentDraft;
+  if (mode === 'flashcard') {
+    content = {
+      mode,
+      qa: {
+        q: String(card.qa?.q ?? '').trim(),
+        a: text,
+        at: Number(card.qa?.at) || Date.now(),
+      },
+    };
+  } else if (mode === 'cloze') {
+    const remapped = remapClozeToText(text, card.cloze?.text ?? '', card.cloze?.blanks ?? []);
+    if (remapped.lost > 0) notice(t('wiz.editClozeLost', { n: remapped.lost }), 'warning');
+    content = {
+      mode,
+      cloze: { text: remapped.text, blanks: remapped.blanks, at: Date.now(), manual: true },
+    };
+  } else if (mode === 'quiz') {
+    const questions = (await getCardQuiz(card.key)) ?? [];
+    content = { mode, questions };
+  } else {
+    content = { mode: 'plain' };
+  }
+
+  const src = {
+    key: card.key,
+    bookTitle: card.bookTitle,
+    chapterTitle: card.chapterTitle,
+    text,
+    comment,
+    backlink: card.backlink,
+    sourceNote: card.sourceNote,
+  };
+  openCardWizard(app, {
+    addCards: async () => ({ added: 0, exists: 0, notFound: 0, rejected: 0 }),
+    statusOf: async () => [],
+    quota: async () => ({ remaining: Infinity }),
+  }, {
+    sources: [src],
+    edit: {
+      draft: wizardDraftForEdit(src, mode, content),
+      apply: (draft) => applyCardEditDraft(card, draft, text, comment),
+      applied: opts.after,
+    },
+  });
+}
+
+/**
+ * 编辑保存：正文与题面一起写回，避免「改了原文、题面还是旧的」。
+ *
+ * 不做签证式局部更新——一次 updateCard 带上 text 与 qa/cloze，题库另存。
+ */
+async function applyCardEditDraft(
+  card: ReviewCard,
+  draft: CardContentDraft,
+  text: string,
+  comment: string,
+): Promise<boolean> {
+  if (!dataManager) return false;
+  const patch: Partial<ReviewCard> = { text, comment, manual: true };
+  if (draft.mode === 'flashcard') {
+    const q = String(draft.qa?.q ?? '').trim();
+    if (!q) return false;
+    patch.qa = { q, a: text, at: Date.now() };
+  } else if (draft.mode === 'cloze') {
+    if (!draft.cloze?.blanks?.length) return false;
+    patch.cloze = { ...draft.cloze, manual: true };
+    const title = String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, '___').trim();
+    if (title) patch.displayTitle = title;
+  } else if (draft.mode === 'quiz') {
+    if (!draft.questions?.length) return false;
+    await saveCardQuiz(card.key, draft.questions);
+    const title = String(draft.questions[0]?.question ?? '').trim();
+    if (title) patch.displayTitle = title;
+  }
+  return await dataManager.updateCard(card.key, patch);
+}
+
 /**
  * 原生事件注册即记账（把 offref 语义包装成退订函数：真实 Obsidian 与测试 mock 均按 ref 注销）。
  *
@@ -468,17 +577,17 @@ export function ensureReview(app: App): void {
      从队列消失、还被算进「已完成」。
      与下面保留下来的总线订阅并存：两个处理函数都有查重守卫，重复触发是空操作。
      deleted 仍走总线——它带确认弹窗，双触发会弹两次，不能这么兜。 */
-  listen(app.vault, 'create', (file: TFile) => {
+  listen(app.vault, 'create', (file: TAbstractFile) => {
     void reviewWatcher?.onVaultCreate(file);
   });
-  listen(app.vault, 'rename', (file: TFile, oldPath: string) => {
+  listen(app.vault, 'rename', (file: TAbstractFile, oldPath: string) => {
     reviewWatcher?.onVaultRename(file, oldPath);
   });
   /* delete 也直接订原生事件。onVaultDelete 里「同步移除复习记录？」的确认弹窗、
      移除、撤销全都写好了，但同一条总线没初始化，于是删掉计划内的笔记连弹窗都
-     不出现、条目静默变挂起。它自带 300ms 防抖队列，即使总线将来恢复发射也只弹一次。 */
-  listen(app.vault, 'delete', (file: TFile) => {
-    if (file.extension !== 'md') return;
+     不出现、条目静默变挂起。它自带 300ms 防抖队列，即使总线将来恢复发射也只弹一次。
+     目录删除也走这里（2026-12-04）：watcher 自己分辨文件/目录，目录只停止监控。 */
+  listen(app.vault, 'delete', (file: TAbstractFile) => {
     reviewWatcher?.onVaultDelete(file);
   });
   // ticket 098：监听文件夹自动加入（created）+ 删除/改名/移动确认（deleted/renamed）——

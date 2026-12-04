@@ -28,8 +28,8 @@ import { contextPromptOf } from './context';
 import { clozeSlotWidth, clozeSlotWidthOf, clozeStyleOf, clozeViewOf, promptViewFor, quizViewOf, type ClozeStyle } from './card-prompt';
 import { stageNum } from './render';
 import { accuracyToRating } from './sprint';
+import { createKindOfCard } from './manual-card';
 import { ratingForKey, ratingKeys } from './keys';
-import { openCardEditor } from './card-edit';
 import { getSettings } from '../core/settings-provider';
 import { modeMetaOf, modeOfItem, queueRowsOf, switchNoticeOf, typeBucketsOf, type QueueRow } from './review-flow';
 import { CardAudio } from './card-audio';
@@ -88,6 +88,46 @@ export function sourceOf(item: ReviewItem): string {
   return book || chapter || item.name || '';
 }
 
+/**
+ * 顶栏书名放不下时从中间省（体检 P19）。
+ *
+ * CSS 的 text-overflow: ellipsis 只保留开头，移动端会显示成
+ * 「大气现象图鉴 · 第 3 章 · 高…」——章节关键词恰好被砍掉。这里只在真溢出时
+ * 按「 · 」分段保留首段与末段（「大气现象图鉴…高空放电」），桌面放得下就不动。
+ */
+function midEllipsisSource(host: HTMLElement): void {
+  const el = host.querySelector<HTMLElement>('.bzrv-cs-src');
+  if (!el || !el.textContent || el.scrollWidth <= el.clientWidth + 1) return;
+  const parts = el.textContent.split(/\s*·\s*/).filter(Boolean);
+  if (parts.length < 3) return;
+  const short = `${parts[0]}…${parts[parts.length - 1]}`;
+  if (short.length < el.textContent.length) el.textContent = short;
+}
+
+/**
+ * 填空 input 的宽度档（体检 P22）：按**显示宽度**分 s/m/l/xl 四档，具体宽度由
+ * styles.css 的 `.bzrv-cs-slot--*` 定义（6 / 9 / 13 / 18ch）。
+ *
+ * 之前把「答案字符数」直接当 ch 分档：`ch` 是半角宽，6 个汉字的答案落 s 档（6ch）
+ * 只能显示约 3 个字，比起修复前的 13ch 反而更窄。现在分档口径与遮掩形态同源——
+ * 调 card-prompt 的 `clozeSlotWidthOf()`（全角 ×2 + 半角 ×1，再留 1ch 余量，
+ * 钳在 6~20ch），按它返回的显示宽度落档，汉字不再被当成半角算。
+ *
+ * `reviewClozeAutoWidth` 语义在这条形态上恢复：
+ *   · 开 → 每个空按自己的答案显示宽度落档（输入更顺手，代价是暴露「这个空几个字」）；
+ *   · 关 → 整张卡统一取最长那个空的宽度落档（与修复前 `clozeSlotWidth()` 同口径，
+ *     不按每个空自己的长度给宽度——否则等于把字数印在题面上）。
+ */
+type ClozeSlotSize = 's' | 'm' | 'l' | 'xl';
+
+/** 显示宽度（ch，6~20）→ 四档；档位宽度见 styles.css 的 `.bzrv-cs-slot--*` */
+function clozeSlotSizeOfWidth(width: number): ClozeSlotSize {
+  if (width <= 6) return 's';
+  if (width <= 9) return 'm';
+  if (width <= 13) return 'l';
+  return 'xl';
+}
+
 /* 标签固定、键位来自设置（批 2）：以前 1-4 写死三处，换键位只改得动一处就等于没改。
    标签每次现取 ratingName()：切语言后不必重建会话对象。 */
 function ratingLabelsOf(): Array<{ value: Rating; label: string }> {
@@ -135,11 +175,6 @@ export interface CardSessionOpts {
   ensureContent?: (item: ReviewItem) => Promise<boolean>;
   /** 「重新生成」：重新问一次模型并覆盖卡上的内容；返回是否真的换了 */
   regenerate?: (item: ReviewItem) => Promise<boolean>;
-  /**
-   * 手改卡片（批 2）：保存后由调用方落盘并打 manual 标记。
-   * 没有这条回调时编辑入口不显示——宁可不给，也不给一个存不进去的按钮。
-   */
-  onEdit?: (item: ReviewItem, values: { text: string; comment: string }) => Promise<void>;
 }
 
 /** 做题这一条的会话态 */
@@ -213,13 +248,12 @@ export class CardSession {
 
   start(): void {
     this.render();
+    /* ESC 不在本文件私挂：会话层统一由 ui.ts 在 escManager 注册
+       `bzrv-review-card-session`（priority -600，isVisible = 面板可见且会话存在），
+       命中后 `stopImmediatePropagation` 会吞掉同一次 ESC 的其余监听——这里再挂一份
+       本来就是死路径，且违反 esc-manager 里「禁止域内私挂 document 级 ESC」的立约。
+       其它键（揭示 / 评级 / 各形态自己的动作键）仍由本监听处理。 */
     this.keyHandler = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        this.destroy();
-        this.opts.onExit(false);
-        return;
-      }
       if (this.isQuizMode() && this.quiz) {
         this.handleQuizKey(e);
         return;
@@ -362,13 +396,24 @@ export class CardSession {
     /* 遮挡：所有色块点掉之前不给评级；其他方式各自的按钮/键盘已把门槛放在前面 */
     if (this.isOcclusionMode() && !this.showRating(item)) return;
     this.busy = true;
+    let saved = true;
     try {
       await this.opts.onRate(item, rating);
+    } catch {
+      /* 体检 C8：写盘失败原来变成 unhandled rejection——索引不前进、界面停在
+         已评级卡上，还一句提示都没有。这里收住：停在原卡、提示可重试，
+         用户再点一次评级即可（busy 已复位）。 */
+      saved = false;
     } finally {
       this.busy = false;
     }
     /* await 期间用户可能按 Escape 退出（已注销按键、清空 host）：不能再往下走 */
     if (this.destroyed) return;
+    if (!saved) {
+      this.notice = t('cs.rateSaveFailed');
+      this.render();
+      return;
+    }
     this.index += 1;
     this.player.stop();
     this.resetTransient();
@@ -649,36 +694,6 @@ export class CardSession {
     return this.clozeHasContent(card);
   }
 
-  /**
-   * 手改这张卡（批 2）。
-   *
-   * 保存后把本地缓存全部作废：提示面、题库、挖空都按旧文本生成，改了原文还留着
-   * 旧的等于让人背一段自己没写过的字。
-   */
-  private editCard(): void {
-    const item = this.current();
-    if (!item || !this.opts.onEdit) return;
-    openCardEditor(this.opts.app, item, async (v) => {
-      await this.opts.onEdit!(item, v);
-      const card = item.card;
-      if (card) {
-        card.text = v.text;
-        card.comment = v.comment;
-        card.manual = true;
-        this.qCache.delete(card.key);
-        this.asked.delete(card.key);
-      }
-      this.quiz = null;
-      this.quizFallback = false;
-      this.clozeState = null;
-      this.veilRevealed.clear();
-      this.occlusionRevealed.clear();
-      this.revealed = false;
-      this.ensured.delete(item.filePath);
-      this.render();
-    });
-  }
-
   private async regenerate(): Promise<void> {
     if (!this.opts.regenerate || this.regenBusy) return;
     const item = this.current();
@@ -722,6 +737,9 @@ export class CardSession {
     const total = this.opts.queue.length;
     const mode = this.mode();
     const meta = modeMetaOf(mode);
+    /* 手动创建的卡（创建面板产出的 manual:/media:/occl: 三种钥匙）：顶栏不摆
+       「手动创建」当出处，改挂一个小标签，出处留给真正的书（体检 P19）。 */
+    const manualCard = createKindOfCard(item.card) !== null;
     const buckets = typeBucketsOf(this.opts.queue);
     const rows = queueRowsOf(this.opts.queue, item.filePath);
 
@@ -772,7 +790,11 @@ export class CardSession {
       <div class="bzrv-cs" role="group" data-tone="${meta.tone}"><span class="bzrv-sr-only">${t('cs.highlightReviewSr')}</span>
         <div class="bzrv-cs-top">
           <span class="bzrv-cs-brand">${t('cs.review')}</span>
-          <span class="bzrv-cs-src">${esc(sourceOf(item))}</span>
+          ${
+            manualCard
+              ? `<span class="bzrv-cs-src"><span class="bzrv-q-tag is-kind-card">${t('cs.manualCreated')}</span></span>`
+              : `<span class="bzrv-cs-src">${esc(sourceOf(item))}</span>`
+          }
           <span class="bzrv-cs-stage-label">${esc(stageNum(item))}</span>
           <button type="button" class="bzrv-btn bzrv-cs-exit" data-act="exit"><span class="bzrv-sr-only">${t('cs.exitSr')}</span>${t('cs.exit')}</button>
         </div>
@@ -790,11 +812,7 @@ export class CardSession {
               ${this.footActionsHtml()}
             </div>
             <div class="bzrv-cs-foot">${
-              this.showRating(item)
-                ? this.ratingHtml()
-                : `<span class="bzrv-cs-hint">${
-                  this.isOcclusionMode() ? t('cs.occlRateAfterAll') : t('cs.hintRate')
-                }</span>`
+              this.showRating(item) ? this.ratingHtml() : `<span class="bzrv-cs-hint">${this.footHintHtml()}</span>`
             }</div>
           </div>
           <aside class="bzrv-cs-side">
@@ -814,6 +832,9 @@ export class CardSession {
       </div>`;
     const parsed = new DOMParser().parseFromString(markup, 'text/html');
     host.replaceChildren(...Array.from(parsed.body.childNodes, (n) => document.importNode(n, true)));
+    /* 体检 P19：移动端顶栏放不下「书名 · 章节」时改成中段省略（只在真溢出时动，
+       桌面不受影响；手动卡挂的是标签，没有分段符，这里自然跳过）。 */
+    midEllipsisSource(host);
     if (queueStart < rows.length) {
       const qHost = host.querySelector<HTMLElement>('[data-cs-qhost]');
       const qSentinel = host.querySelector<HTMLElement>('[data-cs-qsentinel]');
@@ -906,6 +927,7 @@ export class CardSession {
       .join('');
     const audioUrl = media?.audio ? this.vaultUrl(media.audio) : null;
     const audio = audioUrl ? `<audio class="bzrv-cs-media-audio" controls src="${esc(audioUrl)}"></audio>` : '';
+    /* 体检 P7：图片和音频是并列的两样东西，用 || 会让有图时的音频被短路掉。 */
     const mediaHtml = images + audio;
     if (!mediaHtml) {
       return `<p class="bzrv-cs-prompt">${t('cs.noMedia')}</p>${this.answerHtml(card)}`;
@@ -1020,12 +1042,13 @@ export class CardSession {
     const state = this.clozeState;
     const answers = state?.answers ?? [];
     const results = state?.results ?? [];
-    /* 默认整张卡统一宽度，不按每个空自己的答案长度给——那等于把「这个空几个字」
-       印在题面上（真机实测：11ch 与 15ch 两个框，正好对应两个答案的汉字数）。
-       用户打开「空位按答案长度伸缩」后，每个空改按自己的答案长度算，排版更自然，
-       但会暴露字数；两种形态（填空 / 遮掩）共用这个开关。 */
-    const uniformWidth = clozeSlotWidth(blanks);
+    /* 体检 P22：宽度不再写内联 ch（原来固定约 4 字宽，长答案输入时看不全）。
+       按答案的**显示宽度**分四档 class（s/m/l/xl），宽度交给 styles.css。
+       autoWidth 开 → 每空按自己的答案宽度；关 → 整张卡统一取最长空的宽度
+       （与修复前 clozeSlotWidth 同口径，不暴露每个空几个字）。遮掩形态的
+       宽度仍按 card-prompt 的口径走，逻辑没动。 */
     const autoWidth = getSettings().reviewClozeAutoWidth === true;
+    const uniformSize = clozeSlotSizeOfWidth(clozeSlotWidth(blanks));
     const pieces = renderClozeHtmlParts(text)
       .map((part) => {
         if (part.kind === 'text') return esc(part.value);
@@ -1033,8 +1056,10 @@ export class CardSession {
         const cls = state ? (results[i] ? ' is-ok' : ' is-bad') : '';
         const value = state ? esc(answers[i] ?? '') : '';
         const locked = state ? ' readonly' : '';
-        const width = autoWidth ? clozeSlotWidthOf(blanks[i] ?? '') : uniformWidth;
-        return `<span class="bzrv-cs-slot-n">${part.index}</span><input type="text" class="bzrv-cs-slot${cls}" data-slot="${part.index}" inputmode="text" autocomplete="off" style="width: ${width}ch" value="${value}"${locked}>`;
+        const size = autoWidth
+          ? clozeSlotSizeOfWidth(clozeSlotWidthOf(blanks[i] ?? ''))
+          : uniformSize;
+        return `<span class="bzrv-cs-slot-n">${part.index}</span><input type="text" class="bzrv-cs-slot bzrv-cs-slot--${size}${cls}" data-slot="${part.index}" inputmode="text" autocomplete="off" value="${value}"${locked}>`;
       })
       .join('');
     if (!state) {
@@ -1125,7 +1150,7 @@ export class CardSession {
     return `
       <div class="bzrv-cs-quiz-done">
         <p class="bzrv-cs-quiz-acc">${t('cs.quizRight', { right: round.correct, total })}</p>
-        <p class="bzrv-cs-quiz-rating">${t('cs.quizRatedAs', { rating: ratingName(rating) })}</p>
+        <p class="bzrv-cs-quiz-rating">${t('cs.quizRatedRecommend', { rating: ratingName(rating) })}</p>
       </div>`;
   }
 
@@ -1164,6 +1189,17 @@ export class CardSession {
     return this.revealed
       ? ''
       : `<button type="button" class="bzrv-btn bzrv-btn--primary" data-act="reveal">${t('cs.showAnswer')}</button>`;
+  }
+
+  /**
+   * 评级前的提示语：不同方式「先做什么再评」不一样（体检 P11）。
+   * 原来一律取「看完答案再评」，做题卡/挖空卡上语义对不上。
+   */
+  private footHintHtml(): string {
+    if (this.isOcclusionMode()) return t('cs.occlRateAfterAll');
+    if (this.isQuizMode()) return t('cs.hintRateQuiz');
+    if (this.isClozeMode()) return t('cs.hintRateCloze');
+    return t('cs.hintRate');
   }
 
   /** 看完答案才给评级：全文卡没有揭示动作，直接可评；降级看原文也一样 */
@@ -1217,7 +1253,6 @@ export class CardSession {
       if (card) this.revealAllVeil(card);
     });
     host.querySelector('[data-act="regen"]')?.addEventListener('click', () => void this.regenerate());
-    host.querySelector('[data-act="edit"]')?.addEventListener('click', () => this.editCard());
     host.querySelector('[data-act="next"]')?.addEventListener('click', () => this.nextQuestion());
     host.querySelector('[data-act="finish"]')?.addEventListener('click', () => void this.finishQuiz());
     host.querySelectorAll<HTMLElement>('[data-r]').forEach((btn) => {

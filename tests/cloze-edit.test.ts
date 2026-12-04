@@ -5,6 +5,7 @@ import {
   MAX_SPAN,
   MIN_VISIBLE,
   rangesToCloze,
+  remapClozeToText,
   removeRangeFromSpans,
   removeSpan,
   visibleLength,
@@ -97,11 +98,15 @@ describe('addSpan：拖选加空 / 选中已有空位＝还原', () => {
   });
 
   it('混合选区 → 保留已有空位，只补没挖过的文字', () => {
-    /* 2026-12-03：整行拖选时，行内已有空位不能被当成「还原」抹掉 */
+    /* 2026-12-04 体检 C2：旧断言是 [{4,10}]——把原空位（4-8）和新补的 8-10 合并，
+       原答案被拼成长串，复习时这个空不可能答对。修复后两个空各留各的。 */
     const first = addSpan(plain, [], 4, 8);
     const second = addSpan(plain, first.spans, 6, 10);
     expect(second.action).toBe('added');
-    expect(second.spans).toEqual([{ start: 4, end: 10 }]);
+    expect(second.spans).toEqual([
+      { start: 4, end: 8 },
+      { start: 8, end: 10 },
+    ]);
   });
 
   it('跨段拖选 → 按段切成多个空位', () => {
@@ -163,6 +168,41 @@ describe('触屏点词取消：只去掉点的那个词', () => {
   it('没点到就不动', () => {
     const spans = [{ start: 0, end: 3 }];
     expect(removeRangeFromSpans(spans, 5, 7)).toEqual(spans);
+  });
+});
+
+describe('remapClozeToText：改正文后把旧空位挪过去', () => {
+  it('正文没变：空位一个不少', () => {
+    const r = remapClozeToText('婚姻像一座城。「围城」', '婚姻像{{1}}。「围城」', ['一座城']);
+    expect(r.text).toBe('婚姻像{{1}}。「围城」');
+    expect(r.blanks).toEqual(['一座城']);
+    expect(r.lost).toBe(0);
+  });
+
+  it('前面插了字：按原词重新定位', () => {
+    const r = remapClozeToText('钱钟书说：婚姻像一座城。', '婚姻像{{1}}。', ['一座城']);
+    expect(r.text).toBe('钱钟书说：婚姻像{{1}}。');
+    expect(r.blanks).toEqual(['一座城']);
+    expect(r.lost).toBe(0);
+  });
+
+  it('两个空位按顺序各自找回', () => {
+    const r = remapClozeToText('甲乙丙丁戊', '{{1}}乙{{2}}丁戊', ['甲', '丙']);
+    expect(r.blanks).toEqual(['甲', '丙']);
+    expect(r.lost).toBe(0);
+  });
+
+  it('原词被删：丢掉这个空并计数，不种到别的字上', () => {
+    const r = remapClozeToText('婚姻像围城。', '婚姻像{{1}}，围城。', ['一座城']);
+    expect(r.blanks).toEqual([]);
+    expect(r.lost).toBe(1);
+    expect(r.text).toBe('婚姻像围城。');
+  });
+
+  it('旧数据本来就坏：全部当没找到，留给用户重挖', () => {
+    const r = remapClozeToText('甲乙丙', '甲乙丙', ['']);
+    expect(r.blanks).toEqual([]);
+    expect(r.lost).toBe(0);
   });
 });
 

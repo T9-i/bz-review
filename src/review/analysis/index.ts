@@ -19,6 +19,7 @@ import { analysisHtml, analysisFixedHtml } from './view';
 import { bindAnalysis, type RaHandle } from './engine';
 
 import { markOwned } from '../../core/scope';
+import { t } from '../../i18n';
 let raOvl: HTMLElement | null = null;
 let raHandle: RaHandle | null = null;
 let raEsc: { unregister(): void } | null = null;
@@ -87,9 +88,12 @@ export async function openReviewAnalysis(app: App): Promise<void> {
   const panel = document.querySelector<HTMLElement>('#bzrv-popup');
   const ovl = createDiv();
   ovl.className = 'bzrv-ra';
+  /* S1：数据点说明放模块底部固定条（.ra-hintbar），不进悬停气泡——触屏没有 hover，
+     键盘用户也读不到。初始文案非空（D 组按 :empty 兜底隐藏）。 */
   const markup = `
     <div class="bzrv-ra-box">
       ${analysisFixedHtml()}
+      <div class="ra-hintbar" data-r="hintbar" aria-live="polite">${t('an.hintBarTip')}</div>
       <div class="bzrv-ra-scroll">${analysisHtml(data)}</div>
     </div>`;
   const parsed = new DOMParser().parseFromString(markup, 'text/html');
@@ -103,13 +107,38 @@ export async function openReviewAnalysis(app: App): Promise<void> {
     close.className = 'bzrv-ra-close';
     close.setAttribute('data-ra-close', '');
     close.textContent = '✕';
-    close.appendChild(Object.assign(createSpan(), { className: 'bzrv-sr-only', textContent: '关闭' }));
+    close.appendChild(Object.assign(createSpan(), { className: 'bzrv-sr-only', textContent: t('common.close') }));
     ovl.appendChild(close);
   }
   markOwned(ovl);
   document.body.appendChild(ovl);
   topifyZ(ovl); // 显示即发号（ADR-0067）：叠在复习面板之上，关掉即销号
   raOvl = ovl;
+  /* S1：数据点说明交互——点击或键盘 Enter/Space 时把该点 data-hint 文本写进底部 .ra-hintbar。
+     数据点原本是纯展示元素，这里统一补 tabindex/role 让键盘可达（与仓库 .top-row 同形制）；
+     Space 要拦在引擎的「空格翻幕」之前（STOP propagation），否则点开说明会顺带翻幕。 */
+  const hintbar = ovl.querySelector<HTMLElement>('.ra-hintbar');
+  const hintOf = (target: EventTarget | null): string | null => {
+    const el = (target as HTMLElement | null)?.closest<HTMLElement>('[data-hint]');
+    if (!el || !ovl.contains(el)) return null;
+    return el.getAttribute('data-hint') || null;
+  };
+  const showHint = (text: string | null): void => {
+    if (hintbar && text) hintbar.textContent = text;
+  };
+  ovl.querySelectorAll<HTMLElement>('[data-hint]').forEach((el) => {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+  });
+  ovl.addEventListener('click', (e) => showHint(hintOf(e.target)));
+  ovl.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+    const text = hintOf(e.target);
+    if (!text) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showHint(text);
+  });
   const box = ovl.querySelector<HTMLElement>('.bzrv-ra-box');
   if (box) {
     /* 软横屏（移动竖屏整页转 90°）是刻意的影院式设计，但页面上没有任何说明：
@@ -125,7 +154,7 @@ export async function openReviewAnalysis(app: App): Promise<void> {
       if (!hint) {
         hint = createDiv();
         hint.className = 'bzrv-ra-hint';
-        hint.textContent = '记忆分析 · 往下滚看详情（横过来更清楚）';
+        hint.textContent = t('an.rotHint');
         ovl.appendChild(hint);
       }
     };

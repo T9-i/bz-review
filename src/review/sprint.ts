@@ -628,7 +628,10 @@ export class SprintSession {
     mountIcons(this.opts.host);
     this.bindTop();
     this.opts.host.querySelector('[data-action="done"]')?.addEventListener('click', () => this.finish('done'));
-    motionSummary(this.opts.host, failed === 0 ? '优' : '完成'); // 朱批大章：全对=优
+    /* 体检 P21：一篇题都没出成（total=0）时 failed 也是 0，原来会盖上大红「优」，
+       像在表扬一段根本没发生的复习。没有题就不走「朱批大章 + 结算动效」这一套——
+       结算屏本身照常显示。 */
+    if (total > 0) motionSummary(this.opts.host, failed === 0 ? '优' : '完成'); // 朱批大章：全对=优
   }
 
   /** 顶部/队列共同动作（跳过此篇 / 退出按钮） */

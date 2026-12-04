@@ -24,6 +24,8 @@ const TTL_MS = 5000;
 let cached: Partial<AISettingsLike> | null = null;
 let cachedAt = 0;
 let inFlight: Promise<Partial<AISettingsLike> | null> | null = null;
+/** 请求序号：force 重读时旧请求晚到不得覆盖新结果（C14） */
+let readSeq = 0;
 
 /** 测试用：直接塞一份「对方配置」，不碰文件系统 */
 export function __setSharedAiForTests(patch: Partial<AISettingsLike> | null): void {
@@ -156,11 +158,14 @@ function pluginDirOf(app: ReturnType<typeof getApp>, id: string): string {
  *
  * 返回 null = 没有可借的：对方没装 / 读不到 / JSON 坏了 / 配置本身不完整。
  * 对调用方来说都是同一种结果。
+ *
+ * `force`（设置页「重新检测」）：**跳过在途请求**另发一次，不会被上一次的
+ * 旧读取结果顶掉；旧请求晚到也不覆盖新结果（C14）。
  */
 export async function ensureReaderAi(force = false): Promise<Partial<AISettingsLike> | null> {
   const now = Date.now();
   if (!force && now - cachedAt < TTL_MS) return cached;
-  if (inFlight) return inFlight;
+  if (inFlight && !force) return inFlight;
 
   let app: ReturnType<typeof getApp> | null = null;
   try {
@@ -171,18 +176,24 @@ export async function ensureReaderAi(force = false): Promise<Partial<AISettingsL
     return null;
   }
 
+  const seq = ++readSeq;
   const path = readerDataPath(app.vault.configDir, pluginDirOf(app, READER_PLUGIN_ID));
-  inFlight = (async () => {
+  let task: Promise<Partial<AISettingsLike> | null> | null = null;
+  task = (async () => {
     let next: Partial<AISettingsLike> | null = null;
     try {
       next = borrowAiFromReader(JSON.parse(await app.vault.adapter.read(path)));
     } catch {
       next = null;
     }
-    cached = next;
-    cachedAt = Date.now();
-    inFlight = null;
+    /* 只让最新一次请求写缓存：force 重读期间旧 promise 完成时不得回填旧值 */
+    if (seq === readSeq) {
+      cached = next;
+      cachedAt = Date.now();
+      if (inFlight === task) inFlight = null;
+    }
     return next;
   })();
-  return inFlight;
+  inFlight = task;
+  return task;
 }

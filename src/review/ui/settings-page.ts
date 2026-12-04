@@ -24,6 +24,7 @@ import { copyReviewGroupId } from './group-bridge';
 import { aboutBarHtml, foldHeadHtml, GROUP_ICONS, GROUP_IDS, groupSummary, orderGroups, pluginGroupHtml, type ReaderPluginState } from './settings-page-pure';
 import { setHtml } from './set-html';
 import { isChinesePurchase, t, type MsgKey } from '../../i18n';
+import { getProviderDescriptor, providerLabelOf } from '../../core/ai';
 import type { ReviewDataManager } from '../data';
 
 /** 分组名：schema 里的 name 是内部标识（GROUP_ORDER / 权重 / 锚点都按它走），
@@ -38,7 +39,7 @@ const GROUP_TITLE_KEYS: Record<string, MsgKey> = {
   做题家: 'group.quiz',
   复习节奏: 'group.schedule',
   记忆算法: 'group.algo',
-  自动化: 'group.auto',
+  自动加入: 'group.auto',
   AI: 'group.ai',
   导入: 'group.import',
 };
@@ -138,11 +139,16 @@ function readerPluginStateOf(s: ReaderInstallState): ReaderPluginState {
  */
 const FOLD_OPEN = new Set<string>();
 
-/** 组内可数的设置行（纯操作行不计，与 reader 的 rows 口径一致） */
+/** 组内可数的设置行。
+ *
+ * 纯操作行（如「添加监听文件夹」按钮行）与 reader 的 rows 口径一致，默认不计；
+ * 但如果一组里**只有**操作行（P15：「导入」组只剩一颗「从 Anki 导入」按钮），
+ * 再排除就会在组头显示「0 项」——组里明明有东西。这种退化情况把操作行也计入。
+ */
 function countRows(root: HTMLElement): number {
-  return [...root.querySelectorAll('.setting-item')].filter(
-    (el) => !el.classList.contains('bz-setting-action-row'),
-  ).length;
+  const items = [...root.querySelectorAll<HTMLElement>('.setting-item')];
+  const settings = items.filter((el) => !el.classList.contains('bz-setting-action-row'));
+  return settings.length > 0 ? settings.length : items.length;
 }
 
 /** 展开 / 收起一组；状态同步进 FOLD_OPEN，重绘后还在 */
@@ -163,6 +169,29 @@ function toggleFold(head: HTMLElement): void {
  * 再按阅读顺序改造成一列折叠组：组头换「图标 + 组名 + 当前值 + 项数 + 箭头」，
  * 原组体收进 0fr 的折叠轨道里。
  */
+/**
+ * 给设置行打手机排版标记（CSS 不用 :has()）：
+ * - bzrv-set-toggle：右侧是开关，保持一行；
+ * - bzrv-set-input：有文本/下拉/分段控件，控件铺满；
+ * - bzrv-set-action：有按钮（含 Obsidian 的 extra-setting-button）；
+ * - bzrv-set-buttons：只有按钮，动作靠右。
+ */
+function markMobileSettingRows(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('.setting-item').forEach((item) => {
+    const control = item.querySelector<HTMLElement>('.setting-item-control');
+    if (!control) return;
+    const toggle = !!control.querySelector('.checkbox-container');
+    const input = !!control.querySelector(
+      'input:not([type="checkbox"]):not([type="range"]), select, textarea, .bzrv-segmented',
+    );
+    const action = !!control.querySelector('button, .extra-setting-button');
+    item.classList.toggle('bzrv-set-toggle', toggle);
+    item.classList.toggle('bzrv-set-input', input);
+    item.classList.toggle('bzrv-set-action', action);
+    item.classList.toggle('bzrv-set-buttons', action && !input && !toggle);
+  });
+}
+
 export async function renderReviewSettingsPage(
   container: HTMLElement,
   deps: { app: App; dataManager: ReviewDataManager },
@@ -217,9 +246,18 @@ export async function renderReviewSettingsPage(
   folds.className = 'bzs-set-folds';
   container.appendChild(folds);
 
-  /* 摘要：授权组读授权结论，其余组读设置快照（每次调用都读最新值） */
-  const summaryOf = (name: string): string =>
-    name === '授权' ? licenseTierText() : groupSummary(name, tryGetSettings());
+  /* 摘要：授权组读授权结论，其余组读设置快照（每次调用都读最新值）。
+     P16：AI 组摘要显示服务商的**显示名**（DeepSeek），不是落盘的 id（deepseek）。 */
+  const summaryOf = (name: string): string => {
+    if (name === '授权') return licenseTierText();
+    const settings = tryGetSettings();
+    if (!settings) return groupSummary(name, {});
+    if (name !== 'AI' || !settings.aiProvider) return groupSummary(name, settings);
+    return groupSummary(name, {
+      ...settings,
+      aiProviderLabel: providerLabelOf(getProviderDescriptor(settings.aiProvider)),
+    });
+  };
 
   const groups = Array.from(stage.children) as HTMLElement[];
   groups.forEach((g, i) => {
@@ -248,7 +286,7 @@ export async function renderReviewSettingsPage(
         id,
         title: groupTitleOf(name),
         summary: summaryOf(name),
-        count: countRows(pad),
+        count: name === '自动加入' ? -1 : countRows(pad),
         open,
       }),
     );
@@ -297,6 +335,9 @@ export async function renderReviewSettingsPage(
 
   /* 动态显隐后重标两行式（renderSettingsInto 的 refresh 只在 stage 上跑，搬完要补一次） */
   markSettingSplitRows(container);
+  /* 手机排版行型：开关行保持左右，其余上下排；带输入/按钮的行再细分。
+     用类而不是 :has()，避免选择器失效时整棵子树重算（仓库 CSS 禁令）。 */
+  markMobileSettingRows(container);
 
   /**
    * 改完任一设置后刷新组头摘要与项数。
@@ -329,6 +370,9 @@ export async function renderReviewSettingsPage(
     summaryBound.add(container);
     container.addEventListener('change', () => window.setTimeout(refreshSummaries, 0));
     container.addEventListener('click', () => window.setTimeout(refreshSummaries, 0));
+    /* 自动加入整块是自定义 DOM，异步动作（选完目录、确认收编、改策略）结束后
+       不一定有 click 冒泡到设置页；由块自己发这个事件，组头摘要才跟得上。 */
+    container.addEventListener('bz-review:auto-changed', () => window.setTimeout(refreshSummaries, 0));
     /* 组头是 role=button 的 div：键盘 Enter / 空格也要能开合 */
     container.addEventListener('keydown', (e) => {
       const head = (e.target as HTMLElement | null)?.closest<HTMLElement>('.bzs-foldhead');
@@ -420,9 +464,7 @@ export async function renderReviewSettingsPage(
             const ok = await enableReaderPlugin(deps.app);
             await refreshPluginGroup();
             notice(
-              ok
-                ? 'bz reader 已启用，回到空态再点「从 bz reader 加入复习」即可'
-                : '没能自动启用：到第三方插件里把 bz reader 打开',
+              ok ? t('plugin.enableOk') : t('plugin.enableFailed'),
               ok ? 'success' : 'warning'
             );
           })();

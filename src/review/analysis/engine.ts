@@ -17,6 +17,7 @@ import type { RaData } from './data';
 import { buildPerfs, type Perf, type PerfCtx } from './motions';
 import { palette, tip, type Palette } from './kits';
 import { bindSwipeTurn } from '../../core/gesture';
+import { t } from '../../i18n/strings';
 
 export interface RaHandle { stop(): void; goTo(i: number): void }
 
@@ -220,7 +221,7 @@ export function bindAnalysis(root: HTMLElement, data: RaData): RaHandle {
     if (autoplay === on) return;
     autoplay = on;
     if (pb) {
-      pb.textContent = on ? '停火' : '巡火';
+      pb.textContent = on ? t('an.stopPatrol') : t('an.patrol');
       pb.classList.toggle('is-on', on);
     }
     autoAt = performance.now();

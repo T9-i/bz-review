@@ -10,6 +10,7 @@
 import { DEFAULT_REVIEW_DIR } from './core/storage-dir';
 /* 类型只用于约束上面几个授权事实字段：type-only import，编译后不产生运行时依赖 */
 import type { ActivateFailLite, TierReasonLite } from './data/entitlement';
+import type { AutoExclusion, AutoFolder, AutoPolicy } from './review/auto/auto-config';
 
 /** 强调色档位：auto 跟随 Obsidian，其余为固定色板。落盘值，body 挂 data-bzaccent 供 CSS 选档。 */
 export type AccentMode = 'auto' | 'copper' | 'indigo' | 'moss';
@@ -179,10 +180,18 @@ export default interface BzSettings {
    * 但等于把字数提示印在题面上；这是用户明确要的取舍。
    */
   reviewClozeAutoWidth: boolean;
-  /** 被监控并自动加入复习的文件夹 */
+  /** 被监控并自动加入复习的文件夹（旧字段：保留镜像，运行期以 reviewAutoFolders 为准） */
   reviewWatchedFolders: string[];
-  /** 排除在自动加入之外的笔记 */
+  /** 排除在自动加入之外的笔记（旧字段：保留镜像） */
   reviewExcludedNotes: string[];
+  /** 自动加入：监控目录（稳定 id + 独立策略 + 本月统计） */
+  reviewAutoFolders: AutoFolder[];
+  /** 自动加入：全局新笔记处理方式 */
+  reviewAutoPolicy: AutoPolicy;
+  /** 自动加入：例外记录（挂目录 id；null = 未归类） */
+  reviewAutoExcluded: AutoExclusion[];
+  /** 自动加入结构版本：0/缺失 = 旧两数组，启动时迁移；2 = 目录对象 + 例外挂目录 */
+  reviewAutoVersion: number;
   /** 面板布局（预留） */
   reviewSkin: string;
   /** 面板主题（预留） */
@@ -287,6 +296,13 @@ export const DEFAULT_SETTINGS: BzSettings = {
   reviewClozeAutoWidth: false,
   reviewWatchedFolders: [],
   reviewExcludedNotes: [],
+  /* 自动加入（2026-12-04 重做）：目录对象化 + 例外挂目录；旧两个数组只做镜像与迁移来源 */
+  reviewAutoFolders: [],
+  reviewAutoPolicy: 'ask',
+  reviewAutoExcluded: [],
+  /* 0 = 还没迁移；启动时 migrateAutoSettings 读完旧两数组后写 2。
+     千万别默认 2：Object.assign 合并默认值会把旧用户的目录直接盖成空。 */
+  reviewAutoVersion: 0,
   reviewSkin: 'default',
   reviewSkinTheme: 'sage',
   /* 默认原生页：Obsidian 用户对标签页的心智比浮层稳，也不挡正在看的笔记 */

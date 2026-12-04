@@ -63,8 +63,6 @@ export const rollTo = (n: number, x: number, digits = 0, width = 0): string => {
 };
 /** 千分位 */
 export const comma = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-/** 天数 → 人话（≥1 天给「N 天」；不足 1 天给「不足一天」） */
-export const humanDays = (days: number): string => (days >= 1 ? `${Math.round(days)} 天` : '不足一天');
 
 /* ─────────── 取色（画布与 DOM 同源） ─────────── */
 export interface Palette {

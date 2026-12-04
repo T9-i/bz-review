@@ -286,5 +286,6 @@ body.is-mobile .bzrv-ann-body {
 }
 
 body.is-mobile .bzrv-ann-foot {
-  padding: 10px 20px calc(10px + env(safe-area-inset-bottom, 0px));
+  /* S7：安全区变量优先 + env 兜底双写 */
+  padding: 10px 20px calc(10px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
 }
