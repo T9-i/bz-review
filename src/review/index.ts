@@ -142,6 +142,8 @@ export interface CardRegenerateDraft {
    * 展开全文（不生成内容）同样走这条。
    */
   reused: boolean;
+  /** true = 没配 AI / 生成失败，退回卡上旧题面（按来源更新专用兜底） */
+  fallback?: boolean;
 }
 
 /**
@@ -212,12 +214,13 @@ export interface CardWizardRegenOptions {
   /** 手动文字卡从创建面板改过正文：按新正文出题，确认后连正文一起写回 */
   textOverride?: string;
   /**
-   * 按原文更新（2026-12-04）：笔记改过之后重新制作这张卡。
-   * 直进挖空确认页，默认不还原旧空位；排期与复习历史不动。
+   * 按来源更新（2026-12-04）：笔记 / 书内划线改过之后重新制作这张卡。
+   * 直接进确认页，默认不还原旧空位；排期与复习历史不动。
    */
   update?: {
     text: string;
-    sourceNote: { path: string; from: number; to: number };
+    /** 笔记选段才有字符范围；书内划线卡只更新正文，不写 sourceNote */
+    sourceNote?: { path: string; from: number; to: number };
     restore?: { plain: string; spans: Array<{ start: number; end: number }> };
   };
   /** 写回成功后的收尾（刷新队列/列表） */
@@ -277,16 +280,41 @@ export function openCardWizardForRegen(
           last = seeded;
           return { reused: false, draft: seeded.draft };
         }
-        last = await generateCardRegenerateDraft(card.key, next, undefined, { textOverride: opts.textOverride });
-        return last ? { reused: last.reused, draft: last.draft } : null;
+        last = await generateCardRegenerateDraft(card.key, next, undefined, {
+          textOverride: opts.update?.text ?? opts.textOverride,
+        });
+        /* 没配 AI / 模型失败：按来源更新不能把用户直接甩出去。先拿卡上旧题面
+           进确认页，用户能改；改完仍按新原文写回。 */
+        if (!last && opts.update) {
+          if (next === 'flashcard' && card.qa?.q) {
+            last = {
+              card,
+              mode: 'flashcard',
+              draft: { mode: 'flashcard', qa: { ...card.qa, at: Date.now() } },
+              reused: false,
+              fallback: true,
+            };
+          } else if (next === 'quiz') {
+            const old = await getCardQuiz(card.key);
+            if (old?.length) {
+              last = {
+                card,
+                mode: 'quiz',
+                draft: { mode: 'quiz', questions: old },
+                reused: false,
+                fallback: true,
+              };
+            }
+          }
+        }
+        return last ? { reused: last.reused, draft: last.draft, fallback: last.fallback } : null;
       },
       apply: async (entry) => {
         if (!last) return false;
         if (opts.update) {
-          const ok = await dm.updateCard(card.key, {
-            text: opts.update.text,
-            sourceNote: opts.update.sourceNote,
-          });
+          const patch: Partial<ReviewCard> = { text: opts.update.text };
+          if (opts.update.sourceNote) patch.sourceNote = opts.update.sourceNote;
+          const ok = await dm.updateCard(card.key, patch);
           if (!ok) return false;
         } else if (opts.textOverride != null && opts.textOverride !== card.text) {
           const ok = await dm.updateCard(card.key, { text: opts.textOverride });
@@ -969,3 +997,4 @@ export function unloadReview(): void {
   reviewWatcher?.destroy();
   reviewWatcher = null;
 }
+

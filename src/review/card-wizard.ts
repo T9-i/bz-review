@@ -135,6 +135,8 @@ export interface CardWizardRegenDraft {
   /** true = 卡上已有该方式的旧题面，没调模型，只需换方式 */
   reused: boolean;
   draft: CardContentDraft;
+  /** true = 没配 AI / 生成失败，退回旧题面 */
+  fallback?: boolean;
 }
 
 type Step = 'loading' | 'pick' | 'edit' | 'empty';
@@ -293,7 +295,7 @@ class CardWizard {
     if (this.opts.target) {
       /* 改原卡：这条本来就在计划里，不做查重与额度判断，直接进四选一 */
       this.sources = clean;
-      /* 按原文更新不需要再选方式：直接进挖空确认页（默认不还原旧空位） */
+      /* 按来源更新不需要再选方式：直接进挖空确认页（默认不还原旧空位） */
       if (this.opts.update) {
         void this.generateAll();
         return;
@@ -507,7 +509,7 @@ class CardWizard {
     body.createEl('p', {
       cls: 'bzrv-wiz-lead',
       text: this.opts.update
-        ? t('upd.lead')
+        ? (this.mode === 'cloze' ? t('upd.lead') : t('upd.leadText'))
         : (this.opts.edit ? t('wiz.editLead') : (this.opts.target ? t('wiz.updateHint') : t('wiz.confirmHint'))),
     });
     if (this.presetMode && this.step === 'edit') {
@@ -598,7 +600,7 @@ class CardWizard {
     /* 体检 P27：题面是 AI 生成的，但来源可能是「手动创建」——只在卡片头上写来源，
        用户会以为问句是自己手写的。明确标一句「AI 生成，可改」。
        编辑页例外：这里摆的是用户自己卡上的内容，没有 AI 参与。 */
-    if (d.mode !== 'plain' && !d.aiFailed && !this.opts.edit) {
+    if (d.mode !== 'plain' && !d.aiFailed && !this.opts.edit && !this.opts.update) {
       box.createDiv({ cls: 'bzrv-wiz-note', text: t('wiz.aiDraft') });
     }
 
@@ -725,7 +727,7 @@ class CardWizard {
     const st = this.clozeState(d);
     const box = createDiv({ cls: 'bzrv-wiz-cloze' });
 
-    /* 按原文更新：旧空位默认不还原，用户点了这颗按钮才套映射算法 */
+    /* 按来源更新：旧空位默认不还原，用户点了这颗按钮才套映射算法 */
     const basis = this.opts.update?.restore;
     if (basis && basis.spans.length) {
       const row = box.createDiv({ cls: 'bzrv-wiz-restore-row' });
@@ -1104,6 +1106,12 @@ class CardWizard {
     if (!entry) {
       this.generating = false;
       this.busy = false;
+      /* 按来源更新没有方式可选：生成失败就收窗，别把用户丢在一个点不动的四选一上 */
+      if (this.opts.update) {
+        this.close();
+        notice(t('upd.failed'), 'warning');
+        return;
+      }
       this.step = 'pick';
       this.render();
       /* 先试再引导：换方式且旧题面还在时根本不该拦 AI 配置（2026-12-02 秒切换口径）。
@@ -1140,6 +1148,7 @@ class CardWizard {
       return;
     }
     this.drafts = [wizardDraftOf(src, this.mode, entry.draft)];
+    if (entry.fallback) this.drafts[0].aiFailed = true;
     this.states = ['update'];
     this.generating = false;
     this.busy = false;
@@ -1407,3 +1416,4 @@ class CardWizard {
     this.closeModal?.();
   }
 }
+
