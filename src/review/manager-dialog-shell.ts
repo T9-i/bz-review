@@ -35,7 +35,7 @@ export interface RichDialogHandle {
   setActions: (actions: readonly RichDialogAction[]) => void;
 }
 
-export type RichDialogVariant = 'regen';
+export type RichDialogVariant = 'regen' | 'deck';
 
 export function openRichDialog(opts: {
   kicker: string;
@@ -49,6 +49,8 @@ export function openRichDialog(opts: {
   bodyHtml: string;
   hint?: string;
   actions: readonly RichDialogAction[];
+  /** 移动端默认不自动聚焦输入框，避免一打开弹窗就弹出软键盘 */
+  autoFocus?: boolean;
   onClose?: () => void;
 }): RichDialogHandle {
   document.querySelector<HTMLElement>('[data-mgd-overlay]')?.remove();
@@ -128,7 +130,10 @@ export function openRichDialog(opts: {
   dlg.addEventListener('pointerdown', (e) => e.stopPropagation());
   overlay.querySelector<HTMLElement>('[data-mgd-close]')?.addEventListener('click', close);
   window.setTimeout(() => {
-    const first = dlg.querySelector<HTMLElement>('textarea, input, button:not(.bzrv-mgd-x)');
+    if (opts.autoFocus === false) return;
+    const first =
+      dlg.querySelector<HTMLElement>('textarea, input') ??
+      dlg.querySelector<HTMLElement>('button:not(.bzrv-mgd-x)');
     first?.focus();
   }, 30);
 
