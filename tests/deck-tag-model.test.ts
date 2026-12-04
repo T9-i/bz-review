@@ -5,6 +5,7 @@ import {
   deckNameTaken,
   deckTagDirty,
   normalizeDeckName,
+  offerSourceDeck,
   otherCountOf,
   targetDeckOf,
 } from '../src/review/deck-tag-model';
@@ -99,6 +100,15 @@ describe('deck-tag-model', () => {
     expect(deckTagDirty(autoModel, '', [], false)).toBe(false);
     expect(deckTagDirty(autoModel, '围城', [], false)).toBe(true);
     expect(deckTagDirty(autoModel, '', ['文学'], false)).toBe(true);
+  });
+
+  it('当前已跟随来源时不再重复给跟随项', () => {
+    const following = card({ id: 'follow', filePath: 'follow', deck: '围城' });
+    const moved = card({ id: 'moved', filePath: 'moved', deck: '科幻' });
+    const auto = card({ id: 'auto', filePath: 'auto' });
+    expect(offerSourceDeck(buildDeckTagModel(items, following))).toBe(false);
+    expect(offerSourceDeck(buildDeckTagModel(items, moved))).toBe(true);
+    expect(offerSourceDeck(buildDeckTagModel(items, auto))).toBe(false);
   });
 
   it('牌组名去多余空白，重名判断按整理后的全文', () => {

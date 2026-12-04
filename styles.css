@@ -10176,9 +10176,25 @@ body.theme-light .bzrv-mgd-dlg.is-deck {
   --bzrv-deckpaper: color-mix(in srgb, #ffffff 97%, var(--bzrv-warning) 3%);
 }
 .bzrv-mgd-dlg.is-deck .bzrv-mgd-head:is([data-bzrv], [data-bzrv] *) { padding: 18px 24px 14px; background: var(--bzrv-deckpaper); }
-.bzrv-mgd-dlg.is-deck .bzrv-mgd-kick:is([data-bzrv], [data-bzrv] *) { font-size: 11px; letter-spacing: .08em; }
+.bzrv-mgd-dlg.is-deck .bzrv-mgd-kick:is([data-bzrv], [data-bzrv] *) {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11.5px; letter-spacing: .12em;
+}
+.bzrv-mgd-dlg.is-deck .bzrv-mgd-kick:is([data-bzrv], [data-bzrv] *)::before {
+  content: ""; width: 5px; height: 5px; border-radius: 50%; flex: none;
+  background: var(--bzrv-accent); opacity: .75;
+}
 .bzrv-mgd-dlg.is-deck .bzrv-mgd-title:is([data-bzrv], [data-bzrv] *) { font-size: 24px; margin-top: 8px; letter-spacing: -.015em; }
-.bzrv-mgd-dlg.is-deck .bzrv-mgd-sub:is([data-bzrv], [data-bzrv] *) { font-size: 12px; margin-top: 6px; }
+.bzrv-mgd-dlg.is-deck .bzrv-mgd-sub:is([data-bzrv], [data-bzrv] *) {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12.5px; margin-top: 6px;
+}
+.bzrv-mgd-dlg.is-deck .bzrv-mgd-sub .bzrv-ic:is([data-bzrv], [data-bzrv] *) {
+  width: 14px; height: 14px; flex: none; color: color-mix(in srgb, var(--bzrv-text-3) 78%, var(--bzrv-accent));
+}
+.bzrv-mgd-dlg.is-deck .bzrv-mgd-sub > span:is([data-bzrv], [data-bzrv] *):last-child {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
 .bzrv-mgd-dlg.is-deck .bzrv-mgd-body:is([data-bzrv], [data-bzrv] *) {
   padding: 0; overflow: hidden; flex: 1; min-height: 0;
   display: flex; flex-direction: column; background: var(--bzrv-deckpaper);
@@ -10280,7 +10296,7 @@ body.theme-light .bzrv-mgd-deckpane {
   display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 16px; align-items: center;
   gap: 9px; width: 100%; height: 38px; padding: 0 11px; margin: 1px 0;
   border: 1px solid transparent; border-radius: 9px; background: transparent;
-  color: var(--bzrv-text-1); text-align: left; font-family: inherit; font-size: 13px;
+  color: var(--bzrv-text-1); text-align: left; font-family: inherit; font-size: 13.5px;
   cursor: pointer; box-sizing: border-box;
 }
 .bzrv-mgd-deckrow:is([data-bzrv], [data-bzrv] *):hover { background: color-mix(in srgb, var(--bzrv-surface-hover) 72%, transparent); }
@@ -10293,13 +10309,14 @@ body.theme-light .bzrv-mgd-deckpane {
 .bzrv-mgd-deckrow .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 15px; height: 15px; color: var(--bzrv-text-3); }
 .bzrv-mgd-deckrow.is-on .bzrv-ic:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); }
 .bzrv-mgd-deckrowname:is([data-bzrv], [data-bzrv] *) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bzrv-mgd-deckrow.is-on .bzrv-mgd-deckrowname:is([data-bzrv], [data-bzrv] *) { font-weight: 600; }
 .bzrv-mgd-deckrow.is-follow .bzrv-mgd-deckrowname:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-2); }
 .bzrv-mgd-deckrowcnt:is([data-bzrv], [data-bzrv] *) {
-  min-width: 22px; padding: 1px 5px; border-radius: 999px; text-align: center;
-  font-size: 11px; color: var(--bzrv-text-3); background: color-mix(in srgb, var(--bzrv-text-3) 10%, transparent);
+  min-width: 18px; padding: 0; border-radius: 0; text-align: right;
+  font-size: 11.5px; color: var(--bzrv-text-3); background: transparent;
   font-variant-numeric: tabular-nums;
 }
-.bzrv-mgd-deckrow.is-on .bzrv-mgd-deckrowcnt:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); background: color-mix(in srgb, var(--bzrv-accent) 14%, transparent); }
+.bzrv-mgd-deckrow.is-on .bzrv-mgd-deckrowcnt:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); background: transparent; font-weight: 600; }
 .bzrv-mgd-deckrowbadge:is([data-bzrv], [data-bzrv] *) { font-size: 10.5px; color: var(--bzrv-text-3); letter-spacing: .04em; }
 .bzrv-mgd-deckrowcheck:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); opacity: 0; display: grid; place-items: center; }
 .bzrv-mgd-deckrowcheck .bzrv-ic:is([data-bzrv], [data-bzrv] *) { width: 13px; height: 13px; color: var(--bzrv-accent); }
@@ -10432,10 +10449,13 @@ body.theme-light .bzrv-mgd-deckcard:is([data-bzrv], [data-bzrv] *) {
 .bzrv-mgd-decksg:is([data-bzrv], [data-bzrv] *):hover { border-style: solid; border-color: var(--bzrv-accent-line); color: var(--bzrv-accent); }
 .bzrv-mgd-deckbulk:is([data-bzrv], [data-bzrv] *) {
   margin-top: 12px; padding: 8px 10px; border-radius: 8px;
-  background: color-mix(in srgb, var(--bzrv-surface-1) 96%, var(--bzrv-deckpaper));
+  background: color-mix(in srgb, var(--bzrv-deckpaper) 88%, var(--bzrv-surface-1) 12%);
   font-size: 11.5px; line-height: 1.5;
 }
 .bzrv-mgd-deckbulk input:is([data-bzrv], [data-bzrv] *) { accent-color: var(--bzrv-accent); }
+.bzrv-mgd-dlg.is-deck .bzrv-mgd-deckbulk:is([data-bzrv], [data-bzrv] *):hover {
+  background: color-mix(in srgb, var(--bzrv-deckpaper) 84%, var(--bzrv-warning) 16%);
+}
 .bzrv-mgd-deckbulk .bzrv-mgd-why:is([data-bzrv], [data-bzrv] *) { margin-left: auto; flex: none; }
 .bzrv-mgd-decksection:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 20px; }
 .bzrv-mgd-decksection h5:is([data-bzrv], [data-bzrv] *) { margin: 0; font-size: 12.5px; letter-spacing: .03em; font-weight: 600; color: var(--bzrv-text-2); }
@@ -10447,8 +10467,8 @@ body.theme-light .bzrv-mgd-deckcard:is([data-bzrv], [data-bzrv] *) {
   background: color-mix(in srgb, var(--bzrv-surface-1) 96%, var(--bzrv-deckpaper));
 }
 .bzrv-mgd-deckother p:is([data-bzrv], [data-bzrv] *) {
-  flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.6; color: var(--bzrv-text-1);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  flex: 1; min-width: 0; margin: 0; font-size: 13px; line-height: 1.72; color: var(--bzrv-text-1);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
   overflow: hidden; white-space: normal;
 }
 .bzrv-mgd-deckother span:is([data-bzrv], [data-bzrv] *) { flex: none; font-size: 10.5px; color: var(--bzrv-text-3); font-variant-numeric: tabular-nums; }

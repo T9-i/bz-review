@@ -16,6 +16,7 @@ import {
   buildDeckTagModel,
   deckTagDirty,
   normalizeDeckName,
+  offerSourceDeck,
   otherCountOf,
   targetDeckOf,
 } from './deck-tag-model';
@@ -605,8 +606,10 @@ export function openDeckTagDialog(opts: {
     kicker: t('mgd.deck.kick'),
     title: t('decktag.title'),
     sub: `${contextOf(it)} · ${itemMode(it)}`,
+    subIcon: 'book-open',
     size: 'wide',
     variant: 'deck',
+    closeIcon: true,
     bodyHtml: body,
     hint: t('mgd.deck.hint'),
     autoFocus: false,
@@ -652,7 +655,7 @@ export function openDeckTagDialog(opts: {
   function rows(): { name: string; count: number; follow: boolean }[] {
     const q = query.trim().toLowerCase();
     const out: { name: string; count: number; follow: boolean }[] = [];
-    if (!q) out.push({ name: '', count: countOf(model.sourceDeck), follow: true });
+    if (!q && offerSourceDeck(model)) out.push({ name: '', count: countOf(model.sourceDeck), follow: true });
     for (const c of choices()) {
       if (!q || c.name.toLowerCase().includes(q)) out.push({ ...c, follow: false });
     }

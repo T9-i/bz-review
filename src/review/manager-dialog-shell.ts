@@ -41,6 +41,8 @@ export function openRichDialog(opts: {
   kicker: string;
   title: string;
   sub?: string;
+  /** 副标题前的图标（deck 弹窗按原型用书页图标） */
+  subIcon?: string;
   size?: RichDialogSize;
   /** 只影响外观：is-regen = 重新生成弹窗的精简版几何 */
   variant?: RichDialogVariant;
@@ -65,7 +67,7 @@ export function openRichDialog(opts: {
       <div class="bzrv-mgd-head">
         <div class="bzrv-mgd-kick">${esc(opts.kicker)}</div>
         <h3 class="bzrv-mgd-title" data-mgd-title>${esc(opts.title)}</h3>
-        ${opts.sub ? `<p class="bzrv-mgd-sub">${esc(opts.sub)}</p>` : ''}
+        ${opts.sub ? `<p class="bzrv-mgd-sub">${opts.subIcon ? iconSpan(opts.subIcon) : ''}<span>${esc(opts.sub)}</span></p>` : ''}
         <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">${esc(t('common.close'))}</span>${opts.closeIcon ? iconSpan('x') : '<span aria-hidden="true">×</span>'}</button>
       </div>
       <div class="bzrv-mgd-body">${opts.bodyHtml}</div>

@@ -60,6 +60,15 @@ export function targetDeckOf(model: DeckTagModel, deck: string): string {
   return own || model.sourceDeck;
 }
 
+/**
+ * 是否还需要给「跟随来源」这一项。
+ * 当前本来就跟来源一致时它是个无意义的重复项；只有卡片被显式改到别的牌组，
+ * 才把它作为「恢复来源」的出口露出来。原型默认状态下左栏直接从当前牌组开始。
+ */
+export function offerSourceDeck(model: DeckTagModel): boolean {
+  return !!model.sourceDeck && model.sourceDeck !== model.originalDeck;
+}
+
 /** 当前目标牌组里除这张卡以外的数量；切到别的牌组时不扣这张卡。 */
 export function otherCountOf(model: DeckTagModel, deck: string): number {
   const target = targetDeckOf(model, deck);
