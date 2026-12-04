@@ -2314,6 +2314,16 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 /* 挖空编辑器：拖选即挖，点空位还原 */
 .bzrv-wiz-cloze { display: flex; flex-direction: column; }
 .bzrv-wiz-cloze-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+/* 按原文更新：旧空位默认不还原，这颗按钮点了才套映射算法 */
+.bzrv-wiz-restore-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.bzrv-wiz-restore {
+  border: 1px solid var(--bzrv-accent-line); background: var(--bzrv-accent-soft); color: var(--bzrv-accent);
+  font: inherit; font-size: var(--bzrv-font-caption);
+  padding: 4px 10px; border-radius: var(--bzrv-radius-full); cursor: pointer;
+}
+.bzrv-wiz-restore:hover:not(:disabled) { background: var(--bzrv-accent); color: var(--bzrv-on-accent); }
+.bzrv-wiz-restore:disabled { opacity: 0.45; cursor: default; }
+.bzrv-wiz-restore-hint { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); }
 .bzrv-wiz-count {
   font-size: var(--bzrv-font-caption); color: var(--bzrv-text-1);
   background: var(--bzrv-accent-soft); border: 1px solid var(--bzrv-accent-line);

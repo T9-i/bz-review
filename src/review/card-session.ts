@@ -906,7 +906,7 @@ export class CardSession {
       .join('');
     const audioUrl = media?.audio ? this.vaultUrl(media.audio) : null;
     const audio = audioUrl ? `<audio class="bzrv-cs-media-audio" controls src="${esc(audioUrl)}"></audio>` : '';
-    const mediaHtml = images || audio;
+    const mediaHtml = images + audio;
     if (!mediaHtml) {
       return `<p class="bzrv-cs-prompt">${t('cs.noMedia')}</p>${this.answerHtml(card)}`;
     }

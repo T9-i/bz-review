@@ -88,6 +88,8 @@ import { CardSession } from './card-session';
 import { generateFlashcard } from './flashcard';
 import { cardModeOf, cardQuizRatioOf } from './card-ai';
 import { openCardEditor } from './card-edit';
+import { readUpdatedSource } from './source-update';
+import { clozeToRanges } from './cloze-edit';
 import { guardNativeMenuEscape, openManagerDrawer, openManagerRowMenu, type ManagerMenuAction } from './manager-interactions';
 import { getCardQuiz } from './card-quiz-store';
 import { isCardItem } from './data';
@@ -1363,9 +1365,12 @@ export class UIManager {
     const buried = isBuried(it);
     const done = !!(it.completed || it.isCompleted);
     const canTemplate = !!it.card && mode !== 'media' && mode !== 'occlusion' && mode !== 'quiz';
+    /* 按原文更新：只有「笔记里选出来」的挖空卡才有可重取的原文 */
+    const canSourceUpdate = !!it.card?.sourceNote && (mode === 'cloze' || !!it.card?.cloze);
     const canReverse = !!it.card && mode === 'flashcard' && !!it.card.qa?.q && !it.card.reverseOf && !String(it.card.key ?? '').endsWith('#rev');
     const actions: ManagerMenuAction[] = [
       { act: 'edit', label: t('mgr.editAction'), icon: 'pencil', disabled: !it.card, reason: t('mgr.reasonNoteEdit') },
+      { act: 'source', label: t('mgr.updateSource'), icon: 'refresh-cw', disabled: !canSourceUpdate, reason: t('mgr.reasonSourceUpdate') },
       { act: 'regen', label: t('mgr.regen'), icon: 'sparkles', disabled: !it.card, reason: t('mgr.reasonCardOnly') },
       { act: 'template', label: t('mgr.template'), icon: 'layout-template', disabled: !canTemplate, reason: !it.card ? t('mgr.reasonNoteEdit') : t('mgr.reasonTemplate') },
       { act: 'reverse', label: t('mgr.reverse'), icon: 'repeat-2', disabled: !canReverse, reason: t('mgr.reasonReverse') },
@@ -1393,6 +1398,9 @@ export class UIManager {
           case 'edit':
             if (it.card) this.editManagerCard(it);
             else this.openManagerSource(it);
+            break;
+          case 'source':
+            void this.updateCardFromSource(it);
             break;
           case 'regen':
             void this.regenerateWithConfirm(it);
@@ -1442,6 +1450,33 @@ export class UIManager {
           notifySaveError(e, t('ui.saveCard'));
         }
       })();
+    });
+  }
+
+  /**
+   * 按原文更新（2026-12-04）：笔记改过之后，把最新原文取回来，重开挖空确认页。
+   * 默认不还原旧空位；用户点「保留原挖空」才套映射算法。保存只改内容与出处，
+   * 排期、复习历史一个字节不动。
+   */
+  private async updateCardFromSource(it: ReviewItem): Promise<void> {
+    const card = it.card;
+    if (!card?.sourceNote) return;
+    const res = await readUpdatedSource(this.app, card);
+    if (!res.ok) {
+      notice(res.reason === 'missing' ? t('upd.sourceMissing') : t('mgr.reasonSourceUpdate'), 'warning');
+      return;
+    }
+    /* 旧段落找不到也照样打开：整篇正文带进面板，用户自己重新挖 */
+    if (!res.located) notice(t('upd.sourceUnlocated'), 'warning');
+    const basis = card.cloze ? clozeToRanges(card.cloze.text, card.cloze.blanks) : null;
+    const { openCardWizardForRegen } = await import('./index');
+    openCardWizardForRegen(this.app, card, {
+      update: {
+        text: res.text,
+        sourceNote: res.sourceNote,
+        restore: basis && basis.spans.length ? { plain: basis.plain, spans: basis.spans } : undefined,
+      },
+      after: () => this.refreshPanel(),
     });
   }
 

@@ -21,6 +21,7 @@ import { generateCloze, clozeOnSource, ruleCloze } from './cloze';
 import { aiTextOf } from './card-text';
 import { clozeContentUsable } from './card-prompt';
 import type { CardMode } from './card-mode';
+import { clipTitle } from './card-wizard-model';
 
 /* 方式的判定口径搬到 `card-mode.ts`（纯函数、不依赖模型服务，可被单测钉住）；
    这里原样再导出，既有调用方一行都不用改。 */
@@ -158,8 +159,9 @@ export async function applyCardContent(card: ReviewCard, ctx: CardPrepareContext
   if (draft.mode === 'cloze') {
     if (!draft.cloze?.blanks?.length) return false;
     await ctx.updateCard(card.key, { cloze: draft.cloze });
-    /* 挖空句当列表短标题（去掉 {{1}} 标记）；纯展示，不进编辑界面。 */
-    const sentence = String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, '').trim();
+    /* 挖空句当列表短标题（去掉 {{1}} 标记）；纯展示，不进编辑界面。
+       长段落整段当标题会把队列卡撑满，按手动制卡的口径截到 40 字。 */
+    const sentence = clipTitle(String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, ''));
     if (sentence) await ctx.updateCard(card.key, { displayTitle: sentence });
     return true;
   }

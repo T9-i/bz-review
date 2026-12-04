@@ -46,6 +46,7 @@ import {
   removeSpan,
   type ClozeSpan,
 } from './cloze-edit';
+import { restoreClozeSpans } from './cloze-restore';
 import {
   auditText,
   clipTitle,
@@ -95,6 +96,16 @@ export interface CardWizardOptions {
   forcePick?: boolean;
   /** 改原卡：四选一 → 确认题面 → 写回；不再新增 */
   target?: CardWizardTarget;
+  /**
+   * 按原文更新（2026-12-04）：笔记改过之后重新制作这张卡。
+   * 直接进挖空确认页；旧空位默认不还原，点「保留原挖空」才走映射算法。
+   */
+  update?: {
+    text: string;
+    sourceNote: { path: string; from: number; to: number };
+    /** 旧题面 + 旧空位；没有就不显示「保留原挖空」 */
+    restore?: { plain: string; spans: ClozeSpan[] };
+  };
 }
 
 /** 重新生成 / 编辑原卡的接线（生成与写盘由 review/index.ts 注入） */
@@ -251,6 +262,11 @@ class CardWizard {
     if (this.opts.target) {
       /* 改原卡：这条本来就在计划里，不做查重与额度判断，直接进四选一 */
       this.sources = clean;
+      /* 按原文更新不需要再选方式：直接进挖空确认页（默认不还原旧空位） */
+      if (this.opts.update) {
+        void this.generateAll();
+        return;
+      }
       this.step = 'pick';
       this.render();
       return;
@@ -340,7 +356,10 @@ class CardWizard {
   }
 
   private titleOf(): string {
-    if (this.step === 'edit') return t('wiz.confirmTitle');
+    if (this.step === 'edit') {
+      if (this.opts.update) return t('upd.title');
+      return t('wiz.confirmTitle');
+    }
     if (this.step === 'empty') return t('wiz.nothing');
     if (this.step === 'loading') return t('wiz.picking');
     return this.opts.target ? t('ui.regenTitle') : t('wiz.chooseMode');
@@ -381,18 +400,23 @@ class CardWizard {
       return foot;
     }
 
-    add(t('wiz.back'), false, () => {
-      if (this.busy) return;
-      this.step = 'pick';
-      this.presetMode = null;
-      this.drafts = [];
-      this.states = [];
-      this.clozeStates.clear();
-      this.render();
-    }, this.busy);
+    if (this.opts.update) {
+      /* 更新面板没有「上一步」：回去就是方式四选一，容易误切方式把挖空弄丢 */
+      add(t('common.cancel'), false, () => this.close(), this.busy);
+    } else {
+      add(t('wiz.back'), false, () => {
+        if (this.busy) return;
+        this.step = 'pick';
+        this.presetMode = null;
+        this.drafts = [];
+        this.states = [];
+        this.clozeStates.clear();
+        this.render();
+      }, this.busy);
+    }
     const n = this.drafts.length;
     add(
-      this.opts.target ? t('cardflow.confirm') : t('wiz.addN', { n }),
+      this.opts.update ? t('upd.save') : this.opts.target ? t('cardflow.confirm') : t('wiz.addN', { n }),
       true,
       () => void this.submit(),
       this.busy || !n,
@@ -447,7 +471,9 @@ class CardWizard {
   private renderEdit(body: HTMLElement): void {
     body.createEl('p', {
       cls: 'bzrv-wiz-lead',
-      text: this.opts.target ? t('wiz.updateHint') : t('wiz.confirmHint'),
+      text: this.opts.update
+        ? t('upd.lead')
+        : this.opts.target ? t('wiz.updateHint') : t('wiz.confirmHint'),
     });
     if (this.presetMode && this.step === 'edit') {
       body.createDiv({
@@ -655,6 +681,20 @@ class CardWizard {
     const st = this.clozeState(d);
     const box = createDiv({ cls: 'bzrv-wiz-cloze' });
 
+    /* 按原文更新：旧空位默认不还原，用户点了这颗按钮才套映射算法 */
+    const basis = this.opts.update?.restore;
+    if (basis && basis.spans.length) {
+      const row = box.createDiv({ cls: 'bzrv-wiz-restore-row' });
+      const btn = row.createEl('button', {
+        cls: 'bzrv-wiz-restore',
+        text: t('upd.restore', { n: basis.spans.length }),
+      });
+      btn.type = 'button';
+      btn.disabled = this.busy;
+      btn.addEventListener('click', () => this.applyRestore(st));
+      row.createSpan({ cls: 'bzrv-wiz-restore-hint', text: t('upd.restoreHint') });
+    }
+
     const bar = box.createDiv({ cls: 'bzrv-wiz-cloze-bar' });
     bar.createSpan({ cls: 'bzrv-wiz-count', text: t('wiz.clozeCount', { n: st.spans.length }) });
     bar.createSpan({ cls: 'bzrv-wiz-grow' });
@@ -708,6 +748,30 @@ class CardWizard {
     }
     if (st.msg) box.createDiv({ cls: 'bzrv-wiz-note', text: st.msg });
     return box;
+  }
+
+  /** 「保留原挖空」：把旧卡的空位尽量搬到新题面上，搬完仍可手改 */
+  private applyRestore(st: ClozeEditState): void {
+    const basis = this.opts.update?.restore;
+    if (!basis) return;
+    const res = restoreClozeSpans({
+      oldPlain: basis.plain,
+      oldSpans: basis.spans,
+      newPlain: st.plain,
+    });
+    if (!res.spans.length) {
+      st.msg = t('upd.restoreNone', { n: res.total });
+      /* 一处都没搬过来：面板里留一行说明，同时弹一次提示，不让用户以为按钮没反应 */
+      notice(st.msg, 'warning');
+      this.render();
+      return;
+    }
+    st.history.push(JSON.stringify(st.spans));
+    st.spans = res.spans;
+    st.msg = res.uncertain
+      ? t('upd.restoredSome', { kept: res.kept, total: res.total, guess: res.uncertain })
+      : t('upd.restored', { kept: res.kept, total: res.total });
+    this.render();
   }
 
   /** 把纯文本 + 区间画成段落与紫色空位 */
@@ -1201,11 +1265,11 @@ class CardWizard {
         const ok = await this.opts.target.apply({ reused: false, draft: wizardDraftToContent(d) });
         this.busy = false;
         if (!ok) {
-          notice(t('ui.regenFailed'), 'warning');
+          notice(this.opts.update ? t('upd.failed') : t('ui.regenFailed'), 'warning');
           this.render();
           return;
         }
-        notice(t('ui.regenDone'), 'success');
+        notice(this.opts.update ? t('upd.done') : t('ui.regenDone'), 'success');
         try {
           await this.opts.target.applied?.();
         } catch {
