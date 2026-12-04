@@ -613,6 +613,8 @@ export const ZH = {
   'create.editThought': '我的想法',
   'create.editThoughtHint': '当时为什么划这句，可选',
   'create.editKeep': '编辑只改这张卡；换方式或让 AI 重出请用「重新生成」',
+  'create.regenTextHint': '这是这张卡自己的原文；改完点「下一步」选方式、重出题面。',
+  'create.regenKeep': '下一步会按你选的方式重出题面；只改这张卡请用「编辑内容」',
   'create.saveEdit': '保存修改',
   'create.saved': '已保存修改',
   'create.saveFailed': '没保存上，稍后再试一次',

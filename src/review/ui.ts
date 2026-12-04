@@ -2637,7 +2637,7 @@ export class UIManager {
       },
       afterAdd: () => this.refreshPanel(),
       focusAfterAdd: (key) => this.focusCardKey(key),
-    }, card);
+    }, card, { intent: 'regen' });
   }
 
   private async openItemFile(item: ReviewItem): Promise<void> {

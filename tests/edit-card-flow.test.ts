@@ -54,3 +54,17 @@ describe('编辑走创建卡片那条线', () => {
     expect(read('src/review/create-card-ui.ts')).toContain("createKindOfCard(edit) ?? 'text'");
   });
 });
+
+describe('重新生成与编辑共用面板但文案不互串', () => {
+  it('重新生成明确走 regen 意图', () => {
+    const ui = read('src/review/ui.ts');
+    expect(ui).toMatch(/openCreateCardPanel\(this\.app,[\s\S]{0,600}intent: 'regen'/);
+  });
+
+  it('regen 不显示「我的想法」输入框，提示指向重新生成', () => {
+    const src = read('src/review/create-card-ui.ts');
+    expect(src).toMatch(/if \(edit && !regen\)/);
+    expect(src).toContain("create.regenTextHint");
+    expect(src).toContain("create.regenKeep");
+  });
+});

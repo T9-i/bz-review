@@ -605,6 +605,8 @@ export const EN: Record<MsgKey, string> = {
   'create.editThought': 'My note',
   'create.editThoughtHint': 'Why this line was highlighted, optional',
   'create.editKeep': 'Editing only changes this card; to switch modes or regenerate with AI, use “Regenerate”',
+  'create.regenTextHint': 'This is the card’s own source text. Click “Next” to choose a method and regenerate the prompt.',
+  'create.regenKeep': 'Next will regenerate the prompt in the method you choose; to only change this card, use “Edit card”',
   'create.saveEdit': 'Save changes',
   'create.saved': 'Changes saved',
   'create.saveFailed': 'Couldn’t save — try again',

@@ -79,8 +79,18 @@ interface RegionGesture {
   box: HTMLElement;
 }
 
-/** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里；传 edit 则改原卡） */
-export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: ReviewCard): void {
+/** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里；传 edit 则改原卡）
+ *
+ *  intent 区分两个入口：'edit' 只改这张卡（下一步直达确认题面）；
+ *  'regen' 是「重新生成」改原文的前置面板（文字卡下一步仍会选方式重出）。
+ *  两者共用界面，但提示文案不能互串——在重新生成里写「请用重新生成」是死循环。 */
+export function openCreateCardPanel(
+  app: App,
+  host: CreatePanelHost,
+  edit?: ReviewCard,
+  opts: { intent?: 'edit' | 'regen' } = {},
+): void {
+  const regen = !!edit && opts.intent === 'regen';
   /* 编辑：卡型跟着卡走，认不出来的一律按文字卡——绝不能用「上次新建用的卡型」，
      否则编辑一张划线卡会被塞进媒体/遮挡面板。 */
   const editKind = edit ? (createKindOfCard(edit) ?? 'text') : null;
@@ -122,16 +132,19 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
   textPane.dataset.pane = 'text';
   textPane.createDiv({
     cls: 'bzrv-create-hint',
-    text: edit ? t('create.editTextHint') : t('create.textHint'),
+    text: edit
+      ? (regen ? t('create.regenTextHint') : t('create.editTextHint'))
+      : t('create.textHint'),
   });
   const area = textPane.createEl('textarea', { cls: 'bzrv-create-area' });
   area.rows = 8;
   area.placeholder = t('add.manualPlaceholder');
   area.value = edit?.text ?? '';
 
-  /* 编辑态：想法只属于这张卡，顺手也能改；新建时没有这一栏 */
+  /* 编辑态：想法只属于这张卡，顺手也能改；新建时没有这一栏。
+     重新生成不写想法（它的交付只认原文），给了输入框就是白填。 */
   let commentInput: HTMLInputElement | null = null;
-  if (edit) {
+  if (edit && !regen) {
     const ideaField = textPane.createDiv({ cls: 'bzrv-create-field' });
     ideaField.createDiv({ cls: 'bzrv-create-label', text: t('create.editThought') });
     commentInput = ideaField.createEl('input', { cls: 'bzrv-create-input' });
@@ -605,7 +618,9 @@ export function openCreateCardPanel(app: App, host: CreatePanelHost, edit?: Revi
     });
     const direct = state.kind !== 'text';
     noteEl.textContent = edit
-      ? (direct ? t('create.editHint') : t('create.editKeep'))
+      ? (direct
+        ? t('create.editHint')
+        : (regen ? t('create.regenKeep') : t('create.editKeep')))
       : (direct ? t('create.direct') : '');
     ok.textContent = direct
       ? (edit ? t('create.saveEdit') : t('add.add'))

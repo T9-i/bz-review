@@ -109,6 +109,11 @@ describe('创建面板做的卡 · 按类型回到对应页签', () => {
     expect(createKindOfCard({ key: 'occl:abc', mode: 'occlusion' })).toBe('occl');
   });
 
+  it('mode 优先于 manual 前缀（导入卡 / 旧数据）', () => {
+    expect(createKindOfCard({ key: 'manual:flight:05', mode: 'media' })).toBe('media');
+    expect(createKindOfCard({ key: 'manual:flight:06', mode: 'occlusion' })).toBe('occl');
+  });
+
   it('不是创建面板做的卡返回 null（走划线 / 笔记那条路）', () => {
     expect(createKindOfCard({ key: 'reader:book:1', mode: 'flashcard' })).toBeNull();
     expect(createKindOfCard({ key: 'note:a.md', mode: 'cloze' })).toBeNull();
