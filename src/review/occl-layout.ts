@@ -71,6 +71,33 @@ export function regionAtPoint(canvas: OcclRect, view: OcclRect, cx: number, cy: 
   return placeAt(cx, cy, canvas, view);
 }
 
+export type OcclHandle = 'n' | 's' | 'e' | 'w' | 'nw' | 'ne' | 'sw' | 'se';
+
+/**
+ * 按把手缩放：不设「最块不能小于多少」的体验限制，只留 0.06% 防止零宽/零高；
+ * 四角同时改位置和尺寸，四条边只改一条边。结果始终夹在画布 0–100 内。
+ */
+export function resizeOcclBox(origin: OcclBox, handle: OcclHandle, dx: number, dy: number): OcclBox {
+  const min = 0.06;
+  const right = origin.x + origin.w;
+  const bottom = origin.y + origin.h;
+  let x = origin.x;
+  let y = origin.y;
+  let w = origin.w;
+  let h = origin.h;
+  if (handle.includes('e')) w = clamp(origin.w + dx, min, 100 - origin.x);
+  if (handle.includes('s')) h = clamp(origin.h + dy, min, 100 - origin.y);
+  if (handle.includes('w')) {
+    x = clamp(origin.x + dx, 0, right - min);
+    w = right - x;
+  }
+  if (handle.includes('n')) {
+    y = clamp(origin.y + dy, 0, bottom - min);
+    h = bottom - y;
+  }
+  return { x: round(x), y: round(y), w: round(w), h: round(h) };
+}
+
 function placeAt(cx: number, cy: number, canvas: OcclRect, view: OcclRect): OcclBox {
   const { w, h } = defaultRegionSize(canvas, view);
   return {
