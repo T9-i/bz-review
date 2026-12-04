@@ -1519,6 +1519,47 @@ button.bzrv-rowbtn--fail:is([data-bzrv], [data-bzrv] *) {
   }
   .bzrv-dev-panel .pitem:hover .go:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); transform: translateX(3px); }
 }
+
+/* ==================== 手机：流程确认框也走底部抽屉 ====================
+   与 uiModal 的 .bzrv-overlay-popup 同一套位置/圆角/键盘避让；靠 --bzrv-kb
+   抬到输入法上方，靠 --bzrv-vvh 限制最大高度。桌面保持居中不动。 */
+@media (max-width: 768px) {
+  #bzrv-confirm-mask {
+    align-items: flex-end;
+    padding: 0;
+  }
+  #bzrv-confirm-popup.bzrv-flow-dialog {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  #bzrv-confirm-popup h4 { font-size: 17px; padding-right: 44px; }
+  #bzrv-confirm-popup p { font-size: 13px; line-height: 1.65; }
+  .bzrv-flow-x:is([data-bzrv], [data-bzrv] *) { top: 8px; right: 8px; width: 40px; height: 40px; font-size: 18px; }
+  #bzrv-confirm-popup .confirm-actions { gap: 8px; }
+  #bzrv-confirm-cancel,
+  #bzrv-confirm-ok,
+  button.bzrv-flow-dialog-action:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 0;
+    height: 44px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #bzrv-confirm-popup.bzrv-flow-dialog { animation: none; }
+  }
+}
 /* ============================================================
  * bz design tokens（自绘，不依赖 Obsidian 变量）
  * 三层：
@@ -5864,14 +5905,67 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
 
   .bzrv-dialog-head:is([data-bzrv], [data-bzrv] *) { margin-bottom: 16px; }
   .bzrv-dialog-x:is([data-bzrv], [data-bzrv] *) { width: 40px; height: 40px; font-size: 18px; }
-  .bzrv-overlay-mask:is([data-bzrv], [data-bzrv] *) { padding: 12px; }
-  .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) {
+  /* 手机统一底部抽屉：遮罩贴底、弹窗铺满宽、圆角只留上沿；桌面仍居中。
+     bottom 跟 --bzrv-kb 抬到软键盘上方（viewport.ts 写变量），max-height 用
+     --bzrv-vvh 保证键盘弹出时抽屉不会顶出屏幕。 */
+  .bzrv-overlay-mask:is([data-bzrv], [data-bzrv] *) { padding: 0; align-items: flex-end; }
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) {
+    position: fixed;
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
     min-width: 0;
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    max-height: 88vh;
-    padding: 18px;
-    border-radius: var(--bzrv-radius-lg);
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    border-bottom: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.22);
+    overflow: hidden;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-wiz-popup:is([data-bzrv], [data-bzrv] *),
+  /* 更新日志/支持页/公告自带整幅头图和贴边滚动区，弹窗壳不能再垫 16px，
+     否则抽屉两侧出现灰缝、内部 100% 高也拿不到整高（2026-12-04 真机确认）。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzs-chgn-dialog:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzs-sup-dialog:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *),
+  /* 解锁对照表、赞赏纸卡、支持纸卡都自带头/身/脚三段留白，壳不能再垫。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzs-unlock-modal:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-rw-modal:is([data-bzrv], [data-bzrv] *),
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-sup-modal:is([data-bzrv], [data-bzrv] *),
+  /* APKG 的正文/脚注自带内边距，壳再垫一层会让设置屏底部按钮离抽屉沿 50px。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-apkg-modal:is([data-bzrv], [data-bzrv] *) { padding: 0; }
+  /* 公告的纸页要整幅贴边，圆角比通用抽屉大一点。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-ann-dialog:is([data-bzrv], [data-bzrv] *) {
+    border-radius: 18px 18px 0 0;
+  }
+  /* APKG 设置屏自带 12px 侧边距；用同等特异性压回，避免被上面的 padding:0 清掉。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-apkg-modal--setup:is([data-bzrv], [data-bzrv] *) {
+    padding: 12px 12px 0;
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) > .bzrv-dialog-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-modal--flush:is([data-bzrv], [data-bzrv] *) > .bzrv-dialog-body,
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-apkg-modal:is([data-bzrv], [data-bzrv] *) > .bzrv-dialog-body {
+    overflow: hidden;
+  }
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) > :not(.bzrv-dialog-head):not(.bzrv-dialog-body) {
+    flex: 0 0 auto;
+  }
+  @keyframes bzrvSheetIn {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) { animation: none; }
   }
 
   .bzrv-sheet:is([data-bzrv], [data-bzrv] *) {
@@ -5936,6 +6030,13 @@ a.bzrv-crumb:is([data-bzrv], [data-bzrv] *):hover, button.bzrv-crumb:is([data-bz
 /* 用户拖过尺寸（uiResizable 给 .bzrv-sized）：min-height 退位，否则 440 的下限
    会被上面 640 的兜底弹回去，拖拽形同虚设。 */
 #bzrv-popup.bzrv-sized { min-height: 0; }
+/* 面板框不是滚动容器（2026-12-04 修「去设置 AI 后顶栏被带走」）：
+   overflow:hidden 只藏滚动条，scrollIntoView 仍能把整框程序化滚上去——
+   设置页锚点滚到 AI 时，顶栏被裁掉、底部留一大片空白，手机还没有手势能滚回来。
+   clip 让祖先滚动链在框这里断掉；hidden 留作旧内核回退。 */
+#bzrv-popup.bzrv-panel-frame { overflow: hidden; }
+/* 旧内核不认 clip 时保留上一条 hidden；认得的按后一条断开滚动链。 */
+#bzrv-popup.bzrv-panel-frame { overflow: clip; }
 @media (max-width: 768px) {
   /* 移动端全屏（issue 254 迭代）：钉满视口，不受内容高度收缩（原 max-height:100% 短内容时缩成悬浮卡） */
   #bzrv-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: var(--bzrv-vvh, 100%); max-height: var(--bzrv-vvh, 100%); border-radius: 0; }
@@ -6741,6 +6842,20 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   #bzrv-history-popup .bzrv-review-history-row { font-size: var(--bzrv-font-label); }
   #bzrv-history-popup .bzrv-review-history-time { font-size: var(--bzrv-font-meta); min-width: 96px; }
   #bzrv-history-popup .bzrv-review-history-stage { font-size: var(--bzrv-font-meta); }
+  /* 复习历史：手机改底部抽屉，和 uiModal / 流程框同一套位置与键盘避让。 */
+  #bzrv-history-popup {
+    top: auto;
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
 }
 
 /* ==================== 做题练习独立面板（issue 362） ====================
@@ -6750,6 +6865,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 #bzrv-quiz-practice-popup { position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); width: 94%; max-width: 520px; max-height: 84vh; animation: bzrvSlideUp var(--bzrv-dur-slow) ease-out; }
 @media (max-width: 768px) {
   #bzrv-quiz-practice-popup { animation: none ; top: 0; left: 0; transform: none; width: 100%; max-width: 100%; height: var(--bzrv-vvh, 100%); max-height: var(--bzrv-vvh, 100%); border-radius: 0; }
+  #bzrv-quiz-practice-popup .bzrv-qp-start.bzrv-btn--primary { width: 100%; height: 44px; }
 }
 .bzrv-quiz-practice-container:is([data-bzrv], [data-bzrv] *) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .bzrv-qp-view:is([data-bzrv], [data-bzrv] *) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
@@ -6770,6 +6886,17 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-qp-meta:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); color: var(--bzrv-text-3); }
 .bzrv-qp-meta b:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-1); font-weight: 600; }
 .bzrv-qp-start:is([data-bzrv], [data-bzrv] *) { height: 38px; font-size: var(--bzrv-font-label); }
+/* [data-bzrv] button 的透明重置特异性压过 .bzrv-btn--primary，做题面板的
+   「开始做题」因此一直像一行黑字；主 CTA 单独把品牌实底钉回来。 */
+#bzrv-quiz-practice-popup .bzrv-qp-start.bzrv-btn--primary {
+  background: var(--bzrv-brand);
+  color: var(--bzrv-on-brand);
+  border-color: transparent;
+  font-weight: var(--bzrv-weight-semibold);
+}
+@media (hover: hover) {
+  #bzrv-quiz-practice-popup .bzrv-qp-start.bzrv-btn--primary:hover { background: var(--bzrv-brand-hover); }
+}
 .bzrv-qp-foot:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); line-height: 1.5; }
 .bzrv-qp-acc:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-label); color: var(--bzrv-text-2); }
 .bzrv-qp-acc b:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); font-weight: 700; font-size: var(--bzrv-font-emphasis); }
@@ -6867,10 +6994,28 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-cs-qlist:is([data-bzrv], [data-bzrv] *), .bzrv-cs-meta:is([data-bzrv], [data-bzrv] *) { display: none; }
 }
 @media (max-width: 768px) {
+  /* 四选一弹窗：手机底部抽屉，和 uiModal / 流程框同形制。 */
+  #bzrv-quiz-mask { align-items: flex-end; padding: 0 0 var(--bzrv-kb, 0px); }
+  #bzrv-quiz-popup {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  #bzrv-quiz-popup .bzrv-quiz-question { font-size: 16px; }
+  #bzrv-quiz-popup .quiz-option-btn { min-height: 44px; }
+  #bzrv-quiz-popup .quiz-submit-btn,
+  #bzrv-quiz-popup .quiz-next-btn { min-height: 44px; }
   /* 手机宽 390px：顶部类型 tab 已经是类型入口，右栏再摆一行就会被挤成竖排文字、
      还会压在 Obsidian 底部导航下面。整条收起，把空间全给卡片。 */
   .bzrv-cs-side:is([data-bzrv], [data-bzrv] *) { display: none; }
   .bzrv-cs-rate .bzrv-btn:is([data-bzrv], [data-bzrv] *) { min-width: 0; }
+  /* 评分条钉在舞台底部（拇指区）：卡片短时不再悬在半屏，长卡仍随内容滚动。 */
+  .bzrv-cs-foot:is([data-bzrv], [data-bzrv] *) { margin-top: auto; padding-bottom: 4px; }
+  .bzrv-cs-exit:is([data-bzrv], [data-bzrv] *) { height: 34px; min-width: 56px; }
+  .bzrv-cs-tab:is([data-bzrv], [data-bzrv] *) { padding: 7px 12px; }
 }
 
 /* 正文排版（各卡型共用） */
@@ -7215,6 +7360,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-book-name:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-emphasis); font-weight: 600; color: var(--bzrv-text-1); }
 .bzrv-book-kind:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); border: 1px solid var(--bzrv-border); border-radius: 999px; padding: 1px 7px; }
 .bzrv-book-stats:is([data-bzrv], [data-bzrv] *) { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+.bzrv-book-stat:is([data-bzrv], [data-bzrv] *) { white-space: nowrap; }
 .bzrv-book-stat b:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-text-1); font-variant-numeric: tabular-nums; }
 .bzrv-book-mem:is([data-bzrv], [data-bzrv] *) { border-top: 1px solid var(--bzrv-border); padding-top: 7px; display: flex; flex-direction: column; gap: 3px; font-size: var(--bzrv-font-caption); color: var(--bzrv-text-2); }
 .bzrv-book-weak:is([data-bzrv], [data-bzrv] *) { color: var(--bzrv-accent); }
@@ -7303,11 +7449,15 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-backup-row .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: none; }
 .bzrv-backup-row-actions:is([data-bzrv], [data-bzrv] *) { display: flex; align-items: center; gap: 8px; flex: none; }
 @media (max-width: 768px) {
-  .bzrv-backup-row:is([data-bzrv], [data-bzrv] *) { flex-direction: column; align-items: stretch; }
-  .bzrv-backup-row-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: column; align-items: stretch; }
-  .bzrv-backup-row .bzrv-btn:is([data-bzrv], [data-bzrv] *) { width: 100%; min-height: 44px; }
-  /* 沿用编辑弹窗的按钮条，但这里「关闭」是辅助动作，不该被 column-reverse 顶到最前 */
-  .bzrv-backup-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: column; }
+  /* 备份行在手机上原来纵向叠两颗全宽按钮，一份快照就占 220px；
+     改为「时间一行 + 删除/回滚并排」，列表交给抽屉正文统一滚动。 */
+  .bzrv-backup-list:is([data-bzrv], [data-bzrv] *) { max-height: none; overflow: visible; }
+  .bzrv-backup-row:is([data-bzrv], [data-bzrv] *) { flex-direction: column; align-items: stretch; gap: 8px; padding: 10px; }
+  .bzrv-backup-row-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: row; align-items: stretch; }
+  .bzrv-backup-row-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: 1 1 0; width: auto; min-width: 0; min-height: 44px; }
+  /* 底部控制区固定在抽屉底：刷新/立即备份/关闭排一行，别把列表再顶出去。 */
+  .bzrv-backup-actions:is([data-bzrv], [data-bzrv] *) { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .bzrv-backup-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: 1 1 30%; width: auto; min-width: 0; min-height: 44px; }
 }
 
 /* 文件夹加入复习的选择面板（2026-11-21）：批量确认后先勾笔记再加入 */
@@ -8057,8 +8207,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-apkg-row span:is([data-bzrv], [data-bzrv] *) { flex: 0 0 3em; }
   .bzrv-apkg-row b:is([data-bzrv], [data-bzrv] *) { flex: 1; text-align: left; }
   .bzrv-apkg-actions .bzrv-btn:is([data-bzrv], [data-bzrv] *) { flex: 1; }
-  .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px 12px; }
-  .bzrv-apkg--setup .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 10px 2px 12px; }
+  .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 12px 14px calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
+  .bzrv-apkg--setup .bzrv-apkg-actions:is([data-bzrv], [data-bzrv] *) { padding: 10px 2px calc(12px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px))); }
 }
 
 /* 360px 窄屏：把宽度让给进度卡，保证右端「全部新卡」留出卡片内边距。 */
@@ -9778,7 +9928,16 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-mgr-menu-ic:is([data-bzrv], [data-bzrv] *), .bzrv-mgr-menu-ic .bzrv-mgr-ic:is([data-bzrv], [data-bzrv] *), .bzrv-mgr-menu-ic svg:is([data-bzrv], [data-bzrv] *) { width: 17px; height: 17px; }
 
   /* ---- 头行「更多」菜单 ---- */
-  .bzrv-more-menu:is([data-bzrv], [data-bzrv] *) { width: 240px; padding: 6px; }
+  .bzrv-more-menu:is([data-bzrv], [data-bzrv] *) {
+    width: 240px;
+    padding: 6px;
+    /* 短屏（iPhone SE / 键盘弹出时的 544 高）菜单会被底栏截断：
+       顶栏 88 + 菜单上间距 12 + 底栏 80 之后才是可用高度。 */
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 180px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
   .bzrv-more-group:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 10px 10px 4px; }
   .bzrv-more-item:is([data-bzrv], [data-bzrv] *) { height: 44px; padding: 0 10px; gap: 10px; }
   .bzrv-more-item-ic:is([data-bzrv], [data-bzrv] *), .bzrv-more-item-ic svg:is([data-bzrv], [data-bzrv] *) { width: 18px; height: 18px; }
@@ -11259,14 +11418,32 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   .bzrv-settings-content .bzs-foldpad:is([data-bzrv], [data-bzrv] *) { padding: 0 16px 16px; }
 
   .bzrv-settings-content .bzs-setgrp .setting-item:is([data-bzrv], [data-bzrv] *) {
-    gap: 14px;
-    padding: 10px 0;
-    min-height: 52px;
+    gap: 10px;
+    padding: 12px 0;
+    min-height: 0;
+  }
+  /* 手机：除开关行外一律上下排。桌面双列在 390px 上会把信息列压到 0 宽
+     （设置 > 自动化 > 监听文件夹真机复现：描述被挤成一条竖线，行高 310px），
+     同时长说明也不会再挤在左半栏里反复折行。
+     行型由 settings-page.ts 的 markMobileSettingRows 打标，不用 :has 选择器
+     （仓库 CSS 禁令：宿主 :has 失效会拖累整棵子树）。 */
+  .bzrv-settings-content .bzs-setgrp .setting-item:is([data-bzrv], [data-bzrv] *):not(.bzrv-set-toggle) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item:not(.bzrv-set-toggle) .setting-item-control:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 auto;
+    width: 100%;
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-info:is([data-bzrv], [data-bzrv] *) {
     min-width: 0;
-    max-width: 52%;
+    max-width: 100%;
     gap: 4px;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-toggle .setting-item-info:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 auto;
+    max-width: calc(100% - 64px);
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-name:is([data-bzrv], [data-bzrv] *) {
     font-size: var(--bzrv-font-label);
@@ -11279,7 +11456,64 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   .bzrv-settings-content .bzs-setgrp .setting-item-control:is([data-bzrv], [data-bzrv] *) {
     gap: 8px;
     flex-wrap: wrap;
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+  /* 纯按钮行把动作靠右，和上下排的说明拉开层级；带输入/分段控件的行从左侧铺开。 */
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-buttons .setting-item-control:is([data-bzrv], [data-bzrv] *) {
     justify-content: flex-end;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-toggle:is([data-bzrv], [data-bzrv] *) {
+    flex-direction: row;
+    align-items: center;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-toggle .setting-item-control:is([data-bzrv], [data-bzrv] *) {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 64px;
+    justify-content: flex-end;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > input:is([data-bzrv], [data-bzrv] *):not([type='checkbox']):not([type='range']),
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > select:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > textarea:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > .bzrv-segmented:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  /* 同一行还有按钮（测试 / 获取模型名 / 显示密钥）时，输入框别独占整行，
+     留出按钮位；只有输入框自己时才铺满。 */
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-input.bzrv-set-action .setting-item-control > input:is([data-bzrv], [data-bzrv] *):not([type='number']):not([type='checkbox']):not([type='range']),
+  .bzrv-settings-content .bzs-setgrp .setting-item.bzrv-set-input.bzrv-set-action .setting-item-control > select:is([data-bzrv], [data-bzrv] *) {
+    flex: 1 1 140px;
+    width: auto;
+    min-width: 0;
+  }
+  .bzrv-settings-content .bzs-setgrp .setting-item-control > input[type='number']:is([data-bzrv], [data-bzrv] *) {
+    flex: 0 0 104px;
+    width: 104px;
+  }
+  /* Obsidian 的 extra-setting-button（密码框眼睛）与路径删除钮是裸 svg 容器，
+     宿主没给 .svg-icon 尺寸时会被压成 0×0：补到可点、可见。 */
+  .bzrv-settings-content .bzs-setgrp .extra-setting-button .svg-icon:is([data-bzrv], [data-bzrv] *),
+  .bzrv-settings-content .bzs-setgrp .bzrv-path-pick-remove .svg-icon:is([data-bzrv], [data-bzrv] *) {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  .bzrv-settings-content .bzs-setgrp .extra-setting-button:is([data-bzrv], [data-bzrv] *) {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+  .bzrv-settings-content .bzs-setgrp .bzrv-path-pick-remove:is([data-bzrv], [data-bzrv] *) {
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-control input:is([data-bzrv], [data-bzrv] *),
   .bzrv-settings-content .bzs-setgrp .setting-item-control select:is([data-bzrv], [data-bzrv] *),
@@ -11289,9 +11523,34 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     font: var(--bzrv-font-label) var(--bzsp-ui);
   }
   .bzrv-settings-content .bzs-setgrp .setting-item-control button:is([data-bzrv], [data-bzrv] *) {
-    min-height: 36px;
+    min-height: 40px;
     padding: 8px 14px;
     font-size: var(--bzrv-font-meta);
+  }
+  /* 分段控件铺满后给长标签留出换行空间；否则「跟随 Obsidian」在四档色板里被裁字。
+     这里带上 .bzrv-segmented-btn，压过 core 设置行按钮的 nowrap。 */
+  .bzrv-settings-content .bzrv-segmented:is([data-bzrv], [data-bzrv] *) { width: 100%; }
+  /* 强调色四档在手机上排 2×2，避免 3+1 落单（只认 swatch-row，语言行不跟着变 2 列）。 */
+  .bzrv-settings-content .setting-item.bzrv-swatch-row .bzrv-segmented:is([data-bzrv], [data-bzrv] *) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* 语言三档：长标签「跟随 Obsidian」独占一行，中文/English 并排。
+     三列等分会在 390px 上把长标签折成两行；2+1 留白更稳。 */
+  .bzrv-settings-content .setting-item.bzrv-lang-row .bzrv-segmented:is([data-bzrv], [data-bzrv] *) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bzrv-settings-content .setting-item.bzrv-lang-row .bzrv-segmented .bzrv-segmented-btn:is([data-bzrv], [data-bzrv] *):first-of-type {
+    grid-column: 1 / -1;
+  }
+  .bzrv-settings-content .bzrv-segmented button.bzrv-segmented-btn:is([data-bzrv], [data-bzrv] *) {
+    height: auto;
+    min-height: 40px;
+    padding: 6px 4px;
+    white-space: normal;
+    line-height: 1.25;
+    text-overflow: clip;
   }
 
   .bzrv-settings-content .bzrv-pickdir-row .bzs-pickdir:is([data-bzrv], [data-bzrv] *),
@@ -11301,9 +11560,18 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
     font-size: var(--bzrv-font-meta);
   }
 
-  .bzrv-settings-content .bzs-keys:is([data-bzrv], [data-bzrv] *) { gap: 4px; }
-  .bzrv-settings-content .bzs-keyrow:is([data-bzrv], [data-bzrv] *) { min-height: 44px; padding: 10px 0; font-size: var(--bzrv-font-meta); }
+  .bzrv-settings-content .bzs-keys:is([data-bzrv], [data-bzrv] *) { gap: 2px; }
+  .bzrv-settings-content .bzs-keyrow:is([data-bzrv], [data-bzrv] *) {
+    min-height: 44px;
+    padding: 10px 8px;
+    margin: 0 -8px;
+    border-bottom: 0;
+    border-radius: 8px;
+    font-size: var(--bzrv-font-meta);
+  }
+  .bzrv-settings-content .bzs-keyrow + .bzs-keyrow:is([data-bzrv], [data-bzrv] *) { margin-top: 2px; }
   .bzrv-settings-content .bzs-keyrow kbd:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); padding: 4px 9px; }
+  .bzrv-settings-content .bzs-setgrp[data-group="插件"] .bzs-cap p:is([data-bzrv], [data-bzrv] *) { overflow-wrap: anywhere; }
 
   .bzrv-settings-content .bzsp-about:is([data-bzrv], [data-bzrv] *),
   .bzrv-settings-content .bzs-about:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
@@ -12792,12 +13060,16 @@ body.theme-light .bzrv-settings-content.bzs-set-page {
   display: grid;
   grid-template-columns: 26px 1fr;
   gap: 10px;
-  padding: 9px 0 8px;
-  border-bottom: 1px solid var(--sup-line-soft);
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-bottom: 0;
+  border-radius: 8px;
 }
 
-.bzs-sup-item:is([data-bzrv], [data-bzrv] *):last-child {
-  border-bottom: 0;
+@media (hover: hover) {
+  .bzs-sup-item:is([data-bzrv], [data-bzrv] *):hover {
+    background: color-mix(in srgb, var(--sup-ink) 4%, transparent);
+  }
 }
 
 .bzs-sup-no:is([data-bzrv], [data-bzrv] *) {
@@ -13462,11 +13734,18 @@ body.is-mobile .bzrv-ann-foot:is([data-bzrv], [data-bzrv] *) {
   .bzrv-overlay-popup.bzs-unlock-modal:is([data-bzrv], [data-bzrv] *) {
     position: fixed;
     top: auto;
-    bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
-    left: 50%;
-    transform: translateX(-50%);
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
-    max-height: calc(100dvh - 24px);
+    padding: 0;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    border-bottom: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .22);
   }
   .bzs-unlock:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-meta); }
   .bzs-unlock-sub:is([data-bzrv], [data-bzrv] *) { font-size: var(--bzrv-font-caption); }

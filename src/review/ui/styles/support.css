@@ -310,12 +310,16 @@
   display: grid;
   grid-template-columns: 26px 1fr;
   gap: 10px;
-  padding: 9px 0 8px;
-  border-bottom: 1px solid var(--sup-line-soft);
+  padding: 10px 8px;
+  margin: 0 -8px;
+  border-bottom: 0;
+  border-radius: 8px;
 }
 
-.bzs-sup-item:last-child {
-  border-bottom: 0;
+@media (hover: hover) {
+  .bzs-sup-item:hover {
+    background: color-mix(in srgb, var(--sup-ink) 4%, transparent);
+  }
 }
 
 .bzs-sup-no {

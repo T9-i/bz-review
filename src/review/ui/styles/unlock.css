@@ -116,11 +116,18 @@
   .bzrv-overlay-popup.bzs-unlock-modal {
     position: fixed;
     top: auto;
-    bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
-    left: 50%;
-    transform: translateX(-50%);
+    right: 0;
+    bottom: var(--bzrv-kb, 0px);
+    left: 0;
+    transform: none;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
-    max-height: calc(100dvh - 24px);
+    padding: 0;
+    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
+    border-bottom: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, .22);
   }
   .bzs-unlock { font-size: var(--bzrv-font-meta); }
   .bzs-unlock-sub { font-size: var(--bzrv-font-caption); }

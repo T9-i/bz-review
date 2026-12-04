@@ -169,6 +169,29 @@ function toggleFold(head: HTMLElement): void {
  * 再按阅读顺序改造成一列折叠组：组头换「图标 + 组名 + 当前值 + 项数 + 箭头」，
  * 原组体收进 0fr 的折叠轨道里。
  */
+/**
+ * 给设置行打手机排版标记（CSS 不用 :has()）：
+ * - bzrv-set-toggle：右侧是开关，保持一行；
+ * - bzrv-set-input：有文本/下拉/分段控件，控件铺满；
+ * - bzrv-set-action：有按钮（含 Obsidian 的 extra-setting-button）；
+ * - bzrv-set-buttons：只有按钮，动作靠右。
+ */
+function markMobileSettingRows(root: HTMLElement): void {
+  root.querySelectorAll<HTMLElement>('.setting-item').forEach((item) => {
+    const control = item.querySelector<HTMLElement>('.setting-item-control');
+    if (!control) return;
+    const toggle = !!control.querySelector('.checkbox-container');
+    const input = !!control.querySelector(
+      'input:not([type="checkbox"]):not([type="range"]), select, textarea, .bzrv-segmented',
+    );
+    const action = !!control.querySelector('button, .extra-setting-button');
+    item.classList.toggle('bzrv-set-toggle', toggle);
+    item.classList.toggle('bzrv-set-input', input);
+    item.classList.toggle('bzrv-set-action', action);
+    item.classList.toggle('bzrv-set-buttons', action && !input && !toggle);
+  });
+}
+
 export async function renderReviewSettingsPage(
   container: HTMLElement,
   deps: { app: App; dataManager: ReviewDataManager },
@@ -312,6 +335,9 @@ export async function renderReviewSettingsPage(
 
   /* 动态显隐后重标两行式（renderSettingsInto 的 refresh 只在 stage 上跑，搬完要补一次） */
   markSettingSplitRows(container);
+  /* 手机排版行型：开关行保持左右，其余上下排；带输入/按钮的行再细分。
+     用类而不是 :has()，避免选择器失效时整棵子树重算（仓库 CSS 禁令）。 */
+  markMobileSettingRows(container);
 
   /**
    * 改完任一设置后刷新组头摘要与项数。

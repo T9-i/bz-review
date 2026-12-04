@@ -320,3 +320,23 @@ export function pluginGroupHtml(reader?: ReaderPluginState, open = false): strin
       </div></div></div>
     </div>`;
 }
+
+/**
+ * 设置页锚点滚动的目标位置（2026-12-04）。
+ *
+ * 只算「页体自己该滚多少」，不把外层画框算进来：页体滚不到顶时，
+ * 浏览器若接着去滚外层，顶栏会被裁掉、底部留一大片空白，
+ * 手机还没有手势能滚回来（真机：去设置 AI 复现）。
+ * 入参全是 DOMRect / 尺寸数字，纯函数好测；结果夹在 [0, 可滚到底]。
+ */
+export function settingsAnchorScrollTop(
+  groupTop: number,
+  bodyTop: number,
+  bodyScrollTop: number,
+  bodyScrollHeight: number,
+  bodyClientHeight: number,
+): number {
+  const want = groupTop - bodyTop + bodyScrollTop;
+  const max = Math.max(0, bodyScrollHeight - bodyClientHeight);
+  return Math.min(Math.max(0, want), max);
+}

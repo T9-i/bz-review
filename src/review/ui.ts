@@ -55,6 +55,7 @@ import {
   isPlayable as isPlayableRender,
 } from './render';
 import { confirmPostponePlan, confirmRemovePlan } from './confirm-flows';
+import { settingsAnchorScrollTop } from './ui/settings-page-pure';
 import { loadTrash } from './trash-store';
 import type { TrashEntry } from './trash';
 import {
@@ -535,9 +536,14 @@ export class UIManager {
     this.createMainUI();
     if (!this.mask || !this.popup) return;
     this.closingView = false;
-    /* 关面板时停在「已移出」，下次打开还停在那儿会很奇怪——每次打开都从队列开始。
-       选择模式同理：跨会话保留选择只会造成误删，一律清掉。筛选保留。 */
-    if (this.page === 'trash') this.page = null;
+    /* 面板框是固定画框，永远不该带着滚动位置开场：程序化滚动（scrollIntoView）
+       曾把整框往上推，顶栏被裁掉、底部留白，手机没有手势能滚回来。 */
+    this.popup.scrollTop = 0;
+    /* 关面板时停在内置子页（已移出/设置/统计/按书档案），下次打开还停在那儿会很奇怪——
+       每次打开都从队列开始。选择模式同理：跨会话保留选择只会造成误删，一律清掉。筛选保留。 */
+    if (this.page === 'trash' || this.page === 'settings' || this.page === 'stats' || this.page === 'books') {
+      this.page = null;
+    }
     this.selectMode = false;
     this.selected.clear();
     if (this.hostedInView) {
@@ -2021,8 +2027,22 @@ export class UIManager {
   private scrollSettingsTo(anchor: string, tries = 10): void {
     const groupName = anchor === 'ai' ? 'AI' : anchor;
     const seek = (left: number): void => {
-      const el = document.querySelector<HTMLElement>('.bzs-set-page .bzs-setgrp[data-group="' + groupName + '"]');
-      if (el) {
+      const root = this.entriesContainer;
+      const el = root?.querySelector<HTMLElement>('.bzs-set-page .bzs-setgrp[data-group="' + groupName + '"]');
+      if (el && root) {
+        const body = root.querySelector<HTMLElement>('.bzrv-page-body');
+        if (body) {
+          const top = settingsAnchorScrollTop(
+            el.getBoundingClientRect().top,
+            body.getBoundingClientRect().top,
+            body.scrollTop,
+            body.scrollHeight,
+            body.clientHeight,
+          );
+          /* 只滚页体：scrollIntoView 会连外层画框一起滚，顶栏会被裁掉（真机：去设置 AI）。 */
+          body.scrollTo({ top, behavior: 'smooth' });
+          return;
+        }
         el.scrollIntoView({ block: 'start', behavior: 'smooth' });
         return;
       }

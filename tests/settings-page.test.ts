@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { aboutBarHtml, foldHeadHtml, GROUP_IDS, GROUP_ORDER, groupSummary, orderGroups, pluginGroupHtml } from '../src/review/ui/settings-page-pure';
+import { aboutBarHtml, foldHeadHtml, GROUP_IDS, GROUP_ORDER, groupSummary, orderGroups, pluginGroupHtml, settingsAnchorScrollTop } from '../src/review/ui/settings-page-pure';
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8');
 
@@ -158,5 +158,31 @@ describe('复习设置页 · 折叠骨架与关于条', () => {
     expect(zh).toContain('条额度（笔记 + 划线合计）已用完');
     expect(zh).toContain('已有数据不会被删');
     expect(dlg).not.toContain('篇复习笔记已用完');
+  });
+
+  it('锚点滚动只算页体该滚的距离，且夹在可滚范围内', () => {
+    /* 去设置 AI：组头 500 / 页体顶 100 / 已滚 50 / 内容 1000 / 视口 400 */
+    expect(settingsAnchorScrollTop(500, 100, 50, 1000, 400)).toBe(450);
+    /* 组在页体上方：不滚过头 */
+    expect(settingsAnchorScrollTop(50, 100, 0, 1000, 400)).toBe(0);
+    /* 组太靠底：最多滚到底，不再借外层画框补 */
+    expect(settingsAnchorScrollTop(950, 100, 600, 1000, 400)).toBe(600);
+  });
+
+  it('手机设置行用类标记，不用 :has（失效会拖累整棵子树）', () => {
+    const css = read('src/review/ui/styles/settings-page.css');
+    const page = read('src/review/ui/settings-page.ts');
+    expect(page).toContain('markMobileSettingRows');
+    expect(css).toContain('bzrv-set-toggle');
+    expect(css).not.toContain(':has(');
+  });
+
+  it('面板画框用 clip 断掉祖先滚动链（hidden 只是不显示滚动条）', () => {
+    const css = read('src/review/styles.css');
+    /* 分两条写：旧内核不认 clip 时保留 hidden；lint 也不允许同一规则重复 overflow。 */
+    const hidden = css.match(/#bzrv-popup\.bzrv-panel-frame\s*\{[^}]*overflow:\s*hidden[^}]*\}/)?.[0] ?? '';
+    const clip = css.match(/#bzrv-popup\.bzrv-panel-frame\s*\{[^}]*overflow:\s*clip[^}]*\}/)?.[0] ?? '';
+    expect(hidden).toContain('overflow: hidden');
+    expect(clip).toContain('overflow: clip');
   });
 });
