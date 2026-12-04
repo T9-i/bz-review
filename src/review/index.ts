@@ -142,6 +142,8 @@ export interface CardRegenerateDraft {
    * 展开全文（不生成内容）同样走这条。
    */
   reused: boolean;
+  /** true = 没配 AI / 生成失败，退回卡上旧题面（按来源更新专用兜底） */
+  fallback?: boolean;
 }
 
 /**
@@ -211,6 +213,16 @@ export async function applyCardRegenerateDraft(entry: CardRegenerateDraft): Prom
 export interface CardWizardRegenOptions {
   /** 手动文字卡从创建面板改过正文：按新正文出题，确认后连正文一起写回 */
   textOverride?: string;
+  /**
+   * 按来源更新（2026-12-04）：笔记 / 书内划线改过之后重新制作这张卡。
+   * 直接进确认页，默认不还原旧空位；排期与复习历史不动。
+   */
+  update?: {
+    text: string;
+    /** 笔记选段才有字符范围；书内划线卡只更新正文，不写 sourceNote */
+    sourceNote?: { path: string; from: number; to: number };
+    restore?: { plain: string; spans: Array<{ start: number; end: number }> };
+  };
   /** 写回成功后的收尾（刷新队列/列表） */
   after?: () => void | Promise<void>;
 }
@@ -232,7 +244,7 @@ export function openCardWizardForRegen(
   const mode: WizardMode = (WIZARD_MODES as readonly string[]).includes(raw)
     ? (raw as WizardMode)
     : 'flashcard';
-  const text = opts.textOverride ?? card.text;
+  const text = opts.update?.text ?? opts.textOverride ?? card.text;
   let last: CardRegenerateDraft | null = null;
 
   openCardWizard(app, {
@@ -249,15 +261,62 @@ export function openCardWizardForRegen(
       backlink: card.backlink,
     }],
     forcePick: true,
+    update: opts.update,
     target: {
       mode,
       generate: async (next) => {
-        last = await generateCardRegenerateDraft(card.key, next, undefined, { textOverride: opts.textOverride });
-        return last ? { reused: last.reused, draft: last.draft } : null;
+        /* 按原文更新：不调模型、不预挖空，题面就是笔记里的新原文；
+           旧空位交给确认页上的按钮，用户点了才还原 */
+        if (opts.update && next === 'cloze') {
+          const seeded: CardRegenerateDraft = {
+            card,
+            mode: 'cloze',
+            draft: {
+              mode: 'cloze',
+              cloze: { text: opts.update.text, blanks: [], at: Date.now() },
+            },
+            reused: false,
+          };
+          last = seeded;
+          return { reused: false, draft: seeded.draft };
+        }
+        last = await generateCardRegenerateDraft(card.key, next, undefined, {
+          textOverride: opts.update?.text ?? opts.textOverride,
+        });
+        /* 没配 AI / 模型失败：按来源更新不能把用户直接甩出去。先拿卡上旧题面
+           进确认页，用户能改；改完仍按新原文写回。 */
+        if (!last && opts.update) {
+          if (next === 'flashcard' && card.qa?.q) {
+            last = {
+              card,
+              mode: 'flashcard',
+              draft: { mode: 'flashcard', qa: { ...card.qa, at: Date.now() } },
+              reused: false,
+              fallback: true,
+            };
+          } else if (next === 'quiz') {
+            const old = await getCardQuiz(card.key);
+            if (old?.length) {
+              last = {
+                card,
+                mode: 'quiz',
+                draft: { mode: 'quiz', questions: old },
+                reused: false,
+                fallback: true,
+              };
+            }
+          }
+        }
+        return last ? { reused: last.reused, draft: last.draft, fallback: last.fallback } : null;
       },
       apply: async (entry) => {
         if (!last) return false;
-        if (opts.textOverride != null && opts.textOverride !== card.text) {
+        if (opts.update) {
+          const patch: Partial<ReviewCard> = { text: opts.update.text };
+          if (opts.update.sourceNote) patch.sourceNote = opts.update.sourceNote;
+          const ok = await dm.updateCard(card.key, patch);
+          if (!ok) return false;
+        } else if (opts.textOverride != null && opts.textOverride !== card.text) {
           const ok = await dm.updateCard(card.key, { text: opts.textOverride });
           if (!ok) return false;
         }
@@ -487,6 +546,13 @@ export function ensureReview(app: App): void {
     },
   });
   uiManager = new UIManager(app, dataManager);
+  /* 老卡媒体迁移（2026-12-04）：把卡上还指向原图/原音频的路径换成复习目录里的
+     复制件。推迟到界面先出来再跑，复制大文件不挡首屏；失败只留日志，下次启动再试。 */
+  const dm = dataManager;
+  window.setTimeout(() => {
+    if (dataManager !== dm) return; // 插件已卸载 / 已重建，别拿旧实例写盘
+    void dm.adoptLegacyMedia().catch((e) => console.warn('[review] 媒体迁移失败', e));
+  }, 3000);
   // item 12：R 展示与调度排期同口径——UI 层权重源接拟合权重 currentW()（拟合重算后自动生效）
   uiManager.wSource = () => reviewApp.currentW();
   reviewWatcher = new ReviewWatcher(app, dataManager);
@@ -931,3 +997,4 @@ export function unloadReview(): void {
   reviewWatcher?.destroy();
   reviewWatcher = null;
 }
+

@@ -6,6 +6,7 @@
  */
 import type { ReviewItem } from './data';
 import { notice } from '../core/notice';
+import { mountIcons } from '../core/ui';
 import { esc, iconSpan } from '../core/ui/str';
 import { t } from '../i18n';
 import { cardModeLabel, cardModeMetaList } from './card-mode-meta';
@@ -45,10 +46,6 @@ function cnDayTime(d: Date | number | string | null | undefined): string {
   if (!Number.isFinite(ms)) return '—';
   const x = new Date(ms);
   return `${x.getMonth() + 1}月${x.getDate()}日 ${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`;
-}
-
-function timeOf(d: Date): string {
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 function addDays(base: Date, n: number, hour = 8): Date {
@@ -98,22 +95,35 @@ function frontOf(it: ReviewItem): string {
   );
 }
 
-function backOf(it: ReviewItem): string {
-  if (!it.card) return '';
-  return String(it.card.qa?.a ?? '').trim() || String(it.card.text ?? '').trim();
-}
-
 function modeIcon(mode: string): string {
   switch (mode) {
     case 'cloze':
-      return 'layout-template';
+      return 'text';
     case 'context':
-      return 'note';
+      return 'file-text';
     case 'quiz':
-      return 'check-circle';
+      return 'circle-check';
     default:
-      return 'book';
+      return 'copy';
   }
+}
+
+/** 当前卡面：挖空句用空位占位，不再把整句答案重复一遍。
+ *  宽度按答案字数落 2–6em 档；不写内联 style（硬约束：域内禁内联视觉）。 */
+function clozeFaceHtml(text: string, blanks: readonly string[]): string {
+  return esc(text).replace(/\{\{(\d+)\}\}/g, (_m, n) => {
+    const answer = String(blanks[Number(n) - 1] ?? '');
+    const len = Math.max(2, Math.min(6, Array.from(answer).length || 3));
+    return `<span class="bzrv-mgd-rg-blank is-w${len}"></span>`;
+  });
+}
+
+/** 候选卡里的挖空句：把 {{n}} 换成答案并标亮。 */
+function clozeDraftHtml(text: string, blanks: readonly string[]): string {
+  return esc(text).replace(/\{\{(\d+)\}\}/g, (_m, n) => {
+    const answer = String(blanks[Number(n) - 1] ?? '');
+    return `<mark class="bzrv-mgd-rg-mk">${esc(answer)}</mark>`;
+  });
 }
 
 function hintLineHtml(text: string, cls = ''): string {
@@ -141,77 +151,93 @@ export function openRegenerateDialog(opts: {
   const manual = !!card.manual;
   const due = dueInfo(it);
   const modes = cardModeMetaList().filter((m) => ['flashcard', 'cloze', 'context', 'quiz'].includes(m.value));
-  const modeCopy: Record<string, { label: string; hint: string }> = {
-    flashcard: { label: t('mgd.regen.mode.flashcard.label'), hint: t('mgd.regen.mode.flashcard.hint') },
-    cloze: { label: t('mgd.regen.mode.cloze.label'), hint: t('mgd.regen.mode.cloze.hint') },
-    context: { label: t('mgd.regen.mode.context.label'), hint: t('mgd.regen.mode.context.hint') },
-    quiz: { label: t('mgd.regen.mode.quiz.label'), hint: t('mgd.regen.mode.quiz.hint') },
+  const modeCopy: Record<string, { label: string }> = {
+    flashcard: { label: t('mgd.regen.mode.flashcard.label') },
+    cloze: { label: t('mgd.regen.mode.cloze.label') },
+    context: { label: t('mgd.regen.mode.context.label') },
+    quiz: { label: t('mgd.regen.mode.quiz.label') },
   };
+  const modeLabelOf = (value: import('./card-mode').CardMode): string => modeCopy[value]?.label ?? cardModeLabel(value);
   const modeCards = modes
-    .map(
-      (m) => `
-      <button class="bzrv-mgd-opt${m.value === modeSeed ? ' is-on' : ''}" data-mgd-mode="${esc(m.value)}" type="button">
-        ${iconSpan(modeIcon(m.value))}
-        ${m.value === current ? `<span class="bzrv-mgd-tagnow">${t('mgd.regen.currentTag')}</span>` : ''}
-        <span class="bzrv-mgd-opt-t">${esc(modeCopy[m.value]?.label ?? m.label)}</span>
-        <span class="bzrv-mgd-opt-d">${esc(modeCopy[m.value]?.hint ?? m.hint)}</span>
-      </button>`,
-    )
+    .map((m) => {
+      const on = m.value === modeSeed;
+      const isCurrent = m.value === current;
+      return `
+      <button class="bzrv-mgd-rg-mode${on ? ' is-on' : ''}${isCurrent ? ' is-current' : ''}" data-mgd-mode="${esc(m.value)}" type="button" aria-pressed="${on}">
+        <span class="bzrv-mgd-rg-modeic">${iconSpan(modeIcon(m.value))}</span>
+        <span class="bzrv-mgd-rg-modename">${esc(modeLabelOf(m.value))}</span>
+        ${isCurrent ? `<span class="bzrv-mgd-rg-now">${t('mgd.regen.currentTag')}</span>` : ''}
+        <span class="bzrv-mgd-rg-tick">${iconSpan('check')}</span>
+      </button>`;
+    })
     .join('');
 
+  /* 当前卡面：挖空卡按 cloze.text 的空位渲染，其他方式只摆题面，不再重复答案。 */
+  const cloze = card.mode === 'cloze' ? card.cloze : undefined;
+  const blankCount = cloze?.blanks?.length ?? 0;
+  const faceMeta = cloze
+    ? `${modeLabelOf('cloze')} · ${t('mgd.regen.meta.blanks', { n: blankCount })}`
+    : modeLabelOf(card.mode ?? 'flashcard');
+  const faceDate = due.date || cnDay(Date.now());
+  const faceHtml = cloze?.text ? clozeFaceHtml(cloze.text, cloze.blanks ?? []) : esc(frontOf(it));
+  const where = itemWhere(it);
+
   const body = `
-    <div class="bzrv-mgd-steps" data-mgd-steps>
-      <span class="bzrv-mgd-step is-on" data-step="setup"><i>1</i>${t('mgd.regen.step1')}</span>
-      <span class="bzrv-mgd-step is-on" data-step="setup"><i>2</i>${t('mgd.regen.step2')}</span>
-      <span class="bzrv-mgd-step" data-step="cand"><i>3</i>${t('mgd.regen.step3')}</span>
-      <span class="bzrv-mgd-sp"></span>
-      <span class="bzrv-mgd-hintline" data-mgd-regen-state>${t('mgd.regen.candCount', { n: 2 })}</span>
-    </div>
     <div data-mgd-regen-pane="setup">
-      ${manual ? `<div class="bzrv-mgd-callout">${iconSpan('pencil')}<span><b>${t('mgd.regen.manualTitle')}</b>${t('mgd.regen.manualBody')}</span></div>` : ''}
-      <div class="bzrv-mgd-cols">
-        <div>
-          <div class="bzrv-mgd-h3"><span>${t('mgd.regen.modeTitle')}</span><span class="bzrv-mgd-sp"></span><span class="bzrv-mgd-cnt">${t('mgd.regen.currentIs', { mode: cardModeLabel(current) })}</span></div>
-          <div class="bzrv-mgd-opts" data-mgd-modes>${modeCards}</div>
-          <div class="bzrv-mgd-field">
-            <label>${t('mgd.regen.ask')}</label>
-            <textarea class="bzrv-mgd-area" data-mgd-regen-ask rows="3" placeholder="${esc(t('mgd.regen.askPh'))}"></textarea>
-            <div class="bzrv-mgd-suggest">
-              <button class="bzrv-mgd-sg" type="button" data-fill="${esc(t('mgd.regen.qShortFill'))}">${t('mgd.regen.qShort')}</button>
-              <button class="bzrv-mgd-sg" type="button" data-fill="${esc(t('mgd.regen.qTermsFill'))}">${t('mgd.regen.qTerms')}</button>
-              <button class="bzrv-mgd-sg" type="button" data-fill="${esc(t('mgd.regen.qExampleFill'))}">${t('mgd.regen.qExample')}</button>
-              <button class="bzrv-mgd-sg" type="button" data-fill="${esc(t('mgd.regen.qCloseFill'))}">${t('mgd.regen.qClose')}</button>
-            </div>
+    <div class="bzrv-mgd-rg-cols">
+      <div class="bzrv-mgd-rg-col">
+        <div class="bzrv-mgd-rg-sechead"><span class="bzrv-mgd-rg-label">${t('mgd.regen.modeTitle')}</span></div>
+        <div class="bzrv-mgd-rg-modes" data-mgd-modes>${modeCards}</div>
+        <div class="bzrv-mgd-rg-field">
+          <div class="bzrv-mgd-rg-sechead">
+            <span class="bzrv-mgd-rg-fhead">
+              <label class="bzrv-mgd-rg-label" for="bzrv-mgd-regen-ask">${t('mgd.regen.ask')}</label>
+              <span class="bzrv-mgd-rg-opt">${t('mgd.regen.optional')}</span>
+            </span>
+          </div>
+          <textarea id="bzrv-mgd-regen-ask" class="bzrv-mgd-rg-area" data-mgd-regen-ask rows="3" placeholder="${esc(t('mgd.regen.askPh'))}"></textarea>
+          <div class="bzrv-mgd-rg-chips">
+            <button class="bzrv-mgd-rg-chip" type="button" data-fill="${esc(t('mgd.regen.qShortFill'))}">${t('mgd.regen.qShort')}</button>
+            <button class="bzrv-mgd-rg-chip" type="button" data-fill="${esc(t('mgd.regen.qTermsFill'))}">${t('mgd.regen.qTerms')}</button>
+            <button class="bzrv-mgd-rg-chip" type="button" data-fill="${esc(t('mgd.regen.qExampleFill'))}">${t('mgd.regen.qExample')}</button>
+            <button class="bzrv-mgd-rg-chip" type="button" data-fill="${esc(t('mgd.regen.qCloseFill'))}">${t('mgd.regen.qClose')}</button>
           </div>
         </div>
-        <div>
-          <div class="bzrv-mgd-h3"><span>${t('mgd.regen.currentCard')}</span><span class="bzrv-mgd-sp"></span><span class="bzrv-mgd-cnt">${esc(card.qa?.at ? timeOf(new Date(card.qa.at)) : due.text)}</span></div>
-          <div class="bzrv-mgd-prev">
-            <div class="bzrv-mgd-quote is-small">${esc(frontOf(it))}</div>
-            <div class="bzrv-mgd-answer">${esc(backOf(it) || t('drawer.noAnswer'))}</div>
-            <div class="bzrv-mgd-meta">${esc(itemMode(it))}${card.manual ? ` · ${t('mgd.regen.manualTag', { date: cnDay(card.qa?.at ?? Date.now()) })}` : ''}</div>
+      </div>
+      <div class="bzrv-mgd-rg-col">
+        <div class="bzrv-mgd-rg-sechead">
+          <span class="bzrv-mgd-rg-label">${t('mgd.regen.currentCard')}</span>
+          <span class="bzrv-mgd-rg-meta">${esc(faceDate)}</span>
+        </div>
+        <article class="bzrv-mgd-rg-prev">
+          <div class="bzrv-mgd-rg-cardtext">${faceHtml}</div>
+          <div class="bzrv-mgd-rg-cardfoot">
+            <span>${esc(faceMeta)}</span>
+            <span class="bzrv-mgd-rg-src">${esc(where)}</span>
           </div>
-          <div class="bzrv-mgd-field">
-            <label>${t('mgd.regen.count')}</label>
-            <div class="bzrv-mgd-numseg" data-mgd-count>
-              <button class="is-on" type="button" data-n="2">2</button><button type="button" data-n="3">3</button>
-            </div>
+        </article>
+        <div class="bzrv-mgd-rg-side">
+          <span class="bzrv-mgd-rg-label">${t('mgd.regen.count')}</span>
+          <div class="bzrv-mgd-rg-numseg" data-mgd-count>
+            <button class="is-on" type="button" data-n="2" aria-pressed="true">2</button><button type="button" data-n="3" aria-pressed="false">3</button>
           </div>
-          <div class="bzrv-mgd-rowline">
-            <span>${t('mgd.regen.overwrite')}</span><span class="bzrv-mgd-sp"></span>
-            <label class="bzrv-mgd-switch"><input type="checkbox" data-mgd-overwrite><i></i></label>
-          </div>
-          ${hintLineHtml(t('mgd.regen.overwriteHint'))}
+        </div>
+        <div class="bzrv-mgd-rg-side bzrv-mgd-rg-switchrow">
+          <span class="bzrv-mgd-rg-label">${t('mgd.regen.overwrite')}</span>
+          <label class="bzrv-mgd-rg-switch"><span class="bzrv-sr-only">${t('mgd.regen.overwrite')}</span><input type="checkbox" data-mgd-overwrite><i></i></label>
         </div>
       </div>
     </div>
+    </div>
     <div data-mgd-regen-pane="cand" hidden></div>`;
 
+  let closed = false;
   const dlg = openRichDialog({
-    kicker: t('mgd.regen.kick'),
+    kicker: '',
     title: t('mgd.regen.title'),
-    sub: `${itemWhere(it)}｜${it.name} · ${itemMode(it)}`,
     size: 'default',
+    variant: 'regen',
+    closeIcon: true,
     bodyHtml: body,
     hint: t('mgd.regen.genHint'),
     actions: [
@@ -223,6 +249,9 @@ export function openRegenerateDialog(opts: {
         onClick: () => void generate(),
       },
     ],
+    onClose: () => {
+      closed = true;
+    },
   });
 
   const ask = dlg.body.querySelector<HTMLTextAreaElement>('[data-mgd-regen-ask]')!;
@@ -235,12 +264,34 @@ export function openRegenerateDialog(opts: {
       selectOne(dlg.body, '[data-mgd-mode]', btn);
     });
   });
+
+  const chipParts = (): string[] =>
+    ask.value.trim()
+      ? ask.value
+          .split(/[；;]\s*/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+  const syncChips = (): void => {
+    const parts = chipParts();
+    dlg.body.querySelectorAll<HTMLElement>('[data-fill]').forEach((btn) => {
+      btn.classList.toggle('is-on', parts.includes(btn.dataset.fill ?? ''));
+    });
+  };
   dlg.body.querySelectorAll<HTMLElement>('[data-fill]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      ask.value = btn.dataset.fill ?? '';
+      const text = btn.dataset.fill ?? '';
+      const parts = chipParts();
+      const index = parts.indexOf(text);
+      if (index >= 0) parts.splice(index, 1);
+      else parts.push(text);
+      ask.value = parts.join('；');
+      syncChips();
       ask.focus();
     });
   });
+  ask.addEventListener('input', syncChips);
+
   dlg.body.querySelectorAll<HTMLElement>('[data-mgd-count] button').forEach((btn) => {
     btn.addEventListener('click', () => {
       count = Number(btn.dataset.n) || 2;
@@ -249,10 +300,10 @@ export function openRegenerateDialog(opts: {
         { label: t('common.cancel'), kind: 'ghost', onClick: () => dlg.close() },
         { label: t('mgd.regen.generate', { n: count }), kind: 'primary', icon: 'sparkles', onClick: () => void generate() },
       ]);
-      const state = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-state]');
-      if (state) state.textContent = t('mgd.regen.candCount', { n: count });
     });
   });
+
+  type RegenEntry = NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>;
 
   async function generate(): Promise<void> {
     const overwrite = !!dlg.body.querySelector<HTMLInputElement>('[data-mgd-overwrite]')?.checked;
@@ -261,15 +312,16 @@ export function openRegenerateDialog(opts: {
       return;
     }
     const extra = ask.value.trim();
-    const state = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-state]');
-    if (state) state.textContent = t('mgd.regen.busy', { n: count });
-    dlg.setHint(t('mgd.regen.busyHint'), 'warn');
-    dlg.setActions([{ label: t('common.cancel'), kind: 'ghost', onClick: () => dlg.close() }]);
+    dlg.setActions([
+      { label: t('common.cancel'), kind: 'ghost', onClick: () => dlg.close() },
+      { label: t('mgd.regen.generating'), kind: 'primary', loading: true, onClick: () => undefined },
+    ]);
 
     const { generateCardRegenerateDraft } = await import('./index');
-    const got: { entry: NonNullable<Awaited<ReturnType<typeof generateCardRegenerateDraft>>> }[] = [];
+    const got: { entry: RegenEntry }[] = [];
     for (let i = 0; i < count; i++) {
       const entry = await generateCardRegenerateDraft(it.filePath, mode, undefined, { requirements: extra });
+      if (closed) return;
       if (!entry) break;
       if (got.some((g) => JSON.stringify(g.entry.draft) === JSON.stringify(entry.draft))) continue;
       got.push({ entry });
@@ -292,58 +344,72 @@ export function openRegenerateDialog(opts: {
     renderCandidates(got.map((g) => g.entry));
   }
 
-  function draftHtml(entry: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>): string {
+  function candidateMeta(entry: RegenEntry): string {
     const d = entry.draft as unknown as Record<string, unknown>;
-    if (d.qa && typeof d.qa === 'object') {
-      const qa = d.qa as { q?: string; a?: string };
-      return `<p><b>${esc(qa.q ?? '')}</b><br>${esc(qa.a ?? '')}</p>`;
-    }
+    if (entry.mode === 'context') return t('mgd.regen.meta.context');
     if (d.cloze && typeof d.cloze === 'object') {
-      const c = d.cloze as { text?: string };
-      const text = esc(c.text ?? '').replace(/\{\{(\d+)\}\}/g, '<span class="bzrv-mgd-mark new">[$1]</span>');
-      return `<p>${text}</p>`;
+      const c = d.cloze as { blanks?: string[] };
+      return t('mgd.regen.meta.blanks', { n: c.blanks?.length ?? 0 });
     }
     if (Array.isArray(d.questions)) {
-      const first = d.questions[0] as { question?: string } | undefined;
-      return `<p><b>${esc(first?.question ?? '')}</b><br>${esc(t('mgd.regen.quizMore', { n: d.questions.length }))}</p>`;
+      const first = d.questions[0] as { options?: string[] } | undefined;
+      return t('mgd.regen.meta.quiz', { n: first?.options?.length ?? 4 });
     }
-    return `<p>${esc(frontOf(it))}</p>`;
+    if (d.qa && typeof d.qa === 'object') return t('mgd.regen.meta.qa');
+    return modeLabelOf(entry.mode);
   }
 
-  function renderCandidates(entries: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>[]): void {
+  function candidateBody(entry: RegenEntry): string {
+    const d = entry.draft as unknown as Record<string, unknown>;
+    if (d.cloze && typeof d.cloze === 'object') {
+      const c = d.cloze as { text?: string; blanks?: string[] };
+      return `<span class="bzrv-mgd-rg-candtext">${clozeDraftHtml(c.text ?? '', c.blanks ?? [])}</span>`;
+    }
+    if (d.qa && typeof d.qa === 'object') {
+      const qa = d.qa as { q?: string; a?: string };
+      return `<span class="bzrv-mgd-rg-qaline"><span class="bzrv-mgd-rg-qalabel">${t('mgd.regen.qLabel')}</span><span class="bzrv-mgd-rg-qtext">${esc(qa.q ?? '')}</span></span>
+        <span class="bzrv-mgd-rg-qaline"><span class="bzrv-mgd-rg-qalabel">${t('mgd.regen.aLabel')}</span><span class="bzrv-mgd-rg-atext">${esc(qa.a ?? '')}</span></span>`;
+    }
+    if (Array.isArray(d.questions)) {
+      const first = d.questions[0] as { question?: string; options?: string[] } | undefined;
+      const options = Array.isArray(first?.options) ? first.options : [];
+      return `<span class="bzrv-mgd-rg-quizq">${esc(first?.question ?? '')}</span>
+        <span class="bzrv-mgd-rg-choices">${options
+          .map((opt, i) => `<span class="bzrv-mgd-rg-choice"><i>${String.fromCharCode(65 + i)}</i><span>${esc(opt)}</span></span>`)
+          .join('')}</span>`;
+    }
+    return `<span class="bzrv-mgd-rg-candtext">${esc(frontOf(it))}</span>`;
+  }
+
+  function renderCandidates(entries: RegenEntry[]): void {
     const setup = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-pane="setup"]')!;
     const pane = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-pane="cand"]')!;
+    dlg.root.querySelector<HTMLElement>('.bzrv-mgd-dlg')?.classList.add('is-compare');
     setup.hidden = true;
     pane.hidden = false;
     const letters = 'ABCDEF';
+    dlg.setTitle(t('mgd.regen.pickTitle'));
+    dlg.setHint('');
     setMarkup(pane, `
-      <div class="bzrv-mgd-callout">${iconSpan('info')}<span>${t('mgd.regen.candLead', { n: entries.length })}</span></div>
-      <div class="bzrv-mgd-h3"><span>${t('mgd.regen.currentVersion')}</span><span class="bzrv-mgd-sp"></span><span class="bzrv-mgd-cnt">${esc(due.text)}</span></div>
-      <div class="bzrv-mgd-prev" style="margin-bottom:9px">
-        <div class="bzrv-mgd-quote is-small">${esc(frontOf(it))}</div>
-        <div class="bzrv-mgd-meta">${esc(t('mgd.regen.answerPrefix', { text: backOf(it) || t('drawer.noAnswer') }))}</div>
-      </div>
-      <div class="bzrv-mgd-h3"><span>${t('mgd.regen.newCandidates')}</span><span class="bzrv-mgd-sp"></span><span class="bzrv-mgd-cnt">${t('mgd.regen.pickHint')}</span></div>
-      <div class="bzrv-mgd-candgrid">
+      <div class="bzrv-mgd-rg-candgrid is-n${Math.min(entries.length, 3)}">
         ${entries
           .map((entry, i) => {
-            const why = ask.value.trim() || t('mgd.regen.defaultWhy');
-            return `<button class="bzrv-mgd-cand${i === 0 ? ' is-on' : ''}" type="button" data-mgd-cand="${i}">
-              <span class="bzrv-mgd-cand-h"><b>${t('mgd.regen.candN', { n: letters[i] ?? String(i + 1) })}</b><span>${esc(why)}</span><span class="bzrv-mgd-pick">${iconSpan('check')}</span></span>
-              ${draftHtml(entry)}
+            const on = i === 0;
+            return `<button class="bzrv-mgd-rg-cand${on ? ' is-on' : ''}" type="button" data-mgd-cand="${i}" aria-pressed="${on}">
+              <span class="bzrv-mgd-rg-candtop"><span class="bzrv-mgd-rg-candid">${letters[i] ?? String(i + 1)}</span><span class="bzrv-mgd-rg-candmeta">${esc(candidateMeta(entry))}</span></span>
+              <span class="bzrv-mgd-rg-candbody">${candidateBody(entry)}</span>
+              <span class="bzrv-mgd-rg-pick">${iconSpan('check')}</span>
             </button>`;
           })
           .join('')}
-      </div>
-      ${hintLineHtml(t('mgd.regen.candNote'), 'is-top')}`);
+      </div>`);
+    mountIcons(pane);
 
     let picked = 0;
     const foot = (): void => {
-      dlg.setHint(t('mgd.regen.picked', { n: letters[picked] ?? String(picked + 1) }));
       dlg.setActions([
         { label: t('mgd.regen.backEdit'), kind: 'ghost', onClick: () => renderSetup() },
-        { label: t('mgd.regen.again'), icon: 'rotate-cw', onClick: () => void generate() },
-        { label: t('mgd.regen.use'), kind: 'primary', onClick: () => use(entries[picked], entries) },
+        { label: t('mgd.regen.use', { n: letters[picked] ?? String(picked + 1) }), kind: 'primary', onClick: () => void commit(entries[picked], letters[picked] ?? String(picked + 1)) },
       ]);
     };
     pane.querySelectorAll<HTMLElement>('[data-mgd-cand]').forEach((btn) => {
@@ -354,52 +420,28 @@ export function openRegenerateDialog(opts: {
       });
     });
     foot();
-    dlg.body.querySelector('.bzrv-mgd-step[data-step="cand"]')?.classList.add('is-on');
-    dlg.body.querySelector('.bzrv-mgd-step[data-step="cand"]')?.classList.remove('is-done');
-    const state = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-state]');
-    if (state) state.textContent = t('mgd.regen.doneState', { n: entries.length });
 
     function renderSetup(): void {
+      dlg.root.querySelector<HTMLElement>('.bzrv-mgd-dlg')?.classList.remove('is-compare');
       setup.hidden = false;
       pane.hidden = true;
+      dlg.setTitle(t('mgd.regen.title'));
       dlg.setHint(t('mgd.regen.genHint'));
       dlg.setActions([
         { label: t('common.cancel'), kind: 'ghost', onClick: () => dlg.close() },
         { label: t('mgd.regen.generate', { n: count }), kind: 'primary', icon: 'sparkles', onClick: () => void generate() },
       ]);
-      if (state) state.textContent = t('mgd.regen.candCount', { n: count });
     }
   }
 
-  function use(
-    entry: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>,
-    entries: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>[],
-  ): void {
-    const pane = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-pane="cand"]')!;
-    setMarkup(pane, `
-      <div class="bzrv-mgd-callout">${iconSpan('info')}<span>${t('mgd.regen.confirmLead')}</span></div>
-      <div class="bzrv-mgd-h3"><span>${t('mgd.regen.confirmNew')}</span><span class="bzrv-mgd-sp"></span><span class="bzrv-mgd-cnt">${t('mgd.regen.confirmHint')}</span></div>
-      <div class="bzrv-mgd-prev">${draftHtml(entry)}</div>
-      ${hintLineHtml(t('mgd.regen.confirmNote'), 'is-top')}`);
-    dlg.setHint(t('mgd.regen.confirmHint'));
-    dlg.setActions([
-      { label: t('mgd.regen.backCand'), kind: 'ghost', onClick: () => renderCandidates(entries) },
-      { label: t('mgd.regen.confirmUse'), kind: 'primary', onClick: () => void commit(entry) },
-    ]);
-  }
-
-  async function commit(
-    entry: NonNullable<Awaited<ReturnType<typeof import('./index').generateCardRegenerateDraft>>>,
-  ): Promise<void> {
+  async function commit(entry: RegenEntry, letter: string): Promise<void> {
+    dlg.setActions([{ label: t('mgd.regen.use', { n: letter }), kind: 'primary', loading: true, onClick: () => undefined }]);
     const { applyCardRegenerateDraft } = await import('./index');
     const ok = await applyCardRegenerateDraft(entry);
-    notice(ok ? t('mgd.regen.applied') : t('mgd.regen.failed'), ok ? 'success' : 'warning');
+    notice(ok ? t('mgd.regen.applied', { n: letter }) : t('mgd.regen.failed'), ok ? 'success' : 'warning');
     dlg.close();
     if (ok) await opts.onCommitted();
   }
-
-  const state0 = dlg.body.querySelector<HTMLElement>('[data-mgd-regen-state]');
-  if (state0) state0.textContent = t('mgd.regen.candCount', { n: count });
 }
 
 /* ================================================================== s6 */
@@ -407,7 +449,7 @@ export function openRegenerateDialog(opts: {
 export function openReverseDialog(opts: {
   item: ReviewItem;
   items: readonly ReviewItem[];
-  onCreate: () => Promise<{ ok: boolean; message: string }>;
+  onCreate: (opts: { ai: boolean }) => Promise<{ ok: boolean; message: string }>;
   onEditNew: (revKey: string) => void;
   onDone: (ok: boolean) => void | Promise<void>;
 }): void {
@@ -445,6 +487,7 @@ export function openReverseDialog(opts: {
         <div class="bzrv-mgd-fact">${iconSpan('check')}<span><b>${t('mgd.rev.fact2')}</b>${t('mgd.rev.fact2b')}</span></div>
         <div class="bzrv-mgd-fact">${iconSpan('check')}<span><b>${t('mgd.rev.fact3')}</b>${t('mgd.rev.fact3b')}</span></div>
       </div>
+      <label class="bzrv-mgd-frow is-flat"><input type="checkbox" data-mgd-rev-ai><span>${t('mgd.rev.ai')}</span><span class="bzrv-mgd-why">${t('mgd.rev.aiWhy')}</span></label>
       <label class="bzrv-mgd-frow is-flat"><input type="checkbox" data-mgd-rev-edit><span>${t('mgd.rev.editAfter')}</span><span class="bzrv-mgd-why">${t('mgd.rev.optional')}</span></label>
       ${quotaHtml}
       <div class="bzrv-mgd-callout">${iconSpan('info')}<span>${t('mgd.rev.boundary')}</span></div>`,
@@ -457,8 +500,9 @@ export function openReverseDialog(opts: {
         icon: 'arrow-left-right',
         onClick: () => {
           void (async () => {
-            dlg.setHint(t('mgd.rev.creating'), 'warn');
-            const res = await opts.onCreate();
+            const ai = !!dlg.body.querySelector<HTMLInputElement>('[data-mgd-rev-ai]')?.checked;
+            dlg.setHint(ai ? t('mgd.rev.aiCreating') : t('mgd.rev.creating'), 'warn');
+            const res = await opts.onCreate({ ai });
             notice(res.message, res.ok ? 'success' : 'warning');
             if (!res.ok) {
               dlg.setHint(res.message, 'warn');

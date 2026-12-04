@@ -89,12 +89,16 @@ export function openCreateCardPanel(
   app: App,
   host: CreatePanelHost,
   edit?: ReviewCard,
-  opts: { intent?: 'edit' | 'regen' } = {},
+  opts: { intent?: 'edit' | 'regen'; sourceUpdate?: boolean } = {},
 ): void {
   const regen = !!edit && opts.intent === 'regen';
+  const sourceUpdate = !!edit && opts.sourceUpdate === true;
   /* 编辑：卡型跟着卡走，认不出来的一律按文字卡——绝不能用「上次新建用的卡型」，
      否则编辑一张划线卡会被塞进媒体/遮挡面板。 */
   const editKind = edit ? (createKindOfCard(edit) ?? 'text') : null;
+  const oldRegions: OcclusionRegion[] = edit?.occlusion?.regions
+    ? edit.occlusion.regions.map((r) => ({ ...r }))
+    : [];
   const state = {
     kind: editKind ?? createKindOf(app.loadLocalStorage(CREATE_KIND_STORAGE_KEY)),
     images: edit?.media?.images ? [...edit.media.images] : [],
@@ -102,11 +106,22 @@ export function openCreateCardPanel(
     front: edit?.frontHint ?? '',
     back: edit?.text ?? '',
     image: edit?.occlusion?.image ?? '',
-    regions: edit?.occlusion?.regions
-      ? edit.occlusion.regions.map((r) => ({ ...r }))
-      : [] as OcclusionRegion[],
+    /* 按来源更新遮挡卡：旧遮挡默认清空，由用户重画或点「还原原遮挡」 */
+    regions: (sourceUpdate ? [] : oldRegions).map((r) => ({ ...r })) as OcclusionRegion[],
   };
-  const editStartKind = edit ? state.kind : null;
+  /* 关闭闸的比照基准：编辑/按来源更新都以「打开那一刻」的内容为准。
+     按来源更新会故意清空旧遮挡，不能拿原卡的 regions 当基准，否则一开窗就被当成改过。 */
+  const initial = {
+    kind: state.kind,
+    images: JSON.stringify(state.images),
+    audio: state.audio,
+    front: state.front,
+    back: state.back,
+    image: state.image,
+    regions: JSON.stringify(state.regions),
+    text: edit?.text ?? '',
+    comment: String(edit?.comment ?? ''),
+  };
 
   const body = createDiv({ cls: 'bzrv-create' });
   /** 触屏上「滑动看图」和「拖动画框」会抢同一个手势：默认浏览，显式切画框才画 */
@@ -215,6 +230,17 @@ export function openCreateCardPanel(
   const addRegionBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn' });
   addRegionBtn.type = 'button';
   addRegionBtn.createSpan({ text: t('create.occl.add') });
+  /* 按来源更新：旧遮挡默认清空，这颗按钮把原来的位置整组找回来 */
+  const restoreOcclBtn = occlTop.createEl('button', { cls: 'bzrv-create-filebtn bzrv-create-restoreoccl' });
+  restoreOcclBtn.type = 'button';
+  restoreOcclBtn.createSpan({ text: t('upd.restoreOccl', { n: oldRegions.length }) });
+  restoreOcclBtn.hidden = !sourceUpdate || !oldRegions.length;
+  restoreOcclBtn.addEventListener('click', () => {
+    if (!oldRegions.length) return;
+    state.regions = oldRegions.map((r) => ({ ...r }));
+    paintRegions();
+    paintRegList();
+  });
   const modePick = occlTop.createDiv({ cls: 'bzrv-create-modepick' });
   modePick.setAttribute('role', 'group');
   modePick.createSpan({ cls: 'bzrv-sr-only', text: t('create.occl.mode') });
@@ -620,18 +646,15 @@ export function openCreateCardPanel(
       不能因为带 edit 就把未保存的修改直接丢掉（2026-12-04：机制要覆盖所有 Review 输入窗口）。 */
   const hasDraft = (): boolean => {
     if (edit) {
-      if (state.kind !== editStartKind) return true;
-      if (state.kind === 'media') {
-        return JSON.stringify(state.images) !== JSON.stringify(edit.media?.images ?? [])
-          || state.audio !== (edit.media?.audio ?? '')
-          || state.front !== (edit.frontHint ?? '')
-          || state.back !== (edit.text ?? '');
-      }
-      if (state.kind === 'occl') {
-        return state.image !== (edit.occlusion?.image ?? '')
-          || JSON.stringify(state.regions) !== JSON.stringify(edit.occlusion?.regions ?? []);
-      }
-      return area.value !== (edit.text ?? '') || (commentInput?.value ?? '') !== (edit.comment ?? '');
+      return state.kind !== initial.kind
+        || JSON.stringify(state.images) !== initial.images
+        || state.audio !== initial.audio
+        || state.front !== initial.front
+        || state.back !== initial.back
+        || state.image !== initial.image
+        || JSON.stringify(state.regions) !== initial.regions
+        || area.value !== initial.text
+        || (commentInput?.value ?? '') !== initial.comment;
     }
     if (state.kind === 'media') {
       return !!(state.images.length || state.audio || state.front.trim() || state.back.trim());
@@ -640,7 +663,7 @@ export function openCreateCardPanel(
     return !!area.value.trim();
   };
   const modal = uiModal({
-    title: edit ? t('create.editTitle') : t('add.createCard'),
+    title: sourceUpdate ? t('upd.title') : edit ? t('create.editTitle') : t('add.createCard'),
     head: true,
     content: body,
     size: 'lg',
