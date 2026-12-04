@@ -106,6 +106,7 @@ export function openCreateCardPanel(
       ? edit.occlusion.regions.map((r) => ({ ...r }))
       : [] as OcclusionRegion[],
   };
+  const editStartKind = edit ? state.kind : null;
 
   const body = createDiv({ cls: 'bzrv-create' });
   /** 触屏上「滑动看图」和「拖动画框」会抢同一个手势：默认浏览，显式切画框才画 */
@@ -615,9 +616,23 @@ export function openCreateCardPanel(
   }
 
   /* ── 弹窗与底部 ── */
-  /** 关窗前的内容检测：新建时只要动过任何一栏就二次确认；编辑原卡不拦（没改动可关） */
+  /** 关窗前的内容检测：新建时只要动过任何一栏就二次确认；编辑原卡也按「是否改过」判断，
+      不能因为带 edit 就把未保存的修改直接丢掉（2026-12-04：机制要覆盖所有 Review 输入窗口）。 */
   const hasDraft = (): boolean => {
-    if (edit) return false;
+    if (edit) {
+      if (state.kind !== editStartKind) return true;
+      if (state.kind === 'media') {
+        return JSON.stringify(state.images) !== JSON.stringify(edit.media?.images ?? [])
+          || state.audio !== (edit.media?.audio ?? '')
+          || state.front !== (edit.frontHint ?? '')
+          || state.back !== (edit.text ?? '');
+      }
+      if (state.kind === 'occl') {
+        return state.image !== (edit.occlusion?.image ?? '')
+          || JSON.stringify(state.regions) !== JSON.stringify(edit.occlusion?.regions ?? []);
+      }
+      return area.value !== (edit.text ?? '') || (commentInput?.value ?? '') !== (edit.comment ?? '');
+    }
     if (state.kind === 'media') {
       return !!(state.images.length || state.audio || state.front.trim() || state.back.trim());
     }
