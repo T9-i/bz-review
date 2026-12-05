@@ -7084,7 +7084,10 @@ body.is-mobile .bzrv-cs-rate-key:is([data-bzrv], [data-bzrv] *) { display: none;
   .bzrv-cs-rate .bzrv-btn:is([data-bzrv], [data-bzrv] *) { min-width: 0; }
   /* 评分条钉在舞台底部（拇指区）：卡片短时不再悬在半屏，长卡仍随内容滚动。 */
   .bzrv-cs-foot:is([data-bzrv], [data-bzrv] *) { margin-top: auto; padding-bottom: 4px; }
-  body.is-mobile .bzrv-cs .bzrv-cs-exit:is([data-bzrv], [data-bzrv] *) { min-width: 48px; border-radius: 7px; }
+  body.is-mobile .bzrv-cs .bzrv-cs-exit:is([data-bzrv], [data-bzrv] *) {
+    height: 26px; min-height: 26px; min-width: 48px;
+    padding: 0 10px; font-size: 13px; line-height: 1.35; border-radius: 7px;
+  }
   .bzrv-cs-tab:is([data-bzrv], [data-bzrv] *) { padding: 7px 12px; }
 }
 

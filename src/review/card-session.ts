@@ -767,7 +767,6 @@ export class CardSession {
     }
     this.lastIndex = this.index;
 
-    const compactExit = document.body.classList.contains('is-mobile');
     const tabs = buckets
       .map(
         (b) =>
@@ -809,7 +808,7 @@ export class CardSession {
               : `<span class="bzrv-cs-src">${esc(sourceOf(item))}</span>`
           }
           <span class="bzrv-cs-stage-label">${esc(stageNum(item))}</span>
-          <button type="button" class="bzrv-btn bzrv-cs-exit" data-act="exit"${compactExit ? ' style="height:26px;min-height:26px;min-width:48px;padding:0 10px;font-size:13px;line-height:1.35;border-radius:7px"' : ''}><span class="bzrv-sr-only">${t('cs.exitSr')}</span>${t('cs.exit')}</button>
+          <button type="button" class="bzrv-btn bzrv-cs-exit" data-act="exit"><span class="bzrv-sr-only">${t('cs.exitSr')}</span>${t('cs.exit')}</button>
         </div>
         <div class="bzrv-cs-tabs">${tabs}</div>
         <div class="bzrv-cs-grid">
