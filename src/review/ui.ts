@@ -1220,7 +1220,7 @@ export class UIManager {
     });
     q?.addEventListener('input', (e) => {
       /* isComposing 在部分输入法里比 composition 事件更早/更晚，两个判据都认 */
-      if (composing || (e instanceof InputEvent && e.isComposing)) {
+      if (composing || ('isComposing' in e && e.isComposing === true)) {
         this.mgrFilter.query = q.value;
         return;
       }
