@@ -1,7 +1,7 @@
 {
   "id": "bz-review",
   "name": "bz Review",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "minAppVersion": "1.8.7",
   "description": "AI builds and tidies your review cards so you focus on reading. FSRS-7 schedules by stability, adapts to your history: fewer reviews, stronger memory.",
   "author": "叫我包仔",
