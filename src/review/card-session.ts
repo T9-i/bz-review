@@ -174,8 +174,6 @@ export interface CardSessionOpts {
    * 整张卡锁死（抽认卡的提示面踩过同一个坑）。
    */
   ensureContent?: (item: ReviewItem) => Promise<boolean>;
-  /** 「重新生成」：重新问一次模型并覆盖卡上的内容；返回是否真的换了 */
-  regenerate?: (item: ReviewItem) => Promise<boolean>;
 }
 
 /** 做题这一条的会话态 */
@@ -223,8 +221,6 @@ export class CardSession {
   private quizLoading = false;
   /** 这张卡没有题库（或读失败），退回展开全文 */
   private quizFallback = false;
-  /** 刚点过「重新生成」，按钮上给个反馈 */
-  private regenBusy = false;
   /** 填空作答态；null = 还没交卷 */
   private clozeState: { answers: string[]; results: boolean[] } | null = null;
   /** 遮掩形态：本卡已经揭开的空位下标（换卡清空；同一张卡重画不清） */
@@ -735,33 +731,6 @@ export class CardSession {
   /** 这张卡有没有可用的填空内容（结构完整就考，不再拿「像不像残句」判死） */
   private clozeReady(card: ReviewCard): boolean {
     return this.clozeHasContent(card);
-  }
-
-  private async regenerate(): Promise<void> {
-    if (!this.opts.regenerate || this.regenBusy) return;
-    const item = this.current();
-    if (!item) return;
-    this.regenBusy = true;
-    this.render();
-    try {
-      const ok = await this.opts.regenerate(item);
-      if (ok) {
-        this.qCache.delete(item.filePath);
-        this.asked.delete(item.filePath);
-        this.quiz = null;
-        this.quizFallback = false;
-        this.revealed = false;
-        this.clozeState = null;
-        this.veilRevealed.clear();
-        this.occlusionRevealed.clear();
-        // 重生成后卡上的内容变了：把最新那条换进来
-        const card = item.card ?? ({} as ReviewCard);
-        if (card.key) this.qCache.delete(card.key);
-      }
-    } finally {
-      this.regenBusy = false;
-      this.render();
-    }
   }
 
   // ==================== 渲染 ====================
@@ -1322,7 +1291,6 @@ export class CardSession {
       const card = this.current()?.card;
       if (card) this.revealAllVeil(card);
     });
-    host.querySelector('[data-act="regen"]')?.addEventListener('click', () => void this.regenerate());
     host.querySelector('[data-act="next"]')?.addEventListener('click', () => this.nextQuestion());
     host.querySelector('[data-act="finish"]')?.addEventListener('click', () => void this.finishQuiz());
     host.querySelectorAll<HTMLElement>('[data-r]').forEach((btn) => {

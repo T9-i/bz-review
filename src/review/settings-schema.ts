@@ -1021,7 +1021,7 @@ export function reviewSettingsSchema(deps: { app: App; dataManager: ReviewDataMa
           },
           {
             /* 2026-12-04 用户反馈：确认题面默认不调 AI，直接从干净原文开始挖；
-               想临时用 AI 仍可点「重新生成」。默认关，保持老流程不变。 */
+               这个开关只影响新建卡，已有卡编辑时按当前方式沿用原题面。默认关。 */
             type: 'toggle',
             name: t('settings.cloze.skipAi'),
             desc: t('settings.cloze.skipAiDesc'),

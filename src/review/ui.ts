@@ -42,7 +42,6 @@ import { isMobileEnv } from '../core/mobile';
 import { uiEmpty, mountIcons, uiResizable } from '../core/ui';
 import { AutoList } from '../core/ui/autolist';
 import { openVideoTutorial } from './ui/links-bridge';
-import { createKindOfCard } from './manual-card';
 import { isWholeNoteCard } from './note-source';
 import { DEFAULT_W } from './fsrs';
 import type { ReviewItem } from './data';
@@ -78,7 +77,6 @@ import { setSuspended, hiddenNotice, parseTagsInput, isBuried } from './card-man
 import { openTemplateEditor } from './template-dialog';
 import { deckOf } from './deck';
 import {
-  openRegenerateDialog,
   openReverseDialog,
   openDeckTagDialog,
   openBuryDialog,
@@ -1429,7 +1427,6 @@ export class UIManager {
           if (it.card) void this.editManagerCard(it);
           else this.openManagerSource(it);
         },
-        onRegen: () => void this.regenerateWithConfirm(it),
         onRemove: () => void this.removeManagerItem(it),
         onOpenSource: () => this.openManagerSource(it),
       },
@@ -1483,7 +1480,6 @@ export class UIManager {
     const actions: ManagerMenuAction[] = [
       { act: 'edit', label: t('mgr.editAction'), icon: 'pencil', disabled: !it.card, reason: t('mgr.reasonNoteEdit') },
       { act: 'source', label: t('mgr.updateSource'), icon: 'refresh-cw', disabled: !canSourceUpdate, reason: t('mgr.reasonSourceUpdate') },
-      { act: 'regen', label: t('mgr.regen'), icon: 'sparkles', disabled: !it.card, reason: t('mgr.reasonCardOnly') },
       { act: 'template', label: t('mgr.template'), icon: 'layout-template', disabled: !canTemplate, reason: !it.card ? t('mgr.reasonNoteEdit') : t('mgr.reasonTemplate') },
       { act: 'reverse', label: t('mgr.reverse'), icon: 'repeat-2', disabled: !canReverse, reason: t('mgr.reasonReverse') },
       { act: 'deck', label: t('mgr.deck'), icon: 'tags', sepBefore: true },
@@ -1513,9 +1509,6 @@ export class UIManager {
             break;
           case 'source':
             void this.updateCardFromSource(it);
-            break;
-          case 'regen':
-            void this.regenerateWithConfirm(it);
             break;
           case 'template':
             if (it.card) this.openManagerTemplate(it);
@@ -1550,11 +1543,11 @@ export class UIManager {
   }
 
   /**
-   * 编辑卡片（2026-12-04 统一入口）。
+   * 编辑卡片（2026-12-05 新口径）。
    *
    * 不管卡是从书里划线、从笔记加入，还是手动创建，编辑都走「创建卡片」这条
-   * 线：先在创建面板改这张卡自己的原文，点「下一步」直接落到确认题面，保存
-   * 写回原卡。卡加入之后就是独立卡，出处只用于回看与按来源更新。
+   * 线：先在创建面板改这张卡自己的原文，点「下一步」选复习方式（当前方式预选），
+   * 再确认题面。同一方式沿用原题面，换方式才生成；保存写回原卡。
    */
   private async editManagerCard(it: ReviewItem): Promise<void> {
     const card = it.card;
@@ -1599,7 +1592,7 @@ export class UIManager {
         deliverEdit: () => { /* 媒体 / 遮挡不出文字确认页 */ },
         afterAdd: () => this.refreshPanel(),
         focusAfterAdd: (key) => this.focusCardKey(key),
-      }, card, { intent: 'edit', sourceUpdate: true });
+      }, card, { sourceUpdate: true });
       return;
     }
 
@@ -2228,7 +2221,7 @@ export class UIManager {
       this.app.saveLocalStorage(STATS_TAB_STORAGE_KEY, tab);
     }
     this.page = 'stats';
-    void this.showMain();
+    void this.showMain({ keepPage: true });
     await this.refreshPanel();
   }
 
@@ -2252,7 +2245,7 @@ export class UIManager {
   /** 打开「按书档案」内置页（review-book-report 命令走这里） */
   async openBooks(): Promise<void> {
     this.page = 'books';
-    void this.showMain();
+    void this.showMain({ keepPage: true });
     await this.refreshPanel();
   }
 
@@ -2665,13 +2658,6 @@ export class UIManager {
         if (ok) await refreshCard(item);
         return ok;
       },
-      /* 重新生成：两个 AI 方式都能点，生成完把卡的最新内容换进队列（否则界面还显示旧的） */
-      regenerate: async (item) => {
-        const { regenerateCardContent } = await import('./index');
-        const ok = await regenerateCardContent(item.filePath);
-        if (ok) await refreshCard(item);
-        return ok;
-      },
       onExit: (completed) => {
         /* C7：只清自己那一份引用——旧会话的 onExit 晚到不能把新会话的引用置 null */
         if (this.cardSession !== session) return;
@@ -2779,45 +2765,6 @@ export class UIManager {
     bindItemMenuTrigger(card, (x, y) => {
       this.openManagerRowMenu(item, card, card.parentElement ?? card, items, { x, y });
     });
-  }
-
-  /**
-   * 「重新生成」的唯一入口（右键抽屉 / 卡片管理器行内按钮共用）。
-   *
-   * 按卡的类型分流（2026-12-02 用户口径）：
-   *   · 划线 / 笔记卡：直接进统一制卡流程的「四选一」；
-   *   · 创建面板做的卡：回到创建面板，按卡型展示原来的文字 / 媒体 / 图片遮挡，
-   *     让用户重新编辑；文字改完仍走统一制卡流程确认，媒体与遮挡原地保存。
-   * 两条路共用一个界面：制卡流程只有一套，不再另开确认窗。
-   */
-  private async regenerateWithConfirm(item: ReviewItem): Promise<void> {
-    const card = item.card;
-    if (!card) return;
-    const kind = createKindOfCard(card);
-    /* 2026-12-02 合并口径：
-       · 划线 / 笔记卡走管理页 s4：选方式、写要求、并排看候选，确认后写回；
-       · 创建面板做的卡（手动文字 / 媒体 / 遮挡）仍回创建面板改原文，
-         否则 s4 的 AI 草稿会把用户自己填的媒体内容冲掉。 */
-    if (!kind) {
-      openRegenerateDialog({
-        item,
-        onCommitted: () => this.refreshPanel(),
-      });
-      return;
-    }
-    const { openCardWizardForRegen } = await import('./index');
-    const { openCreateCardPanel } = await import('./create-card-ui');
-    openCreateCardPanel(this.app, {
-      deliver: () => { /* 编辑态不走新增交付 */ },
-      deliverEdit: (target, text) => {
-        openCardWizardForRegen(this.app, target, {
-          textOverride: text,
-          after: () => this.refreshPanel(),
-        });
-      },
-      afterAdd: () => this.refreshPanel(),
-      focusAfterAdd: (key) => this.focusCardKey(key),
-    }, card, { intent: 'regen' });
   }
 
   private async openItemFile(item: ReviewItem): Promise<void> {

@@ -33,17 +33,16 @@ describe('重新生成接回统一制卡流程', () => {
     expect(read('src/review/mode-picker.ts')).not.toContain('pickModeModal');
   });
 
-  it('划线 / 笔记卡进四选一，创建面板做的卡回创建面板', () => {
+  it('划线 / 笔记卡仍可走制卡流程，创建面板入口保留', () => {
     const ui = read('src/review/ui.ts');
     expect(ui).toContain('openCardWizardForRegen');
     expect(ui).toContain('openCreateCardPanel');
-    expect(ui).toContain('createKindOfCard');
     expect(read('src/review/index.ts')).toContain('export function openCardWizardForRegen');
   });
 
-  it('管理页 s4 作为划线 / 笔记卡入口，且不复活旧确认窗', () => {
-    expect(read('src/review/ui.ts')).toContain('openRegenerateDialog');
-    expect(read('src/review/manager-dialogs.ts')).toContain('openRegenerateDialog');
+  it('管理页不再挂独立的重新生成入口，且不复活旧确认窗', () => {
+    expect(read('src/review/ui.ts')).not.toContain('openRegenerateDialog');
+    expect(read('src/review/ui.ts')).not.toContain("t('mgr.regen')");
     expect(existsSync(resolve(process.cwd(), 'src/review/card-flow.ts'))).toBe(false);
   });
 

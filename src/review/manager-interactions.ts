@@ -132,7 +132,6 @@ export function openManagerRowMenu(opts: {
 
 export interface ManagerDrawerHandlers {
   onEdit: () => void;
-  onRegen: () => void;
   onRemove: () => void;
   onOpenSource: () => void;
 }
@@ -201,7 +200,6 @@ export function openManagerDrawer(opts: {
     bodyHtml,
     actions: [
       { label: t('drawer.remove'), kind: 'danger', onClick: () => { closeDialog(); handlers.onRemove(); } },
-      { label: t('drawer.regen'), icon: 'sparkles', disabled: !card, onClick: () => { if (!card) return; closeDialog(); handlers.onRegen(); } },
       { label: card ? t('drawer.edit') : t('drawer.openSource'), kind: 'primary', icon: 'pencil', onClick: () => { closeDialog(); if (card) handlers.onEdit(); else handlers.onOpenSource(); } },
     ],
   });

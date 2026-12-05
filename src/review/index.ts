@@ -37,8 +37,15 @@ import {
   type CardPrepareContext,
 } from './card-ai';
 import { openCardWizard, type CardWizardOptions } from './card-wizard';
-import { WIZARD_MODES, wizardDraftForEdit, type WizardMode } from './card-wizard-model';
+import {
+  WIZARD_MODES,
+  clipTitle,
+  plainHeadOf,
+  wizardDraftForEdit,
+  type WizardMode,
+} from './card-wizard-model';
 import { remapClozeToText } from './cloze-edit';
+import { ruleCloze } from './cloze';
 import { openAddToReviewFlow } from './add-flow';
 import { getCardQuiz, saveCardQuiz } from './card-quiz-store';
 import { cardQuota, quizOf, withoutPrepared } from './reader-input';
@@ -91,33 +98,11 @@ function cardPrepareCtx(mode: CardMode): CardPrepareContext {
 }
 
 /**
- * 重新生成一张卡的 AI 内容（复习面板右键菜单 / 复习会话里的「重新生成」）。
- *
- * 当前方式是「展开全文」时按抽认卡生成——这档本来不用模型，但用户既然点了
- * 「重新生成」，多半是在为以后切回抽认卡做准备。
- *
- * 返回是否真的换了内容；生成失败返回 false（不清旧内容，卡片照常能复习）。
- */
-export async function regenerateCardContent(key: string): Promise<boolean> {
-  if (!dataManager) return false;
-  const items = await dataManager.loadItems();
-  const card = items.find((i) => i.filePath === key && isCardItem(i))?.card;
-  if (!card) return false;
-  /* 方式跟着卡走（2026-11-15）：卡上存了就用卡上的，老卡才回落到全局旧值。 */
-  const mode = modeOfCard(card);
-  try {
-    return await ensureCardContent(card, cardPrepareCtx(mode === 'plain' ? 'flashcard' : mode), true);
-  } catch {
-    return false;
-  }
-}
-
-/**
  * 只补缺：卡上已有当前方式的内容就一个字节都不动。
  *
- * 复习会话的「缺内容兜底」走这条，不能走 `regenerateCardContent`——那个是
- * force，会把用户手挖的空、手改的题面整段覆盖掉。2026-12-03 用户反馈
- * 「队列里点开卡片，之前手动挖的空丢了」就是兜底误用了强制重生成。
+ * 复习会话的「缺内容兜底」走这条，不能走强制生成——那样会把用户手挖的空、
+ * 手改的题面整段覆盖掉。2026-12-03 用户反馈「队列里点开卡片，之前手动挖的空
+ * 丢了」就是兜底误用了强制重生成。
  */
 export async function fillCardContent(key: string): Promise<boolean> {
   if (!dataManager) return false;
@@ -337,12 +322,11 @@ export interface CardWizardEditOptions {
 }
 
 /**
- * 「编辑卡片」入口（2026-12-04）。
+ * 「编辑卡片」入口（2026-12-05 新口径）。
  *
- * 与「重新生成」严格分开：编辑只把卡上现成的内容摆到确认题面，不选方式、
- * 不调 AI、不出候选；用户点保存就整份写回原卡，排期与复习历史一个字节不动。
- *
- * 想换方式、想让 AI 重出一版，走 `openCardWizardForRegen`——那条才有四选一。
+ * 和创建卡片共用一套界面：创建面板改原文 → 选一种复习方式（当前方式预选）
+ * → 确认题面 → 保存写回同一张卡。同一方式直接沿用卡上题面，不调 AI；换方式
+ * 才按新方式生成一版。排期与复习历史一个字节不动。
  */
 export async function openCardWizardForEdit(
   app: App,
@@ -398,6 +382,23 @@ export async function openCardWizardForEdit(
     sources: [src],
     edit: {
       draft: wizardDraftForEdit(src, mode, content),
+      generate: async (next) => {
+        if (next === 'plain') return { mode: 'plain' };
+        /* 挖空设置了「从干净内容开始挖」：换到挖空也给干净原文，不调模型 */
+        if (next === 'cloze' && tryGetSettings().reviewClozeSkipAi === true) {
+          return { mode: 'cloze', cloze: { text, blanks: [], at: Date.now(), manual: true } };
+        }
+        const edited: ReviewCard = { ...card, text, comment, mode: next };
+        const prepareMode: CardMode = next;
+        const generated = await generateCardContent(edited, cardPrepareCtx(prepareMode));
+        if (generated) return generated;
+        /* 挖空模型失败时用规则挖空兜底；抽认卡 / 做题宁可停在方式页让用户重试 */
+        if (next === 'cloze') {
+          const fallback = ruleCloze(text);
+          if (fallback.blanks.length) return { mode: 'cloze', cloze: fallback };
+        }
+        return null;
+      },
       apply: (draft) => applyCardEditDraft(card, draft, text, comment),
       applied: opts.after,
     },
@@ -405,9 +406,10 @@ export async function openCardWizardForEdit(
 }
 
 /**
- * 编辑保存：正文与题面一起写回，避免「改了原文、题面还是旧的」。
+ * 编辑保存：正文、方式与题面一起写回，避免「换了方式、题面还是旧的」。
  *
- * 不做签证式局部更新——一次 updateCard 带上 text 与 qa/cloze，题库另存。
+ * 新方式是唯一权威：切成抽认卡就清掉挖空；切成全文就清掉问答与挖空。
+ * 题库另存，切走时不主动删（复习按 mode 走，旧题库不会露出来）。
  */
 async function applyCardEditDraft(
   card: ReviewCard,
@@ -416,21 +418,30 @@ async function applyCardEditDraft(
   comment: string,
 ): Promise<boolean> {
   if (!dataManager) return false;
-  const patch: Partial<ReviewCard> = { text, comment, manual: true };
+  const patch: Partial<ReviewCard> = { text, comment, manual: true, mode: draft.mode };
   if (draft.mode === 'flashcard') {
     const q = String(draft.qa?.q ?? '').trim();
     if (!q) return false;
     patch.qa = { q, a: text, at: Date.now() };
+    patch.cloze = undefined;
+    patch.displayTitle = q;
   } else if (draft.mode === 'cloze') {
     if (!draft.cloze?.blanks?.length) return false;
     patch.cloze = { ...draft.cloze, manual: true };
+    patch.qa = undefined;
     const title = String(draft.cloze.text ?? '').replace(/\{\{\d+\}\}/g, '___').trim();
     if (title) patch.displayTitle = title;
   } else if (draft.mode === 'quiz') {
     if (!draft.questions?.length) return false;
     await saveCardQuiz(card.key, draft.questions);
+    patch.qa = undefined;
+    patch.cloze = undefined;
     const title = String(draft.questions[0]?.question ?? '').trim();
     if (title) patch.displayTitle = title;
+  } else {
+    patch.qa = undefined;
+    patch.cloze = undefined;
+    patch.displayTitle = clipTitle(plainHeadOf(text));
   }
   return await dataManager.updateCard(card.key, patch);
 }

@@ -82,16 +82,15 @@ interface RegionGesture {
 
 /** 打开创建面板（add-flow 的 openCreateCardFlow 转调这里；传 edit 则改原卡）
  *
- *  intent 区分两个入口：'edit' 只改这张卡（下一步直达确认题面）；
- *  'regen' 是「重新生成」改原文的前置面板（文字卡下一步仍会选方式重出）。
- *  两者共用界面，但提示文案不能互串——在重新生成里写「请用重新生成」是死循环。 */
+ *  编辑与新建共用界面：编辑态锁死卡型，只改这张卡自己的正文 / 想法；
+ *  下一步进入统一制卡流程的「选一种复习方式」，同一方式沿用原题面。
+ *  sourceUpdate 是「按来源更新」的媒体 / 遮挡卡入口：旧遮挡默认清空。 */
 export function openCreateCardPanel(
   app: App,
   host: CreatePanelHost,
   edit?: ReviewCard,
-  opts: { intent?: 'edit' | 'regen'; sourceUpdate?: boolean } = {},
+  opts: { sourceUpdate?: boolean } = {},
 ): void {
-  const regen = !!edit && opts.intent === 'regen';
   const sourceUpdate = !!edit && opts.sourceUpdate === true;
   /* 编辑：卡型跟着卡走，认不出来的一律按文字卡——绝不能用「上次新建用的卡型」，
      否则编辑一张划线卡会被塞进媒体/遮挡面板。 */
@@ -151,19 +150,16 @@ export function openCreateCardPanel(
   textPane.dataset.pane = 'text';
   textPane.createDiv({
     cls: 'bzrv-create-hint',
-    text: edit
-      ? (regen ? t('create.regenTextHint') : t('create.editTextHint'))
-      : t('create.textHint'),
+    text: edit ? t('create.editTextHint') : t('create.textHint'),
   });
   const area = textPane.createEl('textarea', { cls: 'bzrv-create-area' });
   area.rows = 8;
   area.placeholder = t('add.manualPlaceholder');
   area.value = edit?.text ?? '';
 
-  /* 编辑态：想法只属于这张卡，顺手也能改；新建时没有这一栏。
-     重新生成不写想法（它的交付只认原文），给了输入框就是白填。 */
+  /* 编辑态：想法只属于这张卡，顺手也能改；新建时没有这一栏。 */
   let commentInput: HTMLInputElement | null = null;
-  if (edit && !regen) {
+  if (edit) {
     const ideaField = textPane.createDiv({ cls: 'bzrv-create-field' });
     ideaField.createDiv({ cls: 'bzrv-create-label', text: t('create.editThought') });
     commentInput = ideaField.createEl('input', { cls: 'bzrv-create-input' });
@@ -756,9 +752,7 @@ export function openCreateCardPanel(
     modal.popup.toggleClass('is-occl', state.kind === 'occl');
     const direct = state.kind !== 'text';
     noteEl.textContent = edit
-      ? (direct
-        ? t('create.editHint')
-        : (regen ? t('create.regenKeep') : t('create.editKeep')))
+      ? (direct ? t('create.editHint') : t('create.editKeep'))
       : (direct ? t('create.direct') : '');
     /* 遮挡页只留画布和当前块提示卡；底部这句「不经过 AI」也不再占一行 */
     noteEl.hidden = state.kind === 'occl';
@@ -950,6 +944,7 @@ export function openCreateCardPanel(
     void host.focusAfterAdd(edit.key);
   }
 
+  /* 编辑态锁死卡型：文字 / 媒体 / 图片遮挡的结构不同，旧卡不在这里换类型 */
   if (edit) modes.remove();
   syncDrawMode();
   selectKind(state.kind, false);
