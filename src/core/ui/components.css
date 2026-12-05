@@ -710,7 +710,8 @@ textarea.bzrv-input { height: auto; min-height: 80px; padding: 8px 10px; line-he
   border: 1px solid var(--bzrv-border);
   box-shadow: var(--bzrv-shadow-lg);
   min-width: 320px;
-  max-width: calc(100vw - 32px);
+  /* 桌面宽度上限：uiModal 的 maxWidth 走变量，手机端由下方抽屉档覆盖为 100% */
+  max-width: min(var(--bzrv-modal-max-w, 100vw), calc(100vw - 32px));
   max-height: 82vh;
   display: flex;
   flex-direction: column;
@@ -728,12 +729,19 @@ textarea.bzrv-input { height: auto; min-height: 80px; padding: 8px 10px; line-he
 }
 .bzrv-dialog-title { font-size: 15.5px; line-height: 1.35; letter-spacing: -.01em; font-weight: var(--bzrv-weight-semibold); color: var(--bzrv-text-1); }
 .bzrv-dialog-body { display: flex; flex-direction: column; min-height: 0; }
+/* 抽屉抓手：桌面隐藏，手机由下方抽屉档打开 */
+.bzrv-drawer-grip { display: none; }
+/* 抽屉遮罩底色独立一层：只淡出它，不把弹窗一起变透明 */
+.bzrv-sheet-dim { display: none; }
 
-/* 弹窗宽度档 + 统一头尾（[data-bzrv] 锚点，特异性压过 core/styles.css 的第二版壳） */
-.bzrv-overlay-popup.bzrv-modal--sm:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-sm), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-sm), calc(100vw - 32px)); }
-.bzrv-overlay-popup.bzrv-modal--md:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-md), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-md), calc(100vw - 32px)); }
-.bzrv-overlay-popup.bzrv-modal--lg:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-lg), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-lg), calc(100vw - 32px)); }
-.bzrv-overlay-popup.bzrv-modal--full:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-full), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-full), calc(100vw - 32px)); }
+/* 弹窗宽度档 + 统一头尾（[data-bzrv] 锚点，特异性压过 core/styles.css 的第二版壳）
+   宽度档只在桌面生效：手机上统一由下方抽屉档铺满 100%，不被这些上限卡回中间。 */
+@media (min-width: 769px) {
+  .bzrv-overlay-popup.bzrv-modal--sm:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-sm), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-sm), calc(100vw - 32px)); }
+  .bzrv-overlay-popup.bzrv-modal--md:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-md), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-md), calc(100vw - 32px)); }
+  .bzrv-overlay-popup.bzrv-modal--lg:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-lg), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-lg), calc(100vw - 32px)); }
+  .bzrv-overlay-popup.bzrv-modal--full:is([data-bzrv], [data-bzrv] *) { width: min(var(--bzrv-modal-w-full), calc(100vw - 32px)); max-width: min(var(--bzrv-modal-w-full), calc(100vw - 32px)); }
+}
 .bzrv-overlay-popup.bzrv-modal--flush:is([data-bzrv], [data-bzrv] *) { padding: 0; overflow: hidden; }
 .bzrv-overlay-popup.bzrv-modal--flush > .bzrv-dialog-body:is([data-bzrv], [data-bzrv] *) { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 
@@ -3981,6 +3989,16 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
      bottom 跟 --bzrv-kb 抬到软键盘上方（viewport.ts 写变量），max-height 用
      --bzrv-vvh 保证键盘弹出时抽屉不会顶出屏幕。 */
   .bzrv-overlay-mask { padding: 0; align-items: flex-end; }
+  .bzrv-overlay-mask.is-sheet-mask { background: transparent; backdrop-filter: none; }
+  .bzrv-overlay-mask.is-sheet-mask > .bzrv-sheet-dim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: var(--bzrv-overlay);
+    backdrop-filter: blur(var(--bzrv-overlay-blur));
+    pointer-events: none;
+    animation: bzrvSheetMaskIn 200ms ease-out;
+  }
   .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) {
     position: fixed;
     top: auto;
@@ -3991,6 +4009,10 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
     width: 100%;
     min-width: 0;
     max-width: 100%;
+    /* createOverlay（域设置 / 模型选择）的行内宽度走变量：这里覆盖成铺满 */
+    --bzrv-overlay-w: 100%;
+    --bzrv-overlay-maxw: 100%;
+    /* 抽屉最高八成六；键盘弹出时用可视视口高再压一层，顶不出去 */
     max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
     padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
     border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
@@ -3998,6 +4020,34 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
     box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.22);
     overflow: hidden;
     animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* openSheet 出来的共用抽屉：86vh 限高 + 整段入场（全屏纸卡/域内自绘抽屉不走这里） */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.is-sheet:is([data-bzrv], [data-bzrv] *) {
+    max-height: min(calc(var(--bzrv-vvh, 100dvh) - 56px), 86vh);
+    animation: bzrvSheetIn 260ms cubic-bezier(0.32, 0.72, 0.24, 1);
+  }
+  /* 顶部抓手：所有抽屉共用；按住下拉关闭由 sheet.ts 接管 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) > .bzrv-drawer-grip {
+    display: block;
+    flex: none;
+    width: 36px;
+    height: 4px;
+    margin: 6px auto 10px;
+    border-radius: 999px;
+    background: var(--bzrv-track);
+    touch-action: none;
+  }
+  .bzrv-overlay-popup.is-sheet-dragging { transition: none; }
+  /* 收起动画要压过上面的抽屉入场 animation（同一 0,3,0 特异性，靠后生效） */
+  .bzrv-overlay-popup.is-sheet-closing:is([data-bzrv], [data-bzrv] *) {
+    animation: bzrvSheetOut 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    pointer-events: none;
+  }
+  .bzrv-overlay-mask.is-sheet-closing {
+    pointer-events: none;
+  }
+  .bzrv-overlay-mask.is-sheet-closing > .bzrv-sheet-dim {
+    animation: bzrvSheetMaskOut 220ms ease-in forwards;
   }
   .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-wiz-popup:is([data-bzrv], [data-bzrv] *),
   /* 更新日志/支持页/公告自带整幅头图和贴边滚动区，弹窗壳不能再垫 16px，
@@ -4033,10 +4083,24 @@ a.bzrv-crumb:hover, button.bzrv-crumb:hover { color: var(--bzrv-text-1); }
     flex: 0 0 auto;
   }
   @keyframes bzrvSheetIn {
-    from { opacity: 0; transform: translateY(24px); }
-    to { opacity: 1; transform: none; }
+    from { transform: translateY(100%); }
+    to { transform: none; }
+  }
+  @keyframes bzrvSheetOut {
+    from { transform: translateY(var(--bzrv-sheet-drag-y, 0px)); }
+    to { transform: translateY(100%); }
+  }
+  @keyframes bzrvSheetMaskIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes bzrvSheetMaskOut {
+    from { opacity: var(--bzrv-sheet-mask-start, 1); }
+    to { opacity: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
+    .bzrv-overlay-mask,
+    .bzrv-overlay-mask > .bzrv-sheet-dim,
     .bzrv-overlay-mask > .bzrv-overlay-popup:is([data-bzrv], [data-bzrv] *) { animation: none; }
   }
 

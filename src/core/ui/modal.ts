@@ -1,26 +1,14 @@
 /* ============================================================
  * bz 组件库 · 居中模态（src/core/ui/modal.ts）
- * 对齐设计手册 §9/§10 弹窗规格（12px 圆角、shadow-lg、82vh 限高）：
- *   .bzrv-overlay-mask（遮罩，点关）+ .bzrv-overlay-popup（内容卡）
- * 供新体系域复用——替换各域自造的 .bz-*-mask/modal 弹窗基座。
+ * 几何 / 关闭路径 / 焦点已收口到 core/ui/sheet.ts 的共用抽屉壳：
+ *   桌面居中弹窗，≤768px 自动变贴底抽屉（限高 / 抓手 / 安全区 / 键盘避让）。
+ * 本文件只保留 uiModal 的对外契约与表单提交基元。
  * ESC 经 escManager 单例注册（先开先关，后开优先）。
- * 焦点管理（R13 / 效率整改 2，对齐 settings-modal 样板）：打开聚焦 popup 内
- *   首个可交互元素（autofocus: false 逃生口）、Tab 圈闭在弹窗内（trapFocus）、
- *   关闭（遮罩/ESC/requestClose 放行后的 close）还原焦点到触发元素。
+ * 焦点管理（R13 / 效率整改 2）：打开聚焦首个可交互元素（autofocus: false
+ *   逃生口）、Tab 圈闭在弹窗内、关闭还原焦点到触发元素——均由共用壳执行。
  * ============================================================ */
-/** HTML 字符串落容器：DOMParser 解析后逐节点 importNode 装入，语义同 innerHTML 赋值 */
-function setMarkup(el: HTMLElement, html: string): void {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  el.replaceChildren(...Array.from(doc.body.childNodes, (n) => document.importNode(n, true)));
-}
-
-import { escManager } from '../esc-manager';
-import { bindMaskDismiss } from '../mask-dismiss';
-import { allocZ } from '../z-order';
-import { notifyFloatClosed } from '../home-return';
-import { firstFocusable, trapFocus } from './focus-trap';
-
-import { markOwned } from '../scope';
+import { setMarkup } from './markup';
+import { openSheet } from './sheet';
 /**
  * bindFormSubmit（效率基元，diary 写链路效率#2 首个消费方）：弹窗表单回车提交。
  * - Ctrl/⌘+Enter：恒提交（textarea / 按钮聚焦 / 无聚焦都在内）；
@@ -67,7 +55,7 @@ export function closeAllModals(): void {
 
 export interface BzModalOpts {
   content: HTMLElement | string;   // 弹窗内容（元素或 HTML 片段）
-  maxWidth?: number;               // 像素宽度（默认 400，≤90vw）；与 size 二选一，size 优先由 CSS 修饰类控制
+  maxWidth?: number;               // 桌面宽度上限 px（不传 = 内容自适应，仍受视口 -32px 约束）；与 size 二选一，size 优先
   size?: 'sm' | 'md' | 'lg' | 'full'; // 宽度档 token（components.css 的 .bzrv-modal--*），统一 8 个弹窗体量
   head?: boolean;                  // 带标题头行——默认 false；头行含标题 + 统一 ✕（原 issue 271「无关闭钮」已按上架一致性收口）
   title?: string;
@@ -88,88 +76,52 @@ export interface BzModalOpts {
 
 /** 打开居中模态，返回 { mask, popup, close } */
 export function uiModal(opts: BzModalOpts): { mask: HTMLElement; popup: HTMLElement; close: () => void } {
-  // 打开前记录焦点归属，关闭时还原（遮罩/ESC/requestClose 放行均走 close）
-  const prevActive = document.activeElement;
   const focusEnabled = opts.autofocus !== false;
+  // 存活登记表要拿 close 句柄；先赋 noop，等壳建好后再换真句柄（onClose 只在关闭时触发，不会早于赋值）
+  let closeRef: () => void = () => {};
 
-  const mask = createDiv();
-  mask.className = 'bzrv-overlay-mask';
-  mask.style.zIndex = String(allocZ());
-
-  const popup = createDiv();
-  popup.className = 'bzrv-overlay-popup' + (opts.size ? ` bzrv-modal--${opts.size}` : '') + (opts.className ? ' ' + opts.className : '');
-  // 宽度统一走 size 修饰类；maxWidth 仅给未迁移到 size 的调用方兜底（两者同传时以行内样式为准，调用方不要混用）
-  if (opts.maxWidth && !opts.size) popup.style.maxWidth = `min(${opts.maxWidth}px, calc(100vw - 32px))`;
-  // 读屏语义（对齐 flow-dialog 契约）：弹窗容器为模态 dialog，标题随 head 透出
-  popup.setAttribute('role', 'dialog');
-  popup.setAttribute('aria-modal', 'true');
-  if (opts.title) popup.appendChild(Object.assign(createSpan(), { className: 'bzrv-sr-only', textContent: opts.title }));
-
-  if (opts.head) {
-    const head = createDiv();
-    head.className = 'bzrv-dialog-head';
-    const title = createSpan();
-    title.className = 'bzrv-dialog-title';
-    title.textContent = opts.title || '';
-    head.appendChild(title);
-    // 统一关闭钮：sr-only 名字（禁 title/aria-label 悬停气泡），点击走 attemptClose（含 requestClose 拦截）
-    const closeX = createEl('button', { cls: 'bzrv-dialog-x' });
-    closeX.type = 'button';
-    closeX.appendChild(Object.assign(createSpan(), { className: 'bzrv-sr-only', textContent: '关闭' }));
-    closeX.createSpan({ text: '✕' });
-    closeX.addEventListener('click', () => attemptClose());
-    head.appendChild(closeX);
-    popup.appendChild(head);
-  }
-
-  const body = createDiv();
-  body.className = 'bzrv-dialog-body';
-  if (typeof opts.content === 'string') setMarkup(body, opts.content);
-  else body.appendChild(opts.content);
-  popup.appendChild(body);
-  mask.appendChild(popup);
-
-  let closed = false;
-  let escHandle: ReturnType<typeof escManager.register> | null = null;
-  const releaseTrap = focusEnabled ? trapFocus(popup) : null;
-  function close() {
-    if (closed) return;
-    closed = true;
-    liveModals.delete(close); // 存活登记表注销（幂等 close 只走一次）
-    releaseTrap?.();
-    mask.remove();
-    escHandle?.unregister();
-    // 还原焦点到触发元素（元素仍连接时；被外部清理时跳过）
-    if (focusEnabled && prevActive instanceof HTMLElement && prevActive.isConnected) {
-      prevActive.focus();
-    }
-    opts.onClose?.();
+  const sheet = openSheet({
+    // 宽度统一走 size 修饰类；maxWidth 仅给未迁移到 size 的调用方兜底（同传时 size 优先）
+    className: (opts.size ? `bzrv-modal--${opts.size}` : '') + (opts.className ? ` ${opts.className}` : ''),
+    maxWidth: opts.size ? undefined : opts.maxWidth,
+    // 读屏语义（对齐 flow-dialog 契约）：弹窗容器为模态 dialog，标题随 head 透出
+    srTitle: opts.title,
+    headClass: opts.head ? 'bzrv-dialog-head' : undefined,
+    // 关闭意图统一走 attemptClose：有 requestClose 时交消费方拦截（脏表单先确认），否则直接关
+    requestClose: opts.requestClose,
+    closable: opts.closable !== false,
+    escLayer: 'bzrv-modal',
+    autofocus: focusEnabled,
+    focusTrap: focusEnabled,
     // 首页返回总线（从首页菜单点开的表单弹窗，关掉即「功能闭合」；主面板内的弹窗不受影响）
-    notifyFloatClosed();
-  }
+    notifyFloatClosed: true,
+    onClose: () => {
+      liveModals.delete(closeRef); // 存活登记表注销（幂等 close 只走一次）
+      opts.onClose?.();
+    },
+    build: (h) => {
+      if (opts.head) {
+        const head = h.head;
+        if (head) {
+          const title = createSpan();
+          title.className = 'bzrv-dialog-title';
+          title.textContent = opts.title || '';
+          head.appendChild(title);
+          // 统一关闭钮：sr-only 名字（禁 title/aria-label 悬停气泡），点击走 requestClose（含脏表单拦截）
+          const closeX = createEl('button', { cls: 'bzrv-dialog-x' });
+          closeX.type = 'button';
+          closeX.appendChild(Object.assign(createSpan(), { className: 'bzrv-sr-only', textContent: '关闭' }));
+          closeX.createSpan({ text: '✕' });
+          closeX.addEventListener('click', () => h.requestClose());
+          head.appendChild(closeX);
+        }
+      }
+      if (typeof opts.content === 'string') setMarkup(h.body, opts.content);
+      else h.body.appendChild(opts.content);
+    },
+  });
 
-  // 关闭意图统一走 attemptClose：有 requestClose 时交消费方拦截（脏表单先确认），否则直接关
-  const attemptClose = (): void => {
-    if (opts.requestClose) opts.requestClose();
-    else close();
-  };
-
-  // 点遮罩关闭（弹窗内元素不触发）；closable: false 时整段不挂——引导类流程只能由按钮结束
-  // 判据走 bindMaskDismiss：跨元素松手（弹窗内选字划到遮罩）不算点击，防误触关闭
-  if (opts.closable !== false) {
-    bindMaskDismiss(mask, attemptClose);
-
-    // ESC：栈顶后开先关（escManager 会做可见性判断）
-    escHandle = escManager.register('bzrv-modal', {
-      isVisible: () => mask.isConnected,
-      close: attemptClose,
-    });
-  }
-
-  markOwned(mask);
-  document.body.appendChild(mask);
-  // 聚焦 popup 内首个可交互元素（跳过隐藏项；移动端跳过 input/textarea 防软键盘）
-  if (focusEnabled) firstFocusable(popup)?.focus();
-  liveModals.add(close); // 存活登记（closeAllModals 卸载收口用）
-  return { mask, popup, close };
+  closeRef = sheet.close;
+  liveModals.add(closeRef); // 存活登记（closeAllModals 卸载收口用）
+  return { mask: sheet.mask, popup: sheet.popup, close: sheet.close };
 }

@@ -37,6 +37,7 @@ import type { TtsConfig } from '../core/tts-client';
 import { AutoList } from '../core/ui/autolist';
 import { SESSION_QUEUE_BATCH } from './list-window';
 import { ratingName, t } from '../i18n';
+import { beginNoticeMute } from '../core/notice';
 
 /** 追加受控 HTML：DOMParser 解析后导入节点，不直接写 innerHTML/insertAdjacentHTML。 */
 function appendMarkup(el: HTMLElement, html: string): void {
@@ -243,12 +244,16 @@ export class CardSession {
   private player = new CardAudio();
   /** 右侧本轮队列的自动加载；每次 render 重建 */
   private queueAuto: { destroy: () => void } | null = null;
+  /** 会话静音：卡片复习进行中不弹普通通知（错误/警告仍放行） */
+  private noticeMute: (() => void) | null = null;
 
   constructor(opts: CardSessionOpts) {
     this.opts = opts;
   }
 
   start(): void {
+    this.noticeMute?.();
+    this.noticeMute = beginNoticeMute();
     this.render();
     /* ESC 不在本文件私挂：会话层统一由 ui.ts 在 escManager 注册
        `bzrv-review-card-session`（priority -600，isVisible = 面板可见且会话存在），
@@ -297,6 +302,8 @@ export class CardSession {
 
   destroy(): void {
     this.destroyed = true;
+    this.noticeMute?.();
+    this.noticeMute = null;
     this.queueAuto?.destroy();
     this.queueAuto = null;
     if (this.keyHandler) document.removeEventListener('keydown', this.keyHandler);
@@ -791,6 +798,7 @@ export class CardSession {
     }
     this.lastIndex = this.index;
 
+    const compactExit = document.body.classList.contains('is-mobile');
     const tabs = buckets
       .map(
         (b) =>
@@ -832,7 +840,7 @@ export class CardSession {
               : `<span class="bzrv-cs-src">${esc(sourceOf(item))}</span>`
           }
           <span class="bzrv-cs-stage-label">${esc(stageNum(item))}</span>
-          <button type="button" class="bzrv-btn bzrv-cs-exit" data-act="exit"><span class="bzrv-sr-only">${t('cs.exitSr')}</span>${t('cs.exit')}</button>
+          <button type="button" class="bzrv-btn bzrv-cs-exit" data-act="exit"${compactExit ? ' style="height:26px;min-height:26px;min-width:48px;padding:0 10px;font-size:13px;line-height:1.35;border-radius:7px"' : ''}><span class="bzrv-sr-only">${t('cs.exitSr')}</span>${t('cs.exit')}</button>
         </div>
         <div class="bzrv-cs-tabs">${tabs}</div>
         <div class="bzrv-cs-grid">
@@ -1288,7 +1296,7 @@ export class CardSession {
 
   private ratingHtml(): string {
     return `<div class="bzrv-cs-rate">${ratingsWith((getSettings()).reviewRatingKeys).map(
-      (r) => `<button type="button" class="bzrv-btn" data-r="${r.value}">${r.label}（${r.key}）</button>`,
+      (r) => `<button type="button" class="bzrv-btn" data-r="${r.value}">${r.label}<span class="bzrv-cs-rate-key">（${r.key}）</span></button>`,
     ).join('')}</div>`;
   }
 

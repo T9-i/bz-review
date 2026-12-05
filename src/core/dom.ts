@@ -167,8 +167,12 @@ export function createOverlay(opts: {
   popup.id = opts.popupId;
   popup.className = 'bzrv-overlay-popup';
   popup.style.display = DISPLAY_NONE;
-  popup.style.width = opts.width || '90%';
-  popup.style.maxWidth = (opts.maxWidth || 400) + 'px';
+  /* 宽度走变量而不是写死行内值：桌面保持 90% / maxWidth，手机端由抽屉档把变量
+     覆盖成 100%，否则行内样式会压过「铺满宽」的媒体查询（2026-12-05 遗留弹窗实测）。 */
+  popup.style.width = opts.width || 'var(--bzrv-overlay-w, 90%)';
+  popup.style.maxWidth = opts.maxWidth
+    ? `var(--bzrv-overlay-maxw, min(${opts.maxWidth}px, calc(100vw - 32px)))`
+    : 'var(--bzrv-overlay-maxw, 400px)';
   topifyZ(mask, popup);
   const entry: LiveOverlayEntry = {
     mask,

@@ -613,6 +613,12 @@ export function openDeckTagDialog(opts: {
     bodyHtml: body,
     hint: t('mgd.deck.hint'),
     autoFocus: false,
+    // 有未保存改动时，点遮罩只抖一下，不关弹窗（保存/取消按钮仍可直接关）
+    onMaskDismiss: () => {
+      if (!deckTagDirty(model, deck, tags, bulk, deckTouched)) return;
+      shakeDirty();
+      return false;
+    },
     actions: [
       { label: t('common.cancel'), kind: 'ghost', onClick: () => dlg.close() },
       { label: t('common.save'), kind: 'primary', onClick: () => void save() },
@@ -639,6 +645,16 @@ export function openDeckTagDialog(opts: {
   dirtyFlag.hidden = true;
   const firstBtn = dlg.footer.querySelector('.bzrv-mgd-btn');
   dlg.footer.insertBefore(dirtyFlag, firstBtn);
+
+  /** 脏表单点遮罩：抖动提示，不关（原实现挂在 overlay pointerdown 上，换共用壳后改走 onMaskDismiss） */
+  function shakeDirty(): void {
+    shell.classList.remove('is-shake');
+    void shell.offsetWidth;
+    shell.classList.add('is-shake');
+    dirtyFlag.classList.remove('is-pulse');
+    void dirtyFlag.offsetWidth;
+    dirtyFlag.classList.add('is-pulse');
+  }
 
   function countOf(name: string): number {
     return model.deckCounts.get(name) ?? 0;
@@ -1018,23 +1034,6 @@ export function openDeckTagDialog(opts: {
     }
   });
   detail.addEventListener('scroll', updateDetailFade);
-
-  dlg.root.addEventListener(
-    'pointerdown',
-    (e) => {
-      if (e.target !== dlg.root) return;
-      if (!deckTagDirty(model, deck, tags, bulk, deckTouched)) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      shell.classList.remove('is-shake');
-      void shell.offsetWidth;
-      shell.classList.add('is-shake');
-      dirtyFlag.classList.remove('is-pulse');
-      void dirtyFlag.offsetWidth;
-      dirtyFlag.classList.add('is-pulse');
-    },
-    true,
-  );
 
   dlg.root.addEventListener('keydown', (e) => {
     const target = e.target as HTMLElement;

@@ -837,10 +837,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
     transform: none;
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    max-height: min(calc(var(--bzrv-vvh, 100dvh) - 56px), 86vh);
     padding-bottom: max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
     border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
-    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: bzrvSheetIn 260ms cubic-bezier(0.32, 0.72, 0.24, 1);
   }
 }
 
@@ -914,12 +914,15 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs[data-tone="green"], .bzrv-cs [data-tone="green"] { --tone-color: #3f8d69; }
 .bzrv-cs[data-tone="gray"], .bzrv-cs [data-tone="gray"] { --tone-color: #8a8a92; }
 
-.bzrv-cs-top { flex: none; height: 44px; display: flex; align-items: center; gap: var(--bzrv-space-sm); padding: 0 20px; border-bottom: 1px solid var(--bzrv-border); font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
+.bzrv-cs-top { flex: none; box-sizing: border-box; min-height: 44px; height: auto; display: flex; align-items: center; gap: var(--bzrv-space-sm); padding: 5px 20px; border-bottom: 1px solid var(--bzrv-border); font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
 .bzrv-cs-brand { font-size: var(--bzrv-font-label); font-weight: 700; color: var(--bzrv-text-1); }
 .bzrv-cs-src { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bzrv-cs-stage-label { flex: none; font-variant-numeric: tabular-nums; }
-/* 退出钮（触屏唯一出口）：矮一档、靠右，别跟「重新生成」抢注意力 */
-.bzrv-cs-exit { flex: none; height: 26px; padding: 0 10px; font-size: var(--bzrv-font-caption); }
+/* 退出钮（触屏唯一出口）：视觉矮一档、靠右，别跟「重新生成」抢注意力。
+   通用 .bzrv-btn 在构建产物里的选择器特异性压过这里，尺寸由按钮行内样式钉住；
+   这里只留定位和 44px 热区，别为了好看把可点面积一起缩掉。 */
+.bzrv-cs .bzrv-cs-exit { position: relative; flex: none; }
+.bzrv-cs .bzrv-cs-exit::after { content: ""; position: absolute; inset: -9px; }
 .bzrv-cs-tabs { flex: none; display: flex; gap: 6px; padding: 8px 20px 0; overflow-x: auto; }
 .bzrv-cs-tab { display: inline-flex; align-items: center; gap: 6px; flex: none; border: 1px solid var(--bzrv-border); background: var(--bzrv-surface-1); color: var(--bzrv-text-2); border-radius: 999px; padding: 5px 11px; font-family: inherit; font-size: var(--bzrv-font-caption); cursor: pointer; }
 .bzrv-cs-tab.is-on { border-color: var(--tone-color); color: var(--tone-color); background: color-mix(in srgb, var(--tone-color) 10%, transparent); font-weight: 600; }
@@ -941,6 +944,8 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-cs-foot { width: 100%; max-width: 720px; margin: 0 auto; flex: none; }
 .bzrv-cs-rate { display: flex; gap: var(--bzrv-space-sm); }
 .bzrv-cs-rate .bzrv-btn { flex: 1; min-width: 0; height: 40px; }
+/* 手机没有实体键盘：评级按钮只留文字，不显示（1）（2）这类键位提示 */
+body.is-mobile .bzrv-cs-rate-key { display: none; }
 .bzrv-cs-hint { font-size: var(--bzrv-font-caption); color: var(--bzrv-text-3); }
 
 .bzrv-cs-side { border-left: 1px solid var(--bzrv-border); background: var(--bzrv-surface-2); padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -985,10 +990,11 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   #bzrv-quiz-popup {
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--bzrv-vvh, 100dvh) - 56px);
+    /* 与共用抽屉同一上限：键盘态再按可视视口压一层，顶不出去 */
+    max-height: min(calc(var(--bzrv-vvh, 100dvh) - 56px), 86vh);
     padding: 18px 16px calc(16px + max(var(--safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px)));
     border-radius: var(--bzrv-radius-lg) var(--bzrv-radius-lg) 0 0;
-    animation: bzrvSheetIn 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: bzrvSheetIn 260ms cubic-bezier(0.32, 0.72, 0.24, 1);
   }
   #bzrv-quiz-popup .bzrv-quiz-question { font-size: 16px; }
   #bzrv-quiz-popup .quiz-option-btn { min-height: 44px; }
@@ -1000,7 +1006,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-cs-rate .bzrv-btn { min-width: 0; }
   /* 评分条钉在舞台底部（拇指区）：卡片短时不再悬在半屏，长卡仍随内容滚动。 */
   .bzrv-cs-foot { margin-top: auto; padding-bottom: 4px; }
-  .bzrv-cs-exit { height: 34px; min-width: 56px; }
+  body.is-mobile .bzrv-cs .bzrv-cs-exit { min-width: 48px; border-radius: 7px; }
   .bzrv-cs-tab { padding: 7px 12px; }
 }
 
@@ -1069,8 +1075,10 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 
 /* 图片遮挡：图上盖百分比定位的方块，点开显答案 */
 .bzrv-cs-occl { display: flex; flex-direction: column; gap: 10px; }
-.bzrv-cs-occl-stage { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
-.bzrv-cs-occl-img { display: block; max-width: 100%; max-height: 50vh; object-fit: contain; border-radius: var(--bzrv-radius-sm); }
+/* 台和图片都按内容宽铺满：色块层 inset:0 与图片实际显示区完全重合。
+   不给图片 max-height——长图交给卡片滚动，否则宽高比一缩，色块百分比就整体偏。 */
+.bzrv-cs-occl-stage { position: relative; display: block; width: 100%; max-width: 100%; margin-inline: auto; line-height: 0; }
+.bzrv-cs-occl-img { display: block; width: 100%; height: auto; border-radius: var(--bzrv-radius-sm); }
 .bzrv-cs-occl-layer { position: absolute; inset: 0; }
 .bzrv-cs-occl-region {
   position: absolute; display: flex; align-items: center; justify-content: center;
@@ -1899,9 +1907,12 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   box-shadow: 0 4px 12px rgba(0, 0, 0, .22);
 }
 .bzrv-create-sizechip.is-on { display: block; }
-.bzrv-overlay-popup.bzrv-create-card-modal.is-occl {
-  width: min(900px, calc(100vw - 32px));
-  max-width: min(900px, calc(100vw - 32px));
+/* 桌面宽画布；手机交给统一抽屉铺满（0,3,0 的同级规则会压过通用抽屉，必须限桌面） */
+@media (min-width: 769px) {
+  .bzrv-overlay-popup.bzrv-create-card-modal.is-occl {
+    width: min(900px, calc(100vw - 32px));
+    max-width: min(900px, calc(100vw - 32px));
+  }
 }
 .bzrv-create-regempty {
   position: absolute;
@@ -3690,29 +3701,31 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 
 /* ==================== 管理页增强弹窗（s4–s10） ====================
-   原型是独立窗口，所以这里的尺寸按「窗口内」算：遮罩 fixed 铺满 Obsidian，
-   弹窗最大 840px，窄窗落到底部当抽屉。所有选择器带 .bzrv-mgd- 前缀。 */
-.bzrv-mgd-overlay {
-  position: fixed; inset: 0; z-index: 100000;
-  display: flex; align-items: center; justify-content: center;
-  padding: 18px;
-  background: var(--bzrv-overlay, rgba(0, 0, 0, .55));
-  animation: bzrvMgedIn .16s var(--bzrv-ease-out);
+   外壳走 core/ui/sheet.ts 的共用抽屉：桌面居中弹窗，≤768px 贴底抽屉。
+   这里只保留内容卡皮肤与尺寸档；宽度/限高/圆角/遮罩由共用壳统一管。 */
+.bzrv-overlay-popup.bzrv-mgd-dlg {
+  width: min(760px, calc(100vw - 32px));
+  padding: 0;
+  overflow: hidden;
+  background: var(--bzrv-surface-1);
+  color: var(--bzrv-text-1);
+  border: 1px solid var(--bzrv-border-strong);
+  border-radius: 12px;
+  font-family: var(--bzrv-font-ui);
+  font-size: 12px;
 }
-@keyframes bzrvMgedIn { from { opacity: 0; } to { opacity: 1; } }
-.bzrv-mgd-dlg {
-  width: min(760px, 100%); max-height: calc(100% - 10px);
-  display: flex; flex-direction: column; overflow: hidden; position: relative;
-  background: var(--bzrv-surface-1); color: var(--bzrv-text-1);
-  border: 1px solid var(--bzrv-border-strong); border-radius: 12px;
-  box-shadow: 0 22px 60px rgba(0, 0, 0, .38);
-  font-family: var(--bzrv-font-ui); font-size: 12px;
-  animation: bzrvMgedPop .18s var(--bzrv-ease-out);
+@keyframes bzrvMgedPop { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 769px) {
+  .bzrv-overlay-popup.bzrv-mgd-dlg {
+    /* 桌面维持原增强弹窗的「近整页」上限；手机不写 max-height，
+       交给 components.css 的共用抽屉档（86vh / 键盘可视高）统一管。 */
+    max-height: calc(100vh - 46px);
+    animation: bzrvMgedPop .18s var(--bzrv-ease-out);
+  }
 }
-@keyframes bzrvMgedPop { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: none; } }
-.bzrv-mgd-dlg.is-narrow { width: min(460px, 100%); }
-.bzrv-mgd-dlg.is-mid { width: min(620px, 100%); }
-.bzrv-mgd-dlg.is-wide { width: min(840px, 100%); }
+.bzrv-mgd-dlg.is-narrow { width: min(460px, calc(100vw - 32px)); }
+.bzrv-mgd-dlg.is-mid { width: min(620px, calc(100vw - 32px)); }
+.bzrv-mgd-dlg.is-wide { width: min(840px, calc(100vw - 32px)); }
 .bzrv-mgd-head { padding: 15px 18px 0; position: relative; flex: none; }
 .bzrv-mgd-kick { font-size: 9.5px; color: var(--bzrv-accent); letter-spacing: .05em; }
 .bzrv-mgd-title { font-size: 16px; font-weight: 650; letter-spacing: -.01em; margin: 3px 0 0; padding-right: 30px; color: var(--bzrv-text-1); }
@@ -3843,7 +3856,6 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 }
 @keyframes bzrvMgedSpin { to { transform: rotate(360deg); } }
 
-.bzrv-mgd-overlay.is-regen { padding: 18px; }
 .bzrv-mgd-dlg.is-regen {
   --bzrv-mgd-serif: "Noto Serif SC", "Songti SC", "STSong", SimSun, Georgia, serif;
   /* 纸面：从中性表面 + 强调色派生，暗色自动落到暖黑；交互色仍只认 accent */
@@ -3861,7 +3873,7 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   --bzrv-mgd-sel-strong: color-mix(in srgb, var(--bzrv-mgd-card) 74%, var(--bzrv-accent) 26%);
   --bzrv-mgd-sel-line: color-mix(in srgb, var(--bzrv-accent) 60%, var(--bzrv-mgd-card) 40%);
   --bzrv-mgd-foot: color-mix(in srgb, var(--bzrv-mgd-card) 93%, var(--bzrv-accent) 7%);
-  width: min(940px, 100%); max-height: 100%;
+  width: min(940px, 100%);
   border-radius: 16px; border-color: var(--bzrv-mgd-line-2);
   background: var(--bzrv-mgd-card);
   color: var(--bzrv-mgd-ink);
@@ -4176,8 +4188,6 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
   .bzrv-mgd-dlg.is-regen .bzrv-mgd-rg-prev { min-height: 150px; }
 }
 @media (max-width: 720px) {
-  .bzrv-mgd-overlay.is-regen { padding: 7px; }
-  .bzrv-mgd-dlg.is-regen { width: 100%; max-height: 100%; border-radius: 14px; }
   .bzrv-mgd-dlg.is-regen .bzrv-mgd-head { padding: 18px 18px 2px; }
   .bzrv-mgd-dlg.is-regen .bzrv-mgd-title { font-size: 19px; }
   .bzrv-mgd-dlg.is-regen .bzrv-mgd-x { top: 9px; right: 9px; width: 40px; height: 40px; font-size: 22px; }
@@ -4289,15 +4299,20 @@ body.is-mobile .workspace-leaf-content[data-bzrv] .view-content {
 .bzrv-mgd-dlg.is-deck {
   --bzrv-deckpaper: var(--bzrv-surface-1);
   width: min(1140px, calc(100vw - 72px));
-  height: min(840px, calc(100vh - 80px));
-  min-height: 600px;
-  max-height: calc(100vh - 80px);
   border-radius: 20px;
   border-color: color-mix(in srgb, var(--bzrv-accent) 18%, var(--bzrv-border));
   background: var(--bzrv-deckpaper);
 }
 body.theme-light .bzrv-mgd-dlg.is-deck {
   --bzrv-deckpaper: color-mix(in srgb, #ffffff 97%, var(--bzrv-warning) 3%);
+}
+@media (min-width: 769px) {
+  /* 牌组双栏是桌面几何：固定 840 / 一屏减 80。手机交给共用抽屉的 86vh。 */
+  .bzrv-mgd-dlg.is-deck {
+    height: min(840px, calc(100vh - 80px));
+    min-height: 600px;
+    max-height: calc(100vh - 80px);
+  }
 }
 .bzrv-mgd-dlg.is-deck .bzrv-mgd-head { padding: 18px 24px 14px; background: var(--bzrv-deckpaper); }
 .bzrv-mgd-dlg.is-deck .bzrv-mgd-kick {
@@ -4645,14 +4660,14 @@ body.theme-light .bzrv-mgd-deckcard {
 }
 @media (max-width: 900px) {
   .bzrv-mgd-dlg.is-deck {
-    width: calc(100vw - 24px); height: calc(100vh - 24px);
-    min-height: 0; max-height: none;
+    min-height: 0;
   }
   .bzrv-mgd-dlg.is-deck .bzrv-mgd-head { padding: 14px 16px 0; }
   .bzrv-mgd-dlg.is-deck .bzrv-mgd-title { font-size: 18px; }
   .bzrv-mgd-deckgrid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(220px, 1fr) minmax(200px, 45%);
+    /* 抽屉最高 86vh：两栏给 0 下限，由各自内部滚动，别把详情栏顶出抽屉 */
+    grid-template-rows: minmax(0, 1fr) minmax(0, 45%);
   }
   .bzrv-mgd-deckpane { border-right: 0; border-bottom: 1px solid var(--bzrv-border); }
   .bzrv-mgd-deckrow { height: 46px; }
@@ -4726,11 +4741,6 @@ body.theme-light .bzrv-mgd-deckcard {
 .bzrv-mgd-schnew { font-size: 15px; font-weight: 650; color: var(--bzrv-accent); }
 
 @media (max-width: 720px) {
-  .bzrv-mgd-overlay { padding: 10px; align-items: center; }
-  .bzrv-mgd-dlg, .bzrv-mgd-dlg.is-narrow, .bzrv-mgd-dlg.is-mid, .bzrv-mgd-dlg.is-wide {
-    width: 100%; max-height: calc(100% - 4px); border-radius: 14px;
-    animation: bzrvMgedPop .18s var(--bzrv-ease-out);
-  }
   .bzrv-mgd-cols, .bzrv-mgd-tplwrap, .bzrv-mgd-deckgrid { grid-template-columns: 1fr; }
   .bzrv-mgd-deckpreview { border-left: 0; padding-left: 0; border-top: 1px solid var(--bzrv-border); padding-top: 10px; }
   .bzrv-mgd-tprev { position: static; }
@@ -4770,7 +4780,9 @@ body.theme-light .bzrv-mgd-deckcard {
   .bzrv-mgr-search .bzrv-input { height: 44px; font-size: var(--bzrv-font-label); }
   .bzrv-mgr-search .bzrv-mgr-ic { width: 18px; height: 18px; }
   .bzrv-mgr-search-x { font-size: 18px; padding: 6px; }
-  .bzrv-mgr-tool { height: 44px; padding: 0 12px; gap: 6px; font-size: var(--bzrv-font-label); border-radius: 8px; }
+  /* 筛选/批量与「按到期」「牌组卡牌」同高（32px）；视觉缩了，点按热区仍留 44px */
+  .bzrv-mgr-tool { position: relative; height: 32px; padding: 0 10px; gap: 6px; font-size: var(--bzrv-font-caption); border-radius: 7px; }
+  .bzrv-mgr-tool::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
   .bzrv-mgr-tool .bzrv-mgr-ic { width: 16px; height: 16px; }
   .bzrv-mgr-tool-cnt { min-width: 20px; height: 20px; font-size: var(--bzrv-font-caption); }
   .bzrv-mgr-pop { top: 48px; width: calc(100vw - 32px); padding: 14px; border-radius: 12px; }
@@ -4878,7 +4890,15 @@ body.theme-light .bzrv-mgd-deckcard {
   .bzrv-more-sep { margin: 6px; }
 
   /* ---- 管理增强弹窗（底部抽屉） ---- */
-  .bzrv-mgd-dlg { font-size: var(--bzrv-font-body); max-height: 90vh; }
+  /* 增强弹窗自带头/身/脚三段留白，壳不能再垫；抓手也贴自己的顶沿 */
+  /* 宽度档（is-narrow / mid / wide / regen / deck）是桌面几何：0,3,0 与通用抽屉同级，
+     review 样式表又在 components 之后加载，会把手机端 100% 压回 460/620/840。
+     这里用「遮罩 > 弹窗.类」再压一级（0,4,0），手机抽屉一律铺满。 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-mgd-dlg { width: 100%; max-width: 100%; padding: 0; }
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-mgd-dlg > .bzrv-drawer-grip { margin: 8px auto 6px; }
+  /* 牌组双栏自己滚两栏，外层正文别再滚出第二根滚动条 */
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-mgd-dlg.is-deck > .bzrv-dialog-body { overflow: hidden; }
+  .bzrv-overlay-mask > .bzrv-overlay-popup.bzrv-mgd-dlg { font-size: var(--bzrv-font-body); }
   .bzrv-mgd-head { padding: 16px 16px 0; }
   .bzrv-mgd-kick { font-size: var(--bzrv-font-caption); }
   .bzrv-mgd-title { font-size: var(--bzrv-font-title); padding-right: 48px; }

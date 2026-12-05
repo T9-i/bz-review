@@ -404,6 +404,25 @@ function hideNow(n: InternalNotice): void {
   }
 }
 
+/** 会话静音作用域（卡片复习 / 做题冲刺）：会话进行中不弹普通通知，
+ *  错误与警告仍放行（保存失败、数据异常不能被静音吞掉）。 */
+const muteScopes = new Set<symbol>();
+
+/** 进入静音（返回幂等释放函数）。开始会话时调用：先把屏上旧 toast 收掉，
+ *  避免上一轮的通知在评级按钮上停留几秒。 */
+export function beginNoticeMute(): () => void {
+  const token = Symbol('notice-mute');
+  muteScopes.add(token);
+  for (const n of [...live]) hideNow(n);
+  return () => muteScopes.delete(token);
+}
+
+/** 会话静音判据：错误 / 警告保留，其余（info / success / progress / 操作类）不弹。 */
+function suppressedByMute(kind: NoticeKind): boolean {
+  if (!muteScopes.size) return false;
+  return kind !== 'error' && kind !== 'warning';
+}
+
 /**
  * 按类型/显式 duration 设定自动消失计时。
  * - 显式 duration 优先
@@ -549,6 +568,8 @@ export function notify(msg: string, opts?: NoticeOptions): NoticeHandle {
   const kind: NoticeKind = (opts && opts.type) || 'info';
   // 级别静默（issue 297）：先于去重登记，被静默的调用视同未发生
   if (suppressedByLevel(kind, opts)) return noopHandle();
+  // 会话静音：卡片复习/做题冲刺进行中不弹普通通知（错误、警告仍放行）
+  if (suppressedByMute(kind)) return noopHandle();
   const isProgress = kind === 'progress';
   const type: NoticeType = isProgress ? 'info' : kind;
   const variant: NoticeVariant =

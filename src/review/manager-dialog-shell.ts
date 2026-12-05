@@ -1,15 +1,15 @@
 /**
  * 管理页增强弹窗的壳（原型 s4–s10）。
  *
- * 这一层只管「遮罩 + 标题 + 可滚动主体 + 底部按钮」的几何与关闭路径：
- * 遮罩点击、右上角 ×、Esc 三处都能关；主体与底部由各弹窗自己填。
+ * 几何 / 关闭路径 / 焦点已收口到 core/ui/sheet.ts 的共用抽屉壳：
+ * 桌面居中弹窗，≤768px 自动变贴底抽屉（86vh 限高 / 抓手 / 安全区 / 键盘避让）。
+ * 这一层只填「标题 + 可滚动主体 + 底部按钮」的内容。
  * 样式全部收在 `.bzrv-mgd-*` 前缀下，不碰宿主主题的通用类。
  */
 import { mountIcons } from '../core/ui';
+import { isMobileEnv } from '../core/mobile';
 import { setMarkup } from '../core/ui/markup';
-import { markOwned } from '../core/scope';
-import { topifyZ } from '../core/z-order';
-import { escManager } from '../core/esc-manager';
+import { openSheet } from '../core/ui/sheet';
 import { esc, iconSpan } from '../core/ui/str';
 import { t } from '../i18n';
 
@@ -53,34 +53,45 @@ export function openRichDialog(opts: {
   actions: readonly RichDialogAction[];
   /** 移动端默认不自动聚焦输入框，避免一打开弹窗就弹出软键盘 */
   autoFocus?: boolean;
+  /** 点遮罩前拦截（脏表单抖一下不关）；返回 false 表示不关 */
+  onMaskDismiss?: () => boolean | void;
   onClose?: () => void;
 }): RichDialogHandle {
-  document.querySelector<HTMLElement>('[data-mgd-overlay]')?.remove();
-
-  const overlay = createDiv();
   const variant = opts.variant ? ` is-${opts.variant}` : '';
-  overlay.className = `bzrv-mgd-overlay${variant}`;
-  overlay.dataset.mgdOverlay = '1';
   const size = opts.size && opts.size !== 'default' ? ` is-${opts.size}` : '';
-  setMarkup(overlay, `
-    <div class="bzrv-mgd-dlg${size}${variant}" role="dialog" aria-modal="true">
-      <div class="bzrv-mgd-head">
+
+  const sheet = openSheet({
+    className: `bzrv-mgd-dlg${size}${variant}`,
+    bodyClass: 'bzrv-mgd-body',
+    headClass: 'bzrv-mgd-head',
+    footerClass: 'bzrv-mgd-foot',
+    closable: true,
+    escLayer: 'bzrv-mgd-dialog',
+    exclusiveSelector: '[data-mgd-overlay]',
+    maskData: { mgdOverlay: '1' },
+    onMaskDismiss: opts.onMaskDismiss,
+    // 打开后由本函数接管聚焦：手机端跳过输入框，避免一开弹窗就弹软键盘
+    autofocus: false,
+    onClose: opts.onClose,
+    build: (h) => {
+      setMarkup(h.head!, `
         <div class="bzrv-mgd-kick">${esc(opts.kicker)}</div>
         <h3 class="bzrv-mgd-title" data-mgd-title>${esc(opts.title)}</h3>
         ${opts.sub ? `<p class="bzrv-mgd-sub">${opts.subIcon ? iconSpan(opts.subIcon) : ''}<span>${esc(opts.sub)}</span></p>` : ''}
         <button class="bzrv-mgd-x" type="button" data-mgd-close><span class="bzrv-sr-only">${esc(t('common.close'))}</span>${opts.closeIcon ? iconSpan('x') : '<span aria-hidden="true">×</span>'}</button>
-      </div>
-      <div class="bzrv-mgd-body">${opts.bodyHtml}</div>
-      <div class="bzrv-mgd-foot">
+      `);
+      setMarkup(h.body, opts.bodyHtml);
+      setMarkup(h.footer!, `
         <span class="bzrv-mgd-hint" data-mgd-hint>${esc(opts.hint ?? '')}</span>
         <span class="bzrv-mgd-sp"></span>
-      </div>
-    </div>`);
-  const dlg = overlay.querySelector<HTMLElement>('.bzrv-mgd-dlg')!;
-  const title = overlay.querySelector<HTMLElement>('[data-mgd-title]')!;
-  const body = overlay.querySelector<HTMLElement>('.bzrv-mgd-body')!;
-  const footer = overlay.querySelector<HTMLElement>('.bzrv-mgd-foot')!;
-  const hint = overlay.querySelector<HTMLElement>('[data-mgd-hint]')!;
+      `);
+    },
+  });
+
+  const title = sheet.head!.querySelector<HTMLElement>('[data-mgd-title]')!;
+  const body = sheet.body;
+  const footer = sheet.footer!;
+  const hint = footer.querySelector<HTMLElement>('[data-mgd-hint]')!;
 
   function setActions(actions: readonly RichDialogAction[]): void {
     footer.querySelectorAll('.bzrv-mgd-btn').forEach((el) => el.remove());
@@ -109,41 +120,24 @@ export function openRichDialog(opts: {
   }
   setActions(opts.actions);
 
-  markOwned(overlay);
-  document.body.appendChild(overlay);
-  topifyZ(overlay);
-  mountIcons(overlay);
+  mountIcons(sheet.mask);
+  sheet.head!.querySelector<HTMLElement>('[data-mgd-close]')?.addEventListener('click', () => sheet.requestClose());
 
-  let closed = false;
-  const escHandle = escManager.register('bzrv-mgd-dialog', {
-    isVisible: () => overlay.isConnected,
-    close: () => close(),
-  });
-  function close(): void {
-    if (closed) return;
-    closed = true;
-    escHandle.unregister();
-    overlay.remove();
-    opts.onClose?.();
-  }
-  overlay.addEventListener('pointerdown', (e) => {
-    if (e.target === overlay) close();
-  });
-  dlg.addEventListener('pointerdown', (e) => e.stopPropagation());
-  overlay.querySelector<HTMLElement>('[data-mgd-close]')?.addEventListener('click', close);
   window.setTimeout(() => {
     if (opts.autoFocus === false) return;
+    const input = body.querySelector<HTMLElement>('textarea, input');
     const first =
-      dlg.querySelector<HTMLElement>('textarea, input') ??
-      dlg.querySelector<HTMLElement>('button:not(.bzrv-mgd-x)');
+      (input && !isMobileEnv() ? input : null) ??
+      body.querySelector<HTMLElement>('button') ??
+      footer.querySelector<HTMLElement>('.bzrv-mgd-btn:not([disabled])');
     first?.focus();
   }, 30);
 
   return {
-    root: overlay,
+    root: sheet.mask,
     body,
     footer,
-    close,
+    close: sheet.close,
     setTitle: (text) => {
       title.textContent = text;
     },

@@ -20,7 +20,7 @@
  */
 import { stripTitleMarks } from '../core/utils';
 import type { App } from 'obsidian';
-import { notice, notifyActionError } from '../core/notice';
+import { notice, notifyActionError, beginNoticeMute } from '../core/notice';
 import { openFlowDialog } from '../core/flow-dialog';
 import { mountIcons } from '../core/ui';
 import { escManager } from '../core/esc-manager';
@@ -128,6 +128,8 @@ export class SprintSession {
   private runSeq = 0;
   private resolveDone: ((reason: 'done' | 'quit' | 'fail') => void) | null = null;
   private started = false;
+  /** 会话静音：做题冲刺进行中不弹普通通知（错误/警告仍放行） */
+  private noticeMute: (() => void) | null = null;
 
   constructor(opts: SprintOpts) {
     this.opts = opts;
@@ -161,6 +163,8 @@ export class SprintSession {
   start(): Promise<'done' | 'quit' | 'fail'> {
     if (this.started) return Promise.resolve('quit');
     this.started = true;
+    this.noticeMute?.();
+    this.noticeMute = beginNoticeMute();
     return new Promise<'done' | 'quit' | 'fail'>((resolve) => {
       this.resolveDone = resolve;
       this.escHandle = escManager.register('bz-review-sprint', {
@@ -202,6 +206,8 @@ export class SprintSession {
   private finish(reason: 'done' | 'quit' | 'fail'): void {
     if (this.finished) return;
     this.finished = true;
+    this.noticeMute?.();
+    this.noticeMute = null;
     this.clearJump();
     this.unbindKeys(); // item 2：会话 finish 注销键盘监听
     if (this.escHandle) {
