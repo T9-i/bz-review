@@ -96,8 +96,8 @@ function attachGripDrag(popup: HTMLElement, dim: HTMLElement, grip: HTMLElement,
   const reset = (): void => {
     pointerId = -1;
     popup.classList.remove('is-sheet-dragging');
-    popup.style.transform = '';
-    dim.style.opacity = '';
+    popup.setCssProps({ transform: '' });
+    dim.setCssProps({ opacity: '' });
   };
 
   grip.addEventListener('pointerdown', (e: PointerEvent) => {
@@ -116,8 +116,8 @@ function attachGripDrag(popup: HTMLElement, dim: HTMLElement, grip: HTMLElement,
     if (e.pointerId !== pointerId) return;
     lastY = e.clientY;
     const dy = Math.max(0, lastY - startY);
-    popup.style.transform = `translateY(${dy}px)`;
-    dim.style.opacity = String(Math.max(0, 1 - dy / 320));
+    popup.setCssProps({ transform: `translateY(${dy}px)` });
+    dim.setCssProps({ opacity: String(Math.max(0, 1 - dy / 320)) });
   });
 
   const end = (e: PointerEvent): void => {
@@ -236,8 +236,8 @@ export function openSheet(opts: SheetOptions = {}): SheetHandle {
     }
     const maskStart = dim.style.opacity;
     popup.classList.remove('is-sheet-dragging');
-    popup.style.transform = '';
-    dim.style.opacity = '';
+    popup.setCssProps({ transform: '' });
+    dim.setCssProps({ opacity: '' });
     // 从抓手拖到一半松手时，收起动画从当前位移接上，避免先弹回顶部再下滑
     if (fromY > 0) popup.style.setProperty('--bzrv-sheet-drag-y', `${fromY}px`);
     if (maskStart) dim.style.setProperty('--bzrv-sheet-mask-start', maskStart);
